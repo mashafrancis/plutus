@@ -7,20 +7,21 @@ compatibility_flags = ["nodejs_compat_v2"]
 ENVIRONMENT = "development"
 
 # Hyperdrive bindings - configured per environment
+# Hyperdrive ID: 7d1c346be9d0495a97e48b226806f77b (Neon project: late-night-33604430)
 [[hyperdrive]]
 binding = "HYPERDRIVE"
-id = "placeholder_hyperdrive_id"
+id = "7d1c346be9d0495a97e48b226806f77b"
 
 [env.production]
 vars = { ENVIRONMENT = "production" }
 
 [[env.production.hyperdrive]]
 binding = "HYPERDRIVE"
-id = "${HYPERDRIVE_ID}"
+id = "7d1c346be9d0495a97e48b226806f77b"
 
 [env.preview]
 vars = { ENVIRONMENT = "preview" }
 
 [[env.preview.hyperdrive]]
 binding = "HYPERDRIVE"
-id = "${HYPERDRIVE_ID}"
+id = "7d1c346be9d0495a97e48b226806f77b"
