@@ -206,7 +206,14 @@ const main = async () => {
     apiProc.stderr.on("data", (chunk) => log.push(chunk.toString()));
     apiProc.on("exit", () => writeFileSync(logFile, log.join("")));
 
-    await waitForHealth();
+    try {
+      await waitForHealth();
+    } catch (error) {
+      const details = log.join("").trim();
+      throw new Error(
+        `${error instanceof Error ? error.message : String(error)}${details ? `\n${details}` : ""}`,
+      );
+    }
 
     const userId = psql(
       db,
@@ -384,15 +391,25 @@ const main = async () => {
       } else if (roll < 0.75) {
         const tx = live[Math.floor(rand() * live.length)];
         const amount = 1 + Math.floor(rand() * 9);
-        await api(sessionId, `/api/transactions/${tx.id}`, {
+        const updated = await api(sessionId, `/api/transactions/${tx.id}`, {
           method: "PUT",
           body: JSON.stringify({ amount, convertedAmount: amount }),
         });
+        if (updated.status !== 200) {
+          throw new Error(
+            `generated update failed: ${updated.status} ${JSON.stringify(updated.body)}`,
+          );
+        }
         await assertLedger(`generated amount update to ${amount}`);
       } else {
         const index = Math.floor(rand() * live.length);
         const tx = live.splice(index, 1)[0];
-        await api(sessionId, `/api/transactions/${tx.id}`, { method: "DELETE" });
+        const deleted = await api(sessionId, `/api/transactions/${tx.id}`, { method: "DELETE" });
+        if (deleted.status !== 200) {
+          throw new Error(
+            `generated delete failed: ${deleted.status} ${JSON.stringify(deleted.body)}`,
+          );
+        }
         await assertLedger(`generated delete ${tx.description}`);
       }
     }

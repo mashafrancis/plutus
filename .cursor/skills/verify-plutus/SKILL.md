@@ -83,7 +83,7 @@ Google sign-in is the real user path: `Continue with Google` goes to `/api/auth/
 
 ```bash
 .cursor/skills/verify-plutus/scripts/control-plutus seed-session
-.cursor/skills/verify-plutus/scripts/control-plutus browser goto --url /dashboard
+.cursor/skills/verify-plutus/scripts/control-plutus browser goto /dashboard
 ```
 
 `seed-session` is verification scaffolding. It does not prove Google OAuth.

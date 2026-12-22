@@ -77,6 +77,22 @@ cmd_launch() {
 		die "cannot connect to Postgres as $PGUSER@$PGHOST:$PGPORT; create that role with a password before launch"
 	fi
 
+	# Record the run before provisioning so a failed launch can still be cleaned up.
+	cat >"$CURRENT" <<EOF
+RUN_ID=$run_id
+STATE=$state
+DB=$db
+API_PID=
+WEB_PID=
+API_PORT=$API_PORT
+WEB_PORT=$WEB_PORT
+CREATED_DEV_VARS=0
+EVIDENCE=$STATE_ROOT/evidence/$run_id
+WEB_URL=http://127.0.0.1:$WEB_PORT
+API_URL=http://127.0.0.1:$API_PORT
+EOF
+	trap 'status=$?; if [[ $status -ne 0 ]]; then cmd_cleanup; fi' EXIT
+
 	psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE \"$db\" OWNER \"$PGUSER\"" >/dev/null
 	psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$db" -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS \"uuid-ossp\"" >/dev/null
 	# packages/db/package.json points db:migrate at src/migrate.ts, and that file is absent on this commit.
@@ -91,6 +107,7 @@ cmd_launch() {
 	if [[ ! -f "$ROOT/apps/api/.dev.vars" ]]; then
 		printf "GOOGLE_CLIENT_ID=local-verify\nGOOGLE_CLIENT_SECRET=local-verify\n" >"$ROOT/apps/api/.dev.vars"
 		created_dev_vars=1
+		sed -i "s/^CREATED_DEV_VARS=.*/CREATED_DEV_VARS=1/" "$CURRENT"
 	fi
 
 	(cd "$ROOT/apps/api" && bun run build) >"$state/logs/api-build.log" 2>&1 || die "API build failed; see $state/logs/api-build.log"
@@ -145,6 +162,7 @@ EOF
 	echo "db=$DB"
 	echo "evidence=$EVIDENCE"
 	echo "ready"
+	trap - EXIT
 }
 
 cmd_doctor() {
@@ -178,6 +196,7 @@ cmd_doctor() {
 browser() {
 	load_state
 	export PLUTUS_VERIFY_STATE="$STATE"
+	export PLUTUS_VERIFY_TOOLS="$TOOLS"
 	export PLUTUS_VERIFY_WEB_URL="$WEB_URL"
 	export PLUTUS_VERIFY_CHROME="$CHROME"
 	node "$ROOT/.cursor/skills/verify-plutus/scripts/browser.mjs" "$@"
@@ -196,6 +215,7 @@ cmd_seed_session() {
 }
 
 cmd_cleanup() {
+	trap - EXIT
 	if [[ ! -f "$CURRENT" ]]; then
 		echo "nothing to clean"
 		return 0

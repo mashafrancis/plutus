@@ -3,12 +3,17 @@ import { dirname, resolve } from "node:path";
 import { createRequire } from "node:module";
 
 const stateDir = process.env.PLUTUS_VERIFY_STATE;
+const toolsDir = process.env.PLUTUS_VERIFY_TOOLS;
 if (!stateDir) {
   console.error("PLUTUS_VERIFY_STATE is required");
   process.exit(1);
 }
+if (!toolsDir) {
+  console.error("PLUTUS_VERIFY_TOOLS is required");
+  process.exit(1);
+}
 
-const require = createRequire(resolve(stateDir, "tools/package.json"));
+const require = createRequire(resolve(toolsDir, "package.json"));
 const playwright = require("playwright-core");
 const { chromium } = playwright;
 
