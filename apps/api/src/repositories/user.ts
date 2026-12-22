@@ -9,6 +9,7 @@ import type { UserId, AccountId, UserProfile, UserSettings } from "@plutus/db/sc
 import { DatabaseError } from "../lib/errors.js"
 import { createActivity } from "../lib/activity.js"
 import type { UpdateUserProfileInput, UpdateUserSettingsInput } from "../lib/schemas.js"
+import { requireOwned, updateRecord } from "../lib/ownership.js"
 
 const mapProfileRow = (row: object): UserProfile => {
 	const r = row as Record<string, unknown>
@@ -68,22 +69,20 @@ export const updateUserProfile = (userId: UserId, input: UpdateUserProfileInput)
 
 		const existing = yield* getUserProfile(userId)
 
-		const setClauses: string[] = []
-		if (input.name !== undefined) setClauses.push(`name = ${input.name === null ? "NULL" : `'${input.name.replace(/'/g, "''")}'`}`)
-		if (input.avatar !== undefined) setClauses.push(`avatar = ${input.avatar === null ? "NULL" : `'${input.avatar}'`}`)
+		const changes = updateRecord(input, { name: "name", avatar: "avatar" })
 
-		if (setClauses.length === 0) {
+		if (Object.keys(changes).length === 0) {
 			return existing
 		}
 
-		setClauses.push(`updated_at = '${new Date().toISOString()}'`)
+		changes.updated_at = new Date().toISOString()
 
-		const rows = yield* sql.unsafe(`
+		const rows = yield* sql`
 			UPDATE user_profiles
-			SET ${setClauses.join(", ")}
-			WHERE user_id = '${userId}'
+			SET ${sql.update(changes)}
+			WHERE user_id = ${userId}
 			RETURNING *
-		`).pipe(Effect.mapError((e) => new DatabaseError({ operation: "updateUserProfile", message: String(e) })))
+		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "updateUserProfile", message: String(e) })))
 
 		yield* createActivity({
 			userId,
@@ -125,27 +124,30 @@ export const updateUserSettings = (userId: UserId, input: UpdateUserSettingsInpu
 
 		const existing = yield* getUserSettings(userId)
 
-		const setClauses: string[] = []
-		if (input.baseCurrency !== undefined) setClauses.push(`base_currency = '${input.baseCurrency}'`)
-		if (input.defaultAccountId !== undefined) setClauses.push(`default_account_id = ${input.defaultAccountId === null ? "NULL" : `'${input.defaultAccountId}'`}`)
-		if (input.notificationsEnabled !== undefined) setClauses.push(`notifications_enabled = ${input.notificationsEnabled}`)
-		if (input.emailNotifications !== undefined) setClauses.push(`email_notifications = ${input.emailNotifications}`)
-		if (input.dashboardDateRange !== undefined) setClauses.push(`dashboard_date_range = ${input.dashboardDateRange}`)
-		if (input.onboardingCompleted !== undefined) setClauses.push(`onboarding_completed = ${input.onboardingCompleted}`)
-		if (input.onboardingStep !== undefined) setClauses.push(`onboarding_step = ${input.onboardingStep}`)
+		yield* requireOwned(userId, "accounts", input.defaultAccountId)
 
-		if (setClauses.length === 0) {
+		const changes = updateRecord(input, {
+			baseCurrency: "base_currency",
+			defaultAccountId: "default_account_id",
+			notificationsEnabled: "notifications_enabled",
+			emailNotifications: "email_notifications",
+			dashboardDateRange: "dashboard_date_range",
+			onboardingCompleted: "onboarding_completed",
+			onboardingStep: "onboarding_step",
+		})
+
+		if (Object.keys(changes).length === 0) {
 			return existing
 		}
 
-		setClauses.push(`updated_at = '${new Date().toISOString()}'`)
+		changes.updated_at = new Date().toISOString()
 
-		const rows = yield* sql.unsafe(`
+		const rows = yield* sql`
 			UPDATE user_settings
-			SET ${setClauses.join(", ")}
-			WHERE user_id = '${userId}'
+			SET ${sql.update(changes)}
+			WHERE user_id = ${userId}
 			RETURNING *
-		`).pipe(Effect.mapError((e) => new DatabaseError({ operation: "updateUserSettings", message: String(e) })))
+		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "updateUserSettings", message: String(e) })))
 
 		yield* createActivity({
 			userId,

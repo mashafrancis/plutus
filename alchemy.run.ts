@@ -17,7 +17,7 @@ import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 
 const NEON_PROJECT_ID = process.env.NEON_PROJECT_ID ?? "late-night-33604430"
-const _PRODUCTION_HYPERDRIVE_ID = "7d1c346be9d0495a97e48b226806f77b"
+export const PRODUCTION_HYPERDRIVE_ID = "7d1c346be9d0495a97e48b226806f77b"
 
 type PlutusStage = "prd" | "dev" | `pr-${number}`
 
@@ -78,15 +78,60 @@ export default Alchemy.Stack(
 			})
 		}
 
-		// Production uses the provisioned Hyperdrive binding directly
-		// Hyperdrive ID configured in apps/api/wrangler.toml: PRODUCTION_HYPERDRIVE_ID
+		// Production uses the provisioned Hyperdrive binding directly.
+		// Other stages use the Hyperdrive connection for their own Neon branch,
+		// and never the production database.
+		const database =
+			stage === "prd"
+				? Cloudflare.Hyperdrive.Connection.lookup({ hyperdriveId: PRODUCTION_HYPERDRIVE_ID })
+				: hyperdrive
+
+		const appOrigin = domains.web ? `https://${domains.web}` : ""
+		const apiOrigin = domains.api ? `https://${domains.api}` : appOrigin
+		const syncOrigin = domains.sync ? `https://${domains.sync}` : ""
+
+		const syncWorker = yield* Cloudflare.Worker("ElectricSync", {
+			name: resolveWorkerName("electric-sync", stage),
+			main: "./apps/electric-sync/src/index.ts",
+			compatibility: { date: "2025-06-01", flags: ["nodejs_compat_v2"] },
+			domain: domains.sync,
+			env: {
+				ENVIRONMENT: stage === "prd" ? "production" : stage,
+				ELECTRIC_URL: process.env.ELECTRIC_URL ?? "https://electric.plutus.francismasha.dev",
+				API_URL: appOrigin || apiOrigin,
+				APP_ORIGIN: appOrigin,
+			},
+		})
+
+		const apiWorker = yield* Cloudflare.Worker("Api", {
+			name: stage === "prd" ? "plutus" : resolveWorkerName("api", stage),
+			main: "./apps/api/src/index.ts",
+			compatibility: { date: "2025-06-01", flags: ["nodejs_compat_v2"] },
+			domain: stage === "prd" ? undefined : domains.api,
+			assets: {
+				directory: "./apps/web/dist",
+				notFoundHandling: "single-page-application",
+				runWorkerFirst: ["/api/*", "/health", "/v1/shape", "/v1/shape/*"],
+			},
+			crons: ["0 6 * * *", "0 */6 * * *", "0 0 * * *", "0 3 * * SUN"],
+			env: {
+				ENVIRONMENT: stage === "prd" ? "production" : stage,
+				APP_ORIGIN: appOrigin,
+				GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID ?? "",
+				GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET ?? "",
+				ELECTRIC_SYNC: syncWorker,
+				...(database ? { HYPERDRIVE: database } : {}),
+			},
+		})
 
 		const summary = {
 			stage,
 			apiUrl: domains.api ? `https://${domains.api}` : "",
 			webUrl: domains.web ? `https://${domains.web}` : "",
-			syncUrl: domains.sync ? `https://${domains.sync}` : "",
+			syncUrl: syncOrigin,
 			hyperdrive: hyperdrive?.name,
+			apiWorker: apiWorker.workerName,
+			syncWorker: syncWorker.workerName,
 		}
 
 		return summary

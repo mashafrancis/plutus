@@ -1,35 +1,136 @@
-/**
- * Settings Page
- * 
- * User profile, preferences, notifications, and danger zone actions.
- */
-import { html, cx } from "../kit/primitives/html"
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../kit/primitives/Frame"
-import { Badge } from "../kit/primitives/Badge"
-import { Button } from "../kit/primitives/Button"
-import { Input, Select, type SelectOption } from "../kit/primitives/Input"
-import { Skeleton } from "../kit/primitives/Skeleton"
-import { Dialog, DialogBackdrop, DialogHeader, DialogTitle, DialogContent, DialogFooter } from "../kit/primitives/Dialog"
+import { Effect, Queue, Schema, Stream } from "effect"
+import type { View } from "effect/ui"
+import { AsyncResult } from "effect/reactivity"
+import { Command, Subscription, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 import {
-	userStore,
-	loadUser,
-	client,
-	type UserProfile,
+	accounts,
+	user,
+	type Account,
+	type UpdateUserSettingsInput,
 	type UserSettings,
-	type LoadingState,
-} from "../data"
+} from "../data/client"
+import { cn } from "../kit/cn"
+import { Icon, type IconName } from "../kit/Icon"
+import { Button } from "../kit/primitives/Button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../kit/primitives/Card"
+import { CheckboxView, NativeSelect } from "../kit/primitives/Controls"
+import { Alert, Page, PageHeader } from "../kit/primitives/EmptyState"
+import { Label } from "../kit/primitives/Input"
+import { Skeleton } from "../kit/primitives/Skeleton"
+import { currencies, ErrorState } from "../kit/composites/shared"
+import {
+	applyTheme,
+	readTheme,
+	saveTheme,
+	THEME_EVENT,
+	type ThemePreference,
+} from "../platform/theme"
+import { attempt, errorMessage, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
 
-const currencyOptions: SelectOption[] = [
-	{ value: "USD", label: "US Dollar (USD)" },
-	{ value: "EUR", label: "Euro (EUR)" },
-	{ value: "GBP", label: "British Pound (GBP)" },
-	{ value: "JPY", label: "Japanese Yen (JPY)" },
-	{ value: "CAD", label: "Canadian Dollar (CAD)" },
-	{ value: "AUD", label: "Australian Dollar (AUD)" },
-	{ value: "CHF", label: "Swiss Franc (CHF)" },
-]
+interface SettingsData {
+	readonly settings: UserSettings
+	readonly accounts: ReadonlyArray<Account>
+}
 
-const dateRangeOptions: SelectOption[] = [
+const Model = Schema.Struct({
+	data: AsyncResult.Schema({ success: Schema.Unknown, error: Schema.String }),
+	theme: Schema.Literals(["light", "dark", "system"]),
+	status: Schema.NullOr(Schema.String),
+	statusTone: Schema.Literals(["success", "error"]),
+	detecting: Schema.Boolean,
+})
+type Model = typeof Model.Type
+
+const Message = UiSchema.TaggedEnum({
+	Loaded: { result: Schema.Unknown },
+	Retry: {},
+	CurrencyChanged: { value: Schema.String },
+	AccountChanged: { value: Schema.String },
+	DateRangeChanged: { value: Schema.String },
+	NotificationsChanged: { checked: Schema.Boolean },
+	EmailChanged: { checked: Schema.Boolean },
+	DetectCurrency: {},
+	SettingsSaved: { message: Schema.String },
+	SettingsFailed: { message: Schema.String },
+	ThemeChanged: { theme: Schema.String },
+	ThemeSynced: { theme: Schema.String },
+})
+type Message = typeof Message.Type
+
+const loadData = async (): Promise<SettingsData> => {
+	const [settingsResult, accountResult] = await Promise.all([user.settings(), accounts.list()])
+	return { settings: settingsResult.settings, accounts: accountResult.accounts }
+}
+
+const Load = Command.make("LoadSettings", {}, () =>
+	attempt(loadData).pipe(Effect.map((result) => Message.Loaded({ result }))),
+)
+
+const Save = Command.make(
+	"UpdateSettings",
+	{ args: { input: Schema.Unknown, message: Schema.String } },
+	({ input, message }) =>
+		Effect.promise(async () => {
+			try {
+				await user.updateSettings(input as UpdateUserSettingsInput)
+				return Message.SettingsSaved({ message })
+			} catch (error) {
+				return Message.SettingsFailed({ message: errorMessage(error) })
+			}
+		}),
+)
+
+const localeCurrencies: Record<string, string> = {
+	KE: "KES",
+	US: "USD",
+	GB: "GBP",
+	JP: "JPY",
+	CA: "CAD",
+	AU: "AUD",
+	CH: "CHF",
+	BR: "BRL",
+	IN: "INR",
+	CN: "CNY",
+	DE: "EUR",
+	FR: "EUR",
+	ES: "EUR",
+	IT: "EUR",
+	NL: "EUR",
+	IE: "EUR",
+}
+
+const detectCurrency = (): string => {
+	const locale = navigator.language
+	const region = locale.split("-")[1]?.toUpperCase()
+	if (region && localeCurrencies[region]) return localeCurrencies[region]
+	const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+	if (timeZone === "Africa/Nairobi") return "KES"
+	if (timeZone.startsWith("Europe/")) return timeZone === "Europe/London" ? "GBP" : "EUR"
+	if (timeZone.startsWith("America/")) return "USD"
+	return "KES"
+}
+
+const Detect = Command.make("DetectCurrency", {}, () =>
+	Effect.promise(async () => {
+		try {
+			const detected = detectCurrency()
+			await user.updateSettings({ baseCurrency: detected })
+			return Message.SettingsSaved({ message: `Currency auto-detected: ${detected}` })
+		} catch (error) {
+			return Message.SettingsFailed({ message: errorMessage(error) })
+		}
+	}),
+)
+
+const ApplyTheme = Command.make("ApplyTheme", { args: { theme: Schema.String } }, ({ theme }) =>
+	Effect.sync(() => {
+		saveTheme(theme === "light" || theme === "dark" ? theme : "system")
+		return Message.ThemeSynced({ theme })
+	}),
+)
+
+const dateRanges = [
 	{ value: "7", label: "Last 7 days" },
 	{ value: "14", label: "Last 14 days" },
 	{ value: "30", label: "Last 30 days" },
@@ -37,513 +138,298 @@ const dateRangeOptions: SelectOption[] = [
 	{ value: "90", label: "Last 90 days" },
 ]
 
-interface SettingsModel {
-	profile: UserProfile | null
-	settings: UserSettings | null
-	loading: LoadingState
-	error: string | null
-	dirty: boolean
-	saving: boolean
-	dialogOpen: "export" | "delete" | null
-	exportLoading: boolean
-}
+const asTheme = (value: string): ThemePreference =>
+	value === "light" || value === "dark" ? value : "system"
 
-let model: SettingsModel = {
-	profile: null,
-	settings: null,
-	loading: "idle",
-	error: null,
-	dirty: false,
-	saving: false,
-	dialogOpen: null,
-	exportLoading: false,
-}
-
-const renderProfileSection = (): string => {
-	if (!model.profile) return ""
-
-	return Card(
-		{ class: "mb-6" },
-		CardHeader(
-			{},
-			CardTitle({}, "Profile"),
-			CardDescription({}, "Your personal information linked from your Google account."),
-		),
-		CardContent(
-			{},
-			html(
-				"div",
-				{ class: "flex items-center gap-4 mb-6" },
-				model.profile.avatar
-					? html("img", {
-							src: model.profile.avatar,
-							alt: "Avatar",
-							class: "size-16 rounded-full",
-						})
-					: html(
-							"div",
-							{ class: "size-16 rounded-full bg-primary/10 flex items-center justify-center text-2xl font-bold text-primary" },
-							model.profile.name?.[0]?.toUpperCase() || "?",
-						),
-				html(
-					"div",
-					{},
-					html("h3", { class: "font-semibold text-lg" }, model.profile.name || "Unknown"),
-					html("p", { class: "text-muted-foreground text-sm" }, `User ID: ${model.profile.id}`),
-				),
-			),
-			html(
-				"form",
-				{ class: "space-y-4", "data-form": "profile" },
-				html(
-					"div",
-					{ class: "space-y-2" },
-					html("label", { class: "text-sm font-medium" }, "Display Name"),
-					Input({
-						name: "name",
-						placeholder: "Your name",
-						value: model.profile.name ?? "",
+const settingsCard = <M, const C extends View.Children<M, never>>(
+	h: Html.H<M>,
+	options: { icon: IconName; title: string; description: string; boldIcon?: boolean },
+	content: C,
+) =>
+	Card(h, {}, [
+		CardHeader(h, {}, [
+			h.div
+				.class("flex items-center gap-2")
+				.children(
+					Icon(h, {
+						name: options.icon,
+						weight: options.boldIcon ? "bold" : "regular",
+						className: "size-5",
 					}),
+					CardTitle(h, {}, [options.title]),
 				),
-			),
-		),
-	)
-}
+			CardDescription(h, {}, [options.description]),
+		]),
+		CardContent(h, { className: "flex flex-col gap-4" }, content),
+	])
 
-const renderPreferencesSection = (): string => {
-	if (!model.settings) return ""
-
-	return Card(
-		{ class: "mb-6" },
-		CardHeader(
-			{},
-			CardTitle({}, "Preferences"),
-			CardDescription({}, "Customize your experience with display and regional settings."),
-		),
-		CardContent(
-			{},
-			html(
-				"form",
-				{ class: "space-y-6", "data-form": "preferences" },
-				html(
-					"div",
-					{ class: "grid gap-4 sm:grid-cols-2" },
-					html(
-						"div",
-						{ class: "space-y-2" },
-						html("label", { class: "text-sm font-medium" }, "Base Currency"),
-						Select({
-							name: "baseCurrency",
-							options: currencyOptions,
-							value: model.settings.baseCurrency,
-						}),
-						html("p", { class: "text-xs text-muted-foreground" }, "Default currency for new accounts and transactions"),
-					),
-					html(
-						"div",
-						{ class: "space-y-2" },
-						html("label", { class: "text-sm font-medium" }, "Dashboard Date Range"),
-						Select({
-							name: "dashboardDateRange",
-							options: dateRangeOptions,
-							value: String(model.settings.dashboardDateRange),
-						}),
-						html("p", { class: "text-xs text-muted-foreground" }, "Default time period for dashboard charts"),
-					),
-				),
-			),
-		),
-	)
-}
-
-const renderNotificationsSection = (): string => {
-	if (!model.settings) return ""
-
-	const renderToggle = (name: string, label: string, description: string, checked: boolean): string => {
-		return html(
-			"div",
-			{ class: "flex items-center justify-between p-4 border rounded-lg" },
-			html(
-				"div",
-				{},
-				html("h4", { class: "font-medium" }, label),
-				html("p", { class: "text-sm text-muted-foreground" }, description),
-			),
-			html(
-				"label",
-				{ class: "relative inline-flex items-center cursor-pointer" },
-				html("input", {
-					type: "checkbox",
-					name,
-					class: "sr-only peer",
-					checked,
+export const SettingsPage = Html.component({
+	name: "SettingsPage",
+	model: Model,
+	message: Message,
+}).make({
+	init: () => ({
+		data: loading<SettingsData>(),
+		theme: readTheme(),
+		status: null,
+		statusTone: "success",
+		detecting: false,
+	}),
+	update: {
+		Loaded: ($, { result }) => $.evolve({ data: result as Loaded<SettingsData> }),
+		Retry: ($) => $.evolve({ data: loading<SettingsData>() }).run(Load.make()),
+		CurrencyChanged: ($, { value }) =>
+			value
+				? $.run(Save.make({ input: { baseCurrency: value }, message: "Currency updated" }))
+				: $.model,
+		AccountChanged: ($, { value }) =>
+			value
+				? $.run(Save.make({ input: { defaultAccountId: value }, message: "Default account updated" }))
+				: $.model,
+		DateRangeChanged: ($, { value }) =>
+			$.run(
+				Save.make({
+					input: { dashboardDateRange: numberFrom(value, 30) },
+					message: "Dashboard date range updated",
 				}),
-				html(
-					"div",
-					{
-						class: cx(
-							"w-11 h-6 bg-muted rounded-full peer",
-							"peer-checked:after:translate-x-full peer-checked:after:border-white",
-							"after:content-[''] after:absolute after:top-0.5 after:left-[2px]",
-							"after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all",
-							"peer-checked:bg-primary",
-						),
-					},
-				),
 			),
-		)
-	}
-
-	return Card(
-		{ class: "mb-6" },
-		CardHeader(
-			{},
-			CardTitle({}, "Notifications"),
-			CardDescription({}, "Choose what you want to be notified about."),
-		),
-		CardContent(
-			{},
-			html(
-				"form",
-				{ class: "space-y-4", "data-form": "notifications" },
-				renderToggle("notificationsEnabled", "In-App Notifications", "Receive notifications within the app", model.settings.notificationsEnabled),
-				renderToggle("emailNotifications", "Email Notifications", "Receive important updates via email", model.settings.emailNotifications),
+		NotificationsChanged: ($, { checked }) =>
+			$.run(
+				Save.make({
+					input: { notificationsEnabled: checked },
+					message: checked ? "Notifications enabled" : "Notifications disabled",
+				}),
 			),
-		),
-	)
-}
-
-const renderOnboardingSection = (): string => {
-	if (!model.settings) return ""
-
-	return Card(
-		{ class: "mb-6" },
-		CardHeader(
-			{},
-			CardTitle({}, "Onboarding"),
-			CardDescription({}, "Track your setup progress."),
-		),
-		CardContent(
-			{},
-			html(
-				"div",
-				{ class: "flex items-center justify-between p-4 border rounded-lg" },
-				html(
-					"div",
-					{},
-					html("h4", { class: "font-medium" }, "Setup Complete"),
-					html("p", { class: "text-sm text-muted-foreground" }, `Step ${model.settings.onboardingStep} of onboarding`),
-				),
-				model.settings.onboardingCompleted
-					? Badge({ variant: "success" }, "Completed")
-					: Badge({ variant: "warning" }, "In Progress"),
+		EmailChanged: ($, { checked }) =>
+			$.run(
+				Save.make({
+					input: { emailNotifications: checked },
+					message: checked ? "Email notifications enabled" : "Email notifications disabled",
+				}),
+			),
+		DetectCurrency: ($) => $.evolve({ detecting: true }).run(Detect.make()),
+		SettingsSaved: ($, { message }) =>
+			$.evolve({ status: message, statusTone: "success", detecting: false }).run(Load.make()),
+		SettingsFailed: ($, { message }) =>
+			$.evolve({ status: message, statusTone: "error", detecting: false }),
+		ThemeChanged: ($, { theme }) =>
+			$.evolve({ theme: asTheme(theme) }).run(ApplyTheme.make({ theme })),
+		ThemeSynced: ($, { theme }) => $.evolve({ theme: asTheme(theme) }),
+	},
+	subscriptions: () => [
+		Subscription.make(
+			"settings-data",
+			loadStream(loadData, ["user_settings", "accounts"]).pipe(
+				Stream.map((result) => Message.Loaded({ result })),
 			),
 		),
-	)
-}
-
-const renderDangerZone = (): string => {
-	return Card(
-		{ class: "border-destructive/50" },
-		CardHeader(
-			{},
-			CardTitle({}, "Danger Zone"),
-			CardDescription({}, "Irreversible actions. Proceed with caution."),
-		),
-		CardContent(
-			{},
-			html(
-				"div",
-				{ class: "space-y-4" },
-				html(
-					"div",
-					{ class: "flex items-center justify-between p-4 border border-muted rounded-lg" },
-					html(
-						"div",
-						{},
-						html("h4", { class: "font-medium" }, "Export Data"),
-						html("p", { class: "text-sm text-muted-foreground" }, "Download all your financial data as a JSON file."),
-					),
-					Button({ variant: "outline", "data-action": "export-data" }, "Export"),
-				),
-				html(
-					"div",
-					{ class: "flex items-center justify-between p-4 border border-destructive/30 rounded-lg bg-destructive/5" },
-					html(
-						"div",
-						{},
-						html("h4", { class: "font-medium text-destructive" }, "Delete Account"),
-						html("p", { class: "text-sm text-muted-foreground" }, "Permanently delete your account and all associated data."),
-					),
-					Button({ variant: "destructive", "data-action": "delete-account" }, "Delete"),
-				),
+		Subscription.make(
+			"settings-theme",
+			Stream.callback<Message>((queue) =>
+				Effect.gen(function* () {
+					const onChange = () => {
+						Queue.offerUnsafe(queue, Message.ThemeSynced({ theme: readTheme() }))
+					}
+					window.addEventListener(THEME_EVENT, onChange)
+					yield* Effect.addFinalizer(() =>
+						Effect.sync(() => window.removeEventListener(THEME_EVENT, onChange)),
+					)
+				}),
 			),
 		),
-	)
-}
-
-const renderExportDialog = (): string => {
-	return Dialog(
-		{ open: true },
-		DialogBackdrop(),
-		DialogHeader({}, DialogTitle({}, "Export Your Data")),
-		DialogContent(
-			{},
-			html(
-				"div",
-				{ class: "space-y-4" },
-				html("p", {}, "Your data export will include:"),
-				html(
-					"ul",
-					{ class: "list-disc list-inside space-y-1 text-sm text-muted-foreground" },
-					html("li", {}, "All accounts and balances"),
-					html("li", {}, "All transactions"),
-					html("li", {}, "All categories"),
-					html("li", {}, "All subscriptions"),
-					html("li", {}, "All investments"),
-					html("li", {}, "All goals"),
-					html("li", {}, "Your profile and settings"),
-				),
-				html("p", { class: "text-sm text-muted-foreground" }, "The download will start automatically after preparing your data."),
-			),
-		),
-		DialogFooter(
-			{},
-			Button({ variant: "outline", "data-action": "close-dialog" }, "Cancel"),
-			Button(
-				{ variant: "default", "data-action": "confirm-export", ...(model.exportLoading ? { disabled: true } : {}) },
-				model.exportLoading ? "Preparing..." : "Download Export",
-			),
-		),
-	)
-}
-
-const renderDeleteDialog = (): string => {
-	return Dialog(
-		{ open: true },
-		DialogBackdrop(),
-		DialogHeader({}, DialogTitle({}, "Delete Account")),
-		DialogContent(
-			{},
-			html(
-				"div",
-				{ class: "space-y-4" },
-				html(
-					"div",
-					{ class: "p-4 bg-destructive/10 border border-destructive/30 rounded-lg" },
-					html("p", { class: "text-destructive font-medium" }, "⚠️ This action cannot be undone"),
-				),
-				html("p", {}, "Deleting your account will permanently remove:"),
-				html(
-					"ul",
-					{ class: "list-disc list-inside space-y-1 text-sm text-muted-foreground" },
-					html("li", {}, "Your profile and authentication data"),
-					html("li", {}, "All accounts, transactions, and financial data"),
-					html("li", {}, "All goals, investments, and subscriptions"),
-					html("li", {}, "All settings and preferences"),
-				),
-				html(
-					"div",
-					{ class: "space-y-2" },
-					html("label", { class: "text-sm font-medium" }, 'Type "DELETE" to confirm'),
-					Input({ name: "deleteConfirm", placeholder: "DELETE" }),
-				),
-			),
-		),
-		DialogFooter(
-			{},
-			Button({ variant: "outline", "data-action": "close-dialog" }, "Cancel"),
-			Button({ variant: "destructive", "data-action": "confirm-delete" }, "Delete My Account"),
-		),
-	)
-}
-
-const renderDialog = (): string => {
-	if (model.dialogOpen === "export") return renderExportDialog()
-	if (model.dialogOpen === "delete") return renderDeleteDialog()
-	return ""
-}
-
-export const renderSettingsPage = (): string => {
-	if (model.loading === "loading" || model.loading === "idle") {
-		return html(
-			"div",
-			{},
-			html("h1", { class: "text-2xl font-bold mb-6" }, "Settings"),
-			html(
-				"div",
-				{ class: "space-y-6" },
-				...Array(3).fill(null).map(() =>
-					html(
-						"div",
-						{ class: "border rounded-lg p-6 space-y-4" },
-						Skeleton({ class: "h-6 w-32" }),
-						Skeleton({ class: "h-4 w-64" }),
-						html("div", { class: "grid gap-4 sm:grid-cols-2" }, Skeleton({ class: "h-10" }), Skeleton({ class: "h-10" })),
-					),
-				),
-			),
-		)
-	}
-
-	return html(
-		"div",
-		{ class: "space-y-8" },
-		html(
-			"div",
-			{ class: "flex items-center justify-between" },
-			html("h1", { class: "text-2xl font-bold" }, "Settings"),
-			html(
-				"div",
-				{ class: "flex items-center gap-2" },
-				model.dirty
-					? html("span", { class: "text-sm text-muted-foreground" }, "Unsaved changes")
-					: "",
-				Button(
-					{
-						variant: "default",
-						"data-action": "save-settings",
-						...(!model.dirty || model.saving ? { disabled: true } : {}),
-					},
-					model.saving ? "Saving..." : "Save Changes",
-				),
-			),
-		),
-		renderProfileSection(),
-		renderPreferencesSection(),
-		renderNotificationsSection(),
-		renderOnboardingSection(),
-		renderDangerZone(),
-		renderDialog(),
-	)
-}
-
-export const initSettings = async (): Promise<void> => {
-	model.loading = "loading"
-
-	userStore.subscribe((state) => {
-		if (state.data?.profile) model.profile = state.data.profile
-		if (state.data?.settings) model.settings = state.data.settings
-		model.loading = state.loading
-		model.error = state.error
-	})
-
-	await loadUser()
-
-	document.addEventListener("input", () => {
-		model.dirty = true
-	})
-}
-
-export const handleSettingsAction = async (action: string): Promise<void> => {
-	if (action === "save-settings") {
-		model.saving = true
-		try {
-			const profileForm = document.querySelector('[data-form="profile"]') as HTMLFormElement
-			if (profileForm) {
-				const formData = new FormData(profileForm)
-				await client.user.updateProfile({
-					name: (formData.get("name") as string) || null,
+	],
+	view: (h, model) => {
+		const data = valueOf(model.data as Loaded<SettingsData>)
+		if (!data) {
+			if (AsyncResult.isFailure(model.data)) {
+				return ErrorState(h, {
+					message: "We couldn't load your settings.",
+					onRetry: Message.Retry(),
 				})
 			}
-
-			const prefsForm = document.querySelector('[data-form="preferences"]') as HTMLFormElement
-			const notifsForm = document.querySelector('[data-form="notifications"]') as HTMLFormElement
-
-			const settingsUpdate: Partial<UserSettings> = {}
-
-			if (prefsForm) {
-				const formData = new FormData(prefsForm)
-				settingsUpdate.baseCurrency = formData.get("baseCurrency") as string
-				settingsUpdate.dashboardDateRange = parseInt(formData.get("dashboardDateRange") as string, 10) || 30
-			}
-
-			if (notifsForm) {
-				const getCheckboxValue = (name: string): boolean => {
-					const checkbox = notifsForm.querySelector(`[name="${name}"]`) as HTMLInputElement
-					return checkbox?.checked ?? false
-				}
-				settingsUpdate.notificationsEnabled = getCheckboxValue("notificationsEnabled")
-				settingsUpdate.emailNotifications = getCheckboxValue("emailNotifications")
-			}
-
-			if (Object.keys(settingsUpdate).length > 0) {
-				await client.user.updateSettings(settingsUpdate)
-			}
-
-			model.dirty = false
-			await loadUser()
-		} catch (e) {
-			console.error("Failed to save settings:", e)
-			model.error = "Failed to save settings"
-		} finally {
-			model.saving = false
-		}
-	}
-	if (action === "export-data") {
-		model.dialogOpen = "export"
-	}
-	if (action === "delete-account") {
-		model.dialogOpen = "delete"
-	}
-	if (action === "close-dialog") {
-		model.dialogOpen = null
-	}
-	if (action === "confirm-export") {
-		model.exportLoading = true
-		try {
-			const [
-				accountsRes,
-				transactionsRes,
-				categoriesRes,
-				subscriptionsRes,
-				investmentsRes,
-				goalsRes,
-				profileRes,
-				settingsRes,
-			] = await Promise.all([
-				client.accounts.list(),
-				client.transactions.list(),
-				client.categories.list(),
-				client.subscriptions.list(),
-				client.investments.list(),
-				client.goals.list(true),
-				client.user.profile(),
-				client.user.settings(),
+			return Page(h, [
+				PageHeader(h, {
+					title: "Settings",
+					description: "Customize your preferences and notifications",
+				}),
+				...Array.from({ length: 4 }, (_, index) =>
+					Card(h, {}, [
+						CardHeader(h, {}, [
+							h.div
+								.class("flex items-center gap-2")
+								.children(Skeleton(h, "h-5 w-5"), Skeleton(h, "h-5 w-24")),
+							Skeleton(h, "h-4 w-64"),
+						]),
+						CardContent(h, {}, [
+							h.div
+								.class("flex items-center justify-between")
+								.children(Skeleton(h, "h-4 w-32"), Skeleton(h, "h-8 w-[200px]")),
+						]),
+					]).key(String(index)),
+				),
 			])
-
-			const exportData = {
-				exportedAt: new Date().toISOString(),
-				accounts: accountsRes.accounts,
-				transactions: transactionsRes.transactions,
-				categories: categoriesRes.categories,
-				subscriptions: subscriptionsRes.subscriptions,
-				investments: investmentsRes.investments,
-				goals: goalsRes.goals,
-				profile: profileRes.profile,
-				settings: settingsRes.settings,
-			}
-
-			const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: "application/json" })
-			const url = URL.createObjectURL(blob)
-			const a = document.createElement("a")
-			a.href = url
-			a.download = `plutus-export-${new Date().toISOString().split("T")[0]}.json`
-			a.click()
-			URL.revokeObjectURL(url)
-			model.dialogOpen = null
-		} catch (e) {
-			console.error("Export failed:", e)
-		} finally {
-			model.exportLoading = false
 		}
-	}
-	if (action === "confirm-delete") {
-		const input = document.querySelector('[name="deleteConfirm"]') as HTMLInputElement
-		if (input?.value === "DELETE") {
-			alert("Account deletion is not implemented in this demo")
-		} else {
-			alert('Please type "DELETE" to confirm')
-		}
-	}
-}
+
+		const settings = data.settings
+		const themeOptions: ReadonlyArray<{ value: ThemePreference; label: string; icon: IconName }> = [
+			{ value: "light", label: "Light", icon: "sun" },
+			{ value: "dark", label: "Dark", icon: "moon" },
+			{ value: "system", label: "System", icon: "monitor" },
+		]
+
+		return Page(h, [
+			PageHeader(h, {
+				title: "Settings",
+				description: "Customize your preferences and notifications",
+			}),
+			model.status
+				? Alert(h, {
+						tone: model.statusTone === "error" ? "error" : "success",
+						message: model.status,
+					})
+				: null,
+			settingsCard(
+				h,
+				{
+					icon: "currency-dollar",
+					title: "Currency",
+					description: "Set your base currency for calculations and display",
+					boldIcon: true,
+				},
+				[
+					h.div
+						.class("flex items-center justify-between gap-4")
+						.children(
+							Label(h, { for: "currency" }, ["Base Currency"]),
+							h.div.class("w-[200px]").children(
+								NativeSelect(h, {
+									name: "currency",
+									value: settings.baseCurrency || "KES",
+									options: currencies,
+									onChange: (value) => Message.CurrencyChanged({ value }),
+								}),
+							),
+						),
+					h.div
+						.class("flex justify-end")
+						.children(
+							Button(h, { variant: "outline", disabled: model.detecting }, [
+								model.detecting ? "Detecting..." : "Auto-detect currency",
+							]).on("click", Message.DetectCurrency()),
+						),
+				],
+			),
+			settingsCard(
+				h,
+				{
+					icon: "wallet",
+					title: "Accounts",
+					description: "Configure your default account for transactions",
+				},
+				[
+					h.div
+						.class("flex items-center justify-between gap-4")
+						.children(
+							Label(h, { for: "defaultAccount" }, ["Default Account"]),
+							h.div.class("w-[200px]").children(
+								NativeSelect(h, {
+									name: "defaultAccount",
+									value: settings.defaultAccountId ?? "",
+									placeholder: "Select account",
+									options: data.accounts.map((account) => ({ value: account.id, label: account.name })),
+									onChange: (value) => Message.AccountChanged({ value }),
+								}),
+							),
+						),
+				],
+			),
+			settingsCard(
+				h,
+				{
+					icon: "gear",
+					title: "Dashboard",
+					description: "Customize your dashboard experience",
+				},
+				[
+					h.div
+						.class("flex items-center justify-between gap-4")
+						.children(
+							Label(h, { for: "dateRange" }, ["Default Date Range"]),
+							h.div.class("w-[200px]").children(
+								NativeSelect(h, {
+									name: "dateRange",
+									value: String(settings.dashboardDateRange),
+									options: dateRanges,
+									onChange: (value) => Message.DateRangeChanged({ value }),
+								}),
+							),
+						),
+				],
+			),
+			settingsCard(
+				h,
+				{
+					icon: "bell",
+					title: "Notifications",
+					description: "Manage how you receive notifications",
+				},
+				[
+					h.div
+						.class("flex items-center justify-between")
+						.children(
+							CheckboxView(h, {
+								key: "notifications",
+								checked: settings.notificationsEnabled,
+								label: "In-App Notifications",
+								description: "Receive notifications within the app",
+								onToggle: (checked) => Message.NotificationsChanged({ checked }),
+							}),
+						),
+					h.div
+						.class("flex items-center justify-between")
+						.children(
+							CheckboxView(h, {
+								key: "emailNotifications",
+								checked: settings.emailNotifications,
+								label: "Email Notifications",
+								description: "Receive important updates via email",
+								onToggle: (checked) => Message.EmailChanged({ checked }),
+							}),
+						),
+				],
+			),
+			settingsCard(
+				h,
+				{
+					icon: "sun",
+					title: "Appearance",
+					description: "Choose how Plutus looks on this device",
+				},
+				[
+					h.div
+						.attrs({ class: "flex flex-wrap gap-2", role: "radiogroup", "aria-label": "Theme" })
+						.children(
+							themeOptions.map((option) =>
+								Button(
+									h,
+									{
+										variant: model.theme === option.value ? "default" : "outline",
+										className: cn(model.theme === option.value && "pointer-events-none"),
+									},
+									[Icon(h, { name: option.icon }), option.label],
+								)
+									.key(option.value)
+									.attrs({
+										role: "radio",
+										"aria-checked": model.theme === option.value ? "true" : "false",
+									})
+									.on("click", Message.ThemeChanged({ theme: option.value })),
+							),
+						),
+				],
+			),
+		])
+	},
+})
+
+export const initializeTheme = (): void => applyTheme(readTheme())

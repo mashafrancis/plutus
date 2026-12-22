@@ -70,7 +70,7 @@ const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
   const css = Object.entries(THEMES)
     .map(
       ([theme, prefix]) =>
-        `${prefix} [data-chart=${id}] {\n${colorConfig
+        `${prefix} [data-chart="${id}"] {\n${colorConfig
           .map(([key, item]) => {
             const color =
               item.theme?.[theme as keyof typeof item.theme] || item.color;

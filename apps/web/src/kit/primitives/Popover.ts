@@ -1,172 +1,67 @@
-/**
- * Popover Primitive
- * 
- * Floating panel for menus, dropdowns, and contextual content.
- */
-import { cx, html, uid } from "./html"
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { Popover } from "effect/ui/kit/Popover"
+import { cn } from "../cn"
+import { withoutRequirements } from "../view-requirement"
 
-export type PopoverSide = "top" | "right" | "bottom" | "left"
-export type PopoverAlign = "start" | "center" | "end"
-
-export interface PopoverProps {
-	readonly open?: boolean
-	readonly side?: PopoverSide
-	readonly align?: PopoverAlign
-	readonly class?: string
-	readonly id?: string
+export interface PopoverViewOptions<M> {
+	readonly key: string
+	readonly open: boolean
+	readonly trigger: View.Content<M> | ReadonlyArray<View.Content<M> | string | null>
+	readonly triggerClassName?: string
+	readonly triggerLabel?: string
+	readonly className?: string
+	readonly align?: "start" | "center" | "end"
+	readonly onOpenChange: (open: boolean) => M
+	readonly content: View.Content<M> | ReadonlyArray<View.Content<M> | string | null>
 }
 
-const sideClasses: Record<PopoverSide, string> = {
-	top: "bottom-full mb-2",
-	bottom: "top-full mt-2",
-	left: "right-full mr-2",
-	right: "left-full ml-2",
-}
-
-const alignClasses: Record<PopoverAlign, Record<"horizontal" | "vertical", string>> = {
-	start: { horizontal: "left-0", vertical: "top-0" },
-	center: { horizontal: "left-1/2 -translate-x-1/2", vertical: "top-1/2 -translate-y-1/2" },
-	end: { horizontal: "right-0", vertical: "bottom-0" },
-}
-
-/** Popover content */
-export const PopoverContent = (
-	props: PopoverProps,
-	...children: (string | null | undefined)[]
-): string => {
-	const {
-		open = false,
-		side = "bottom",
-		align = "center",
-		class: className,
-		id,
-	} = props
-
-	if (!open) return ""
-
-	const isVertical = side === "top" || side === "bottom"
-	const alignClass = isVertical
-		? alignClasses[align].horizontal
-		: alignClasses[align].vertical
-
-	return html(
-		"div",
-		{
-			class: cx(
-				"absolute z-popover",
-				"min-w-[8rem] rounded-md border border-border bg-popover p-4",
-				"text-popover-foreground shadow-md",
-				"animate-in fade-in-0 zoom-in-95",
-				sideClasses[side],
-				alignClass,
-				className,
-			),
-			id,
-			role: "dialog",
-			"data-state": "open",
+export const PopoverView = <M>(h: Html.H<M>, options: PopoverViewOptions<M>) =>
+	Popover(h, {
+		key: options.key,
+		props: {
+			open: options.open,
+			id: options.key,
+			align: options.align ?? "end",
+			side: "bottom",
+			sideOffset: 4,
 		},
-		...children,
-	)
-}
-
-/** Popover wrapper (trigger + content) */
-export const Popover = (
-	trigger: string,
-	content: string,
-	props?: Omit<PopoverProps, "open"> & { triggerId?: string },
-): string => {
-	const popoverId = props?.id ?? uid("popover")
-
-	return html(
-		"div",
-		{
-			class: "relative inline-flex",
-			"data-popover": popoverId,
+		onEmit: (event) => {
+			if (event._tag === "RequestedOpen") return options.onOpenChange(true)
+			if (event._tag === "RequestedClose") return options.onOpenChange(false)
+			return undefined
 		},
-		html(
-			"span",
-			{
-				id: props?.triggerId,
-				"aria-haspopup": "dialog",
-				"aria-expanded": false,
-				"data-popover-trigger": popoverId,
-			},
-			trigger,
-		),
-		html(
-			"div",
-			{
-				class: "hidden",
-				"data-popover-content": popoverId,
-			},
-			PopoverContent({ ...props, open: true, id: popoverId }, content),
-		),
-	)
-}
-
-/** Dropdown menu (specialized popover) */
-export interface DropdownMenuProps {
-	readonly items: readonly DropdownMenuItem[]
-	readonly class?: string
-	readonly id?: string
-}
-
-export interface DropdownMenuItem {
-	readonly label: string
-	readonly icon?: string
-	readonly disabled?: boolean
-	readonly destructive?: boolean
-	readonly separator?: boolean
-	readonly "data-action"?: string
-}
-
-export const DropdownMenu = (props: DropdownMenuProps): string => {
-	const { items, class: className, id } = props
-
-	const itemsHtml = items
-		.map((item) => {
-			if (item.separator) {
-				return html("div", {
-					class: "-mx-1 my-1 h-px bg-border",
-					role: "separator",
-				})
-			}
-
-			return html(
-				"button",
-				{
-					type: "button",
-					role: "menuitem",
-					class: cx(
-						"relative flex w-full cursor-default select-none items-center gap-2",
-						"rounded-sm px-2 py-1.5 text-sm outline-none",
-						"transition-colors",
-						item.disabled
-							? "opacity-50 pointer-events-none"
-							: item.destructive
-								? "text-destructive hover:bg-destructive/10 focus:bg-destructive/10"
-								: "hover:bg-accent focus:bg-accent",
-					),
-					disabled: item.disabled || undefined,
-					"data-action": item["data-action"],
-				},
-				item.icon ? html("span", { class: "[&>svg]:size-4" }, item.icon) : "",
-				item.label,
-			)
-		})
-		.join("")
-
-	return html(
-		"div",
-		{
-			class: cx(
-				"z-dropdown min-w-[8rem] overflow-hidden rounded-md border border-border",
-				"bg-popover p-1 text-popover-foreground shadow-md",
-				className,
-			),
-			id,
-			role: "menu",
+		view: (popover): View.Content<M, never> => {
+			const trigger = popover.trigger({
+				element: h.button
+					.attrs({
+						type: "button",
+						class: options.triggerClassName,
+						"aria-label": options.triggerLabel,
+					})
+					.children(...(Array.isArray(options.trigger) ? options.trigger : [options.trigger])),
+			})
+			if (!options.open) return withoutRequirements<M>(trigger)
+			const portal = popover.portal(h.div.class("isolate z-50"))
+			if (!portal) return withoutRequirements<M>(trigger)
+			return withoutRequirements<M>(h.span.class("contents").children(
+				trigger,
+				portal.children(
+					popover
+						.positioner(h.div.class("isolate z-50"))
+						.children(
+							popover
+								.popup(
+									h.div.class(
+										cn(
+											"z-50 flex w-72 origin-(--transform-origin) flex-col gap-2.5 rounded-lg bg-popover p-2.5 text-popover-foreground text-sm shadow-md outline-hidden ring-1 ring-foreground/10 duration-100 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95",
+											options.className,
+										),
+									),
+								)
+								.children(...(Array.isArray(options.content) ? options.content : [options.content])),
+						),
+				),
+			))
 		},
-		itemsHtml,
-	)
-}
+	})

@@ -7,10 +7,11 @@ compatibility_flags = ["nodejs_compat_v2"]
 ENVIRONMENT = "development"
 
 # Hyperdrive bindings - configured per environment
-# Hyperdrive ID: 7d1c346be9d0495a97e48b226806f77b (Neon project: late-night-33604430)
+# Local development connects to the local database instead of production.
 [[hyperdrive]]
 binding = "HYPERDRIVE"
-id = "7d1c346be9d0495a97e48b226806f77b"
+id = "00000000000000000000000000000000"
+localConnectionString = "postgresql://postgres:postgres@localhost:5432/plutus"
 
 # Cron Triggers - 4 scheduled jobs
 [triggers]
@@ -31,6 +32,7 @@ id = "7d1c346be9d0495a97e48b226806f77b"
 [env.preview]
 vars = { ENVIRONMENT = "preview" }
 
-[[env.preview.hyperdrive]]
-binding = "HYPERDRIVE"
-id = "7d1c346be9d0495a97e48b226806f77b"
+# Preview deployments receive the Hyperdrive connection that Alchemy creates
+# for the preview's Neon branch. The production database is not bound here.
+# Add a [[env.preview.hyperdrive]] binding with the preview Hyperdrive ID
+# when deploying previews through Wrangler directly.

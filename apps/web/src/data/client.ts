@@ -5,7 +5,9 @@
  * Falls back to direct API calls when ElectricSQL is unavailable.
  */
 
-const API_BASE = import.meta.env.VITE_API_URL ?? ""
+// Requests stay on the page origin. In development the Vite server proxies
+// `/api` to the API worker, so the session cookie travels with each request.
+const API_BASE = ""
 
 interface ApiOptions {
 	method?: "GET" | "POST" | "PUT" | "DELETE"
@@ -47,10 +49,26 @@ export const api = async <T>(path: string, options: ApiOptions = {}): Promise<T>
 		credentials: "include",
 	})
 
-	const data = await response.json()
+	const text = await response.text()
+	let data: unknown = null
+	if (text) {
+		try {
+			data = JSON.parse(text)
+		} catch {
+			data = text
+		}
+	}
 
 	if (!response.ok) {
-		throw new ApiError(response.status, data)
+		const message =
+			typeof data === "object" && data !== null && "error" in data && typeof data.error === "string"
+				? data.error
+				: typeof data === "object" && data !== null && "message" in data && typeof data.message === "string"
+					? data.message
+					: `Request failed with status ${response.status}`
+		const error = new ApiError(response.status, data)
+		error.message = message
+		throw error
 	}
 
 	return data as T

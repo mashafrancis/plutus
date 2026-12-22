@@ -9,6 +9,7 @@ import type { UserId, InvestmentId, AccountId, Investment, InvestmentSnapshot } 
 import { NotFoundError, DatabaseError } from "../lib/errors.js"
 import { createActivity } from "../lib/activity.js"
 import type { CreateInvestmentInput, UpdateInvestmentInput } from "../lib/schemas.js"
+import { requireOwned, updateRecord } from "../lib/ownership.js"
 
 const mapRow = (row: object): Investment => {
 	const r = row as Record<string, unknown>
@@ -76,6 +77,7 @@ export const createInvestment = (userId: UserId, input: CreateInvestmentInput) =
 		const sql = yield* PgClient.PgClient
 		const id = crypto.randomUUID() as InvestmentId
 		const now = new Date().toISOString()
+		yield* requireOwned(userId, "accounts", input.accountId)
 
 		const rows = yield* sql`
 			INSERT INTO investments (
@@ -83,8 +85,8 @@ export const createInvestment = (userId: UserId, input: CreateInvestmentInput) =
 				currency, purchase_date, account_id, notes, created_at, updated_at
 			)
 			VALUES (
-				${id}, ${userId}, ${input.name}, ${input.type}, ${input.symbol}, ${input.quantity}, ${input.purchasePrice}, ${input.currentPrice},
-				${input.currency}, ${input.purchaseDate}, ${input.accountId}, ${input.notes}, ${now}, ${now}
+				${id}, ${userId}, ${input.name}, ${input.type}, ${input.symbol ?? null}, ${input.quantity}, ${input.purchasePrice}, ${input.currentPrice},
+				${input.currency}, ${input.purchaseDate}, ${input.accountId ?? null}, ${input.notes ?? null}, ${now}, ${now}
 			)
 			RETURNING *
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "createInvestment", message: String(e) })))
@@ -107,29 +109,32 @@ export const updateInvestment = (userId: UserId, investmentId: InvestmentId, inp
 
 		const existing = yield* getInvestment(userId, investmentId)
 
-		const setClauses: string[] = []
-		if (input.name !== undefined) setClauses.push(`name = '${input.name.replace(/'/g, "''")}'`)
-		if (input.type !== undefined) setClauses.push(`type = '${input.type}'`)
-		if (input.symbol !== undefined) setClauses.push(`symbol = ${input.symbol === null ? "NULL" : `'${input.symbol}'`}`)
-		if (input.quantity !== undefined) setClauses.push(`quantity = ${input.quantity}`)
-		if (input.purchasePrice !== undefined) setClauses.push(`purchase_price = ${input.purchasePrice}`)
-		if (input.currentPrice !== undefined) setClauses.push(`current_price = ${input.currentPrice}`)
-		if (input.currency !== undefined) setClauses.push(`currency = '${input.currency}'`)
-		if (input.accountId !== undefined) setClauses.push(`account_id = ${input.accountId === null ? "NULL" : `'${input.accountId}'`}`)
-		if (input.notes !== undefined) setClauses.push(`notes = ${input.notes === null ? "NULL" : `'${input.notes.replace(/'/g, "''")}'`}`)
+		yield* requireOwned(userId, "accounts", input.accountId)
 
-		if (setClauses.length === 0) {
+		const changes = updateRecord(input, {
+			name: "name",
+			type: "type",
+			symbol: "symbol",
+			quantity: "quantity",
+			purchasePrice: "purchase_price",
+			currentPrice: "current_price",
+			currency: "currency",
+			accountId: "account_id",
+			notes: "notes",
+		})
+
+		if (Object.keys(changes).length === 0) {
 			return existing
 		}
 
-		setClauses.push(`updated_at = '${new Date().toISOString()}'`)
+		changes.updated_at = new Date().toISOString()
 
-		const rows = yield* sql.unsafe(`
+		const rows = yield* sql`
 			UPDATE investments
-			SET ${setClauses.join(", ")}
-			WHERE id = '${investmentId}' AND user_id = '${userId}'
+			SET ${sql.update(changes)}
+			WHERE id = ${investmentId} AND user_id = ${userId}
 			RETURNING *
-		`).pipe(Effect.mapError((e) => new DatabaseError({ operation: "updateInvestment", message: String(e) })))
+		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "updateInvestment", message: String(e) })))
 
 		yield* createActivity({
 			userId,

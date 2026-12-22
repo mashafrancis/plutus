@@ -1,15 +1,16 @@
 /**
  * Transactions Repository
- * 
+ *
  * CRUD operations for user transactions with tenant scoping.
  */
 import { Effect } from "effect"
 import * as PgClient from "@effect/sql-pg/PgClient"
 import type { UserId, TransactionId, AccountId, CategoryId, SubscriptionId, Transaction } from "@plutus/db/schema"
-import { NotFoundError, DatabaseError } from "../lib/errors.js"
+import { NotFoundError, DatabaseError, ValidationError } from "../lib/errors.js"
 import { createActivity } from "../lib/activity.js"
 import type { CreateTransactionInput, UpdateTransactionInput, TransactionFilters } from "../lib/schemas.js"
-import { updateAccountBalance } from "./accounts.js"
+import { requireOwned, updateRecord } from "../lib/ownership.js"
+import { convertAmount } from "./exchange-rates.js"
 
 const mapRow = (row: object): Transaction => {
 	const r = row as Record<string, unknown>
@@ -32,6 +33,83 @@ const mapRow = (row: object): Transaction => {
 	}
 }
 
+interface BalanceEffect {
+	readonly accountId: string
+	readonly type: Transaction["type"]
+	readonly amount: number
+	readonly currency: string
+	readonly toAccountId: string | null
+	readonly direction: 1 | -1
+}
+
+const sourceSign = (type: Transaction["type"]): number => (type === "income" ? 1 : -1)
+
+/** Applies a transaction's effect on account balances, or reverses it. */
+const applyBalanceEffects = (userId: UserId, effect: BalanceEffect) =>
+	Effect.gen(function* () {
+		const sql = yield* PgClient.PgClient
+		const now = new Date().toISOString()
+
+		const adjust = (accountId: string, signedAmount: number) =>
+			Effect.gen(function* () {
+				const accounts = yield* sql`
+					SELECT currency FROM accounts WHERE id = ${accountId} AND user_id = ${userId}
+				`
+				const account = accounts[0]
+				if (!account) {
+					return yield* Effect.fail(new NotFoundError({ resource: "Account", id: accountId }))
+				}
+				const converted = yield* convertAmount(
+					Math.abs(signedAmount),
+					effect.currency,
+					String(account.currency),
+				)
+				const delta = Math.sign(signedAmount) * converted * effect.direction
+				yield* sql`
+					UPDATE accounts
+					SET balance = balance + ${delta}, updated_at = ${now}
+					WHERE id = ${accountId} AND user_id = ${userId}
+				`
+			})
+
+		yield* adjust(effect.accountId, sourceSign(effect.type) * effect.amount)
+		if (effect.type === "transfer" && effect.toAccountId) {
+			yield* adjust(effect.toAccountId, effect.amount)
+		}
+	}).pipe(
+		Effect.mapError((e) =>
+			e instanceof NotFoundError
+				? e
+				: new DatabaseError({ operation: "applyBalanceEffects", message: String(e) }),
+		),
+	)
+
+const checkReferences = (
+	userId: UserId,
+	refs: {
+		readonly accountId?: string
+		readonly categoryId?: string
+		readonly toAccountId?: string | null
+		readonly subscriptionId?: string | null
+	},
+) =>
+	Effect.gen(function* () {
+		yield* requireOwned(userId, "accounts", refs.accountId)
+		yield* requireOwned(userId, "categories", refs.categoryId)
+		yield* requireOwned(userId, "accounts", refs.toAccountId)
+		yield* requireOwned(userId, "subscriptions", refs.subscriptionId)
+	})
+
+const checkTransfer = (type: Transaction["type"], accountId: string, toAccountId: string | null) =>
+	type === "transfer" && (!toAccountId || toAccountId === accountId)
+		? Effect.fail(
+				new ValidationError({
+					field: "toAccountId",
+					message: "A transfer needs a destination account that differs from the source account",
+				}),
+			)
+		: Effect.void
+
 export const listTransactions = (
 	userId: UserId,
 	filters: TransactionFilters = {},
@@ -41,37 +119,57 @@ export const listTransactions = (
 	Effect.gen(function* () {
 		const sql = yield* PgClient.PgClient
 
-		const whereClauses: string[] = [`user_id = '${userId}'`]
+		const params: unknown[] = [userId]
+		const whereClauses: string[] = ["user_id = $1"]
+		const bind = (clause: string, value: unknown) => {
+			params.push(value)
+			whereClauses.push(clause.replace("?", `$${params.length}`))
+		}
 
-		if (filters.accountId) whereClauses.push(`account_id = '${filters.accountId}'`)
-		if (filters.categoryId) whereClauses.push(`category_id = '${filters.categoryId}'`)
-		if (filters.type) whereClauses.push(`type = '${filters.type}'`)
-		if (filters.startDate) whereClauses.push(`date >= '${filters.startDate}'`)
-		if (filters.endDate) whereClauses.push(`date <= '${filters.endDate}'`)
-		if (filters.minAmount) whereClauses.push(`amount >= ${filters.minAmount}`)
-		if (filters.maxAmount) whereClauses.push(`amount <= ${filters.maxAmount}`)
-		if (filters.search) whereClauses.push(`description ILIKE '%${filters.search.replace(/'/g, "''")}%'`)
+		if (filters.accountId) bind("account_id = ?", filters.accountId)
+		if (filters.categoryId) bind("category_id = ?", filters.categoryId)
+		if (filters.type) bind("type = ?", filters.type)
+		if (filters.startDate) bind("date >= ?", filters.startDate)
+		if (filters.endDate) bind("date <= ?", filters.endDate)
+		if (filters.minAmount !== undefined) bind("amount >= ?", filters.minAmount)
+		if (filters.maxAmount !== undefined) bind("amount <= ?", filters.maxAmount)
+		if (filters.search) {
+			const escaped = filters.search.replace(/[\\%_]/g, (match) => `\\${match}`)
+			bind("description ILIKE ?", `%${escaped}%`)
+		}
 
 		const whereClause = whereClauses.join(" AND ")
+		const safeLimit = Math.max(1, Math.min(500, Math.trunc(Number(limit)) || 50))
+		const safeOffset = Math.max(0, Math.trunc(Number(offset)) || 0)
 
-		const rows = yield* sql.unsafe(`
+		const rows = yield* sql
+			.unsafe(
+				`
 			SELECT * FROM transactions
 			WHERE ${whereClause}
 			ORDER BY date DESC, created_at DESC
-			LIMIT ${limit} OFFSET ${offset}
-		`).pipe(Effect.mapError((e) => new DatabaseError({ operation: "listTransactions", message: String(e) })))
+			LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+		`,
+				[...params, safeLimit, safeOffset],
+			)
+			.pipe(Effect.mapError((e) => new DatabaseError({ operation: "listTransactions", message: String(e) })))
 
-		const countRows = yield* sql.unsafe(`
+		const countRows = yield* sql
+			.unsafe(
+				`
 			SELECT COUNT(*) as total FROM transactions
 			WHERE ${whereClause}
-		`).pipe(Effect.mapError((e) => new DatabaseError({ operation: "listTransactions", message: String(e) })))
+		`,
+				params,
+			)
+			.pipe(Effect.mapError((e) => new DatabaseError({ operation: "listTransactions", message: String(e) })))
 
 		const countRow = countRows[0] as Record<string, unknown>
 		return {
 			transactions: rows.map((r) => mapRow(r)),
 			total: Number(countRow.total),
-			limit,
-			offset,
+			limit: safeLimit,
+			offset: safeOffset,
 		}
 	})
 
@@ -96,24 +194,40 @@ export const createTransaction = (userId: UserId, input: CreateTransactionInput)
 		const id = crypto.randomUUID() as TransactionId
 		const now = new Date().toISOString()
 
-		const rows = yield* sql`
-			INSERT INTO transactions (
-				id, user_id, account_id, category_id, type, amount, currency, 
-				converted_amount, description, date, subscription_id, to_account_id, notes, created_at, updated_at
-			)
-			VALUES (
-				${id}, ${userId}, ${input.accountId}, ${input.categoryId}, ${input.type}, ${input.amount}, ${input.currency},
-				${input.convertedAmount}, ${input.description}, ${input.date}, ${input.subscriptionId}, ${input.toAccountId}, ${input.notes}, ${now}, ${now}
-			)
-			RETURNING *
-		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "createTransaction", message: String(e) })))
+		yield* checkReferences(userId, input)
+		const toAccountId = input.type === "transfer" ? (input.toAccountId ?? null) : null
+		yield* checkTransfer(input.type, input.accountId, toAccountId)
 
-		const balanceDelta = input.type === "income" ? input.amount : -input.amount
-		yield* updateAccountBalance(userId, input.accountId as AccountId, balanceDelta)
-
-		if (input.type === "transfer" && input.toAccountId) {
-			yield* updateAccountBalance(userId, input.toAccountId as AccountId, input.amount)
-		}
+		const rows = yield* sql.withTransaction(
+			Effect.gen(function* () {
+				const inserted = yield* sql`
+					INSERT INTO transactions (
+						id, user_id, account_id, category_id, type, amount, currency,
+						converted_amount, description, date, subscription_id, to_account_id, notes, created_at, updated_at
+					)
+					VALUES (
+						${id}, ${userId}, ${input.accountId}, ${input.categoryId}, ${input.type}, ${input.amount}, ${input.currency},
+						${input.convertedAmount}, ${input.description}, ${input.date}, ${input.subscriptionId ?? null}, ${toAccountId}, ${input.notes ?? null}, ${now}, ${now}
+					)
+					RETURNING *
+				`
+				yield* applyBalanceEffects(userId, {
+					accountId: input.accountId,
+					type: input.type,
+					amount: input.amount,
+					currency: input.currency,
+					toAccountId,
+					direction: 1,
+				})
+				return inserted
+			}),
+		).pipe(
+			Effect.mapError((e) =>
+				e instanceof NotFoundError
+					? e
+					: new DatabaseError({ operation: "createTransaction", message: String(e) }),
+			),
+		)
 
 		yield* createActivity({
 			userId,
@@ -133,37 +247,78 @@ export const updateTransaction = (userId: UserId, transactionId: TransactionId, 
 
 		const existing = yield* getTransaction(userId, transactionId)
 
-		const setClauses: string[] = []
-		if (input.accountId !== undefined) setClauses.push(`account_id = '${input.accountId}'`)
-		if (input.categoryId !== undefined) setClauses.push(`category_id = '${input.categoryId}'`)
-		if (input.type !== undefined) setClauses.push(`type = '${input.type}'`)
-		if (input.amount !== undefined) setClauses.push(`amount = ${input.amount}`)
-		if (input.currency !== undefined) setClauses.push(`currency = '${input.currency}'`)
-		if (input.convertedAmount !== undefined) setClauses.push(`converted_amount = ${input.convertedAmount}`)
-		if (input.description !== undefined) setClauses.push(`description = '${input.description.replace(/'/g, "''")}'`)
-		if (input.date !== undefined) setClauses.push(`date = '${input.date}'`)
-		if (input.notes !== undefined) setClauses.push(`notes = ${input.notes === null ? "NULL" : `'${input.notes.replace(/'/g, "''")}'`}`)
+		yield* checkReferences(userId, {
+			accountId: input.accountId,
+			categoryId: input.categoryId,
+			toAccountId: input.toAccountId,
+		})
 
-		if (setClauses.length === 0) {
+		const changes = updateRecord(input, {
+			accountId: "account_id",
+			categoryId: "category_id",
+			type: "type",
+			amount: "amount",
+			currency: "currency",
+			convertedAmount: "converted_amount",
+			description: "description",
+			date: "date",
+			notes: "notes",
+			toAccountId: "to_account_id",
+		})
+
+		if (Object.keys(changes).length === 0) {
 			return existing
 		}
 
-		setClauses.push(`updated_at = '${new Date().toISOString()}'`)
+		const nextType = input.type ?? existing.type
+		const nextAccountId = input.accountId ?? existing.accountId
+		const nextToAccountId =
+			nextType === "transfer"
+				? input.toAccountId !== undefined
+					? input.toAccountId
+					: existing.toAccountId
+				: null
+		yield* checkTransfer(nextType, nextAccountId, nextToAccountId)
 
-		const rows = yield* sql.unsafe(`
-			UPDATE transactions
-			SET ${setClauses.join(", ")}
-			WHERE id = '${transactionId}' AND user_id = '${userId}'
-			RETURNING *
-		`).pipe(Effect.mapError((e) => new DatabaseError({ operation: "updateTransaction", message: String(e) })))
+		changes.to_account_id = nextToAccountId
+		changes.updated_at = new Date().toISOString()
 
-		if (input.amount !== undefined && input.amount !== existing.amount) {
-			const oldDelta = existing.type === "income" ? existing.amount : -existing.amount
-			const newType = input.type ?? existing.type
-			const newDelta = newType === "income" ? input.amount : -input.amount
-			const accountId = (input.accountId ?? existing.accountId) as AccountId
-			yield* updateAccountBalance(userId, accountId, newDelta - oldDelta)
-		}
+		const nextAmount = input.amount ?? existing.amount
+		const nextCurrency = input.currency ?? existing.currency
+
+		const rows = yield* sql.withTransaction(
+			Effect.gen(function* () {
+				const updated = yield* sql`
+					UPDATE transactions
+					SET ${sql.update(changes)}
+					WHERE id = ${transactionId} AND user_id = ${userId}
+					RETURNING *
+				`
+				yield* applyBalanceEffects(userId, {
+					accountId: existing.accountId,
+					type: existing.type,
+					amount: existing.amount,
+					currency: existing.currency,
+					toAccountId: existing.toAccountId,
+					direction: -1,
+				})
+				yield* applyBalanceEffects(userId, {
+					accountId: nextAccountId,
+					type: nextType,
+					amount: nextAmount,
+					currency: nextCurrency,
+					toAccountId: nextToAccountId,
+					direction: 1,
+				})
+				return updated
+			}),
+		).pipe(
+			Effect.mapError((e) =>
+				e instanceof NotFoundError || e instanceof ValidationError
+					? e
+					: new DatabaseError({ operation: "updateTransaction", message: String(e) }),
+			),
+		)
 
 		yield* createActivity({
 			userId,
@@ -182,17 +337,28 @@ export const deleteTransaction = (userId: UserId, transactionId: TransactionId) 
 
 		const existing = yield* getTransaction(userId, transactionId)
 
-		yield* sql`
-			DELETE FROM transactions
-			WHERE id = ${transactionId} AND user_id = ${userId}
-		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "deleteTransaction", message: String(e) })))
-
-		const balanceDelta = existing.type === "income" ? -existing.amount : existing.amount
-		yield* updateAccountBalance(userId, existing.accountId, balanceDelta)
-
-		if (existing.type === "transfer" && existing.toAccountId) {
-			yield* updateAccountBalance(userId, existing.toAccountId, -existing.amount)
-		}
+		yield* sql.withTransaction(
+			Effect.gen(function* () {
+				yield* sql`
+					DELETE FROM transactions
+					WHERE id = ${transactionId} AND user_id = ${userId}
+				`
+				yield* applyBalanceEffects(userId, {
+					accountId: existing.accountId,
+					type: existing.type,
+					amount: existing.amount,
+					currency: existing.currency,
+					toAccountId: existing.toAccountId,
+					direction: -1,
+				})
+			}),
+		).pipe(
+			Effect.mapError((e) =>
+				e instanceof NotFoundError
+					? e
+					: new DatabaseError({ operation: "deleteTransaction", message: String(e) }),
+			),
+		)
 
 		yield* createActivity({
 			userId,
@@ -210,7 +376,7 @@ export const getTransactionsSummary = (userId: UserId, startDate: string, endDat
 		const sql = yield* PgClient.PgClient
 
 		const rows = yield* sql`
-			SELECT 
+			SELECT
 				type,
 				SUM(converted_amount) as total,
 				COUNT(*) as count
@@ -244,17 +410,17 @@ export const getSpendingByCategory = (userId: UserId, startDate: string, endDate
 		const sql = yield* PgClient.PgClient
 
 		const rows = yield* sql`
-			SELECT 
+			SELECT
 				t.category_id,
 				c.name as category_name,
 				c.color as category_color,
 				SUM(t.converted_amount) as total,
 				COUNT(*) as count
 			FROM transactions t
-			JOIN categories c ON t.category_id = c.id
-			WHERE t.user_id = ${userId} 
+			JOIN categories c ON t.category_id = c.id AND c.user_id = t.user_id
+			WHERE t.user_id = ${userId}
 				AND t.type = 'expense'
-				AND t.date >= ${startDate} 
+				AND t.date >= ${startDate}
 				AND t.date <= ${endDate}
 			GROUP BY t.category_id, c.name, c.color
 			ORDER BY total DESC
@@ -272,22 +438,27 @@ export const getSpendingByCategory = (userId: UserId, startDate: string, endDate
 		}))
 	})
 
-export const getCashflow = (userId: UserId, startDate: string, endDate: string, groupBy: "day" | "week" | "month" = "month") =>
+export const getCashflow = (
+	userId: UserId,
+	startDate: string,
+	endDate: string,
+	groupBy: "day" | "week" | "month" = "month",
+) =>
 	Effect.gen(function* () {
 		const sql = yield* PgClient.PgClient
 
 		const dateFormat = groupBy === "day" ? "YYYY-MM-DD" : groupBy === "week" ? "IYYY-IW" : "YYYY-MM"
 
-		const rows = yield* sql.unsafe(`
-			SELECT 
-				TO_CHAR(date, '${dateFormat}') as period,
+		const rows = yield* sql`
+			SELECT
+				TO_CHAR(date, ${dateFormat}) as period,
 				SUM(CASE WHEN type = 'income' THEN converted_amount ELSE 0 END) as income,
 				SUM(CASE WHEN type = 'expense' THEN converted_amount ELSE 0 END) as expenses
 			FROM transactions
-			WHERE user_id = '${userId}' AND date >= '${startDate}' AND date <= '${endDate}'
-			GROUP BY TO_CHAR(date, '${dateFormat}')
+			WHERE user_id = ${userId} AND date >= ${startDate} AND date <= ${endDate}
+			GROUP BY period
 			ORDER BY period ASC
-		`).pipe(Effect.mapError((e) => new DatabaseError({ operation: "getCashflow", message: String(e) })))
+		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "getCashflow", message: String(e) })))
 
 		return rows.map((row) => {
 			const r = row as Record<string, unknown>

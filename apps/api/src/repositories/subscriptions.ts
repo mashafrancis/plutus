@@ -9,6 +9,7 @@ import type { UserId, SubscriptionId, AccountId, CategoryId, Subscription } from
 import { NotFoundError, DatabaseError } from "../lib/errors.js"
 import { createActivity } from "../lib/activity.js"
 import type { CreateSubscriptionInput, UpdateSubscriptionInput } from "../lib/schemas.js"
+import { requireOwned, updateRecord } from "../lib/ownership.js"
 
 const mapRow = (row: object): Subscription => {
 	const r = row as Record<string, unknown>
@@ -73,6 +74,8 @@ export const createSubscription = (userId: UserId, input: CreateSubscriptionInpu
 		const sql = yield* PgClient.PgClient
 		const id = crypto.randomUUID() as SubscriptionId
 		const now = new Date().toISOString()
+		yield* requireOwned(userId, "accounts", input.accountId)
+		yield* requireOwned(userId, "categories", input.categoryId)
 
 		const rows = yield* sql`
 			INSERT INTO subscriptions (
@@ -82,7 +85,7 @@ export const createSubscription = (userId: UserId, input: CreateSubscriptionInpu
 			)
 			VALUES (
 				${id}, ${userId}, ${input.name}, ${input.accountId}, ${input.categoryId}, ${input.amount}, ${input.currency},
-				${input.frequency}, ${input.startDate}, ${input.nextRenewalDate}, ${input.status ?? "active"}, ${input.description},
+				${input.frequency}, ${input.startDate}, ${input.nextRenewalDate}, ${input.status ?? "active"}, ${input.description ?? null},
 				${input.notifyDaysBefore ?? 3}, ${input.autoRenew ?? true}, ${now}, ${now}
 			)
 			RETURNING *
@@ -106,31 +109,35 @@ export const updateSubscription = (userId: UserId, subscriptionId: SubscriptionI
 
 		const existing = yield* getSubscription(userId, subscriptionId)
 
-		const setClauses: string[] = []
-		if (input.name !== undefined) setClauses.push(`name = '${input.name.replace(/'/g, "''")}'`)
-		if (input.accountId !== undefined) setClauses.push(`account_id = '${input.accountId}'`)
-		if (input.categoryId !== undefined) setClauses.push(`category_id = '${input.categoryId}'`)
-		if (input.amount !== undefined) setClauses.push(`amount = ${input.amount}`)
-		if (input.currency !== undefined) setClauses.push(`currency = '${input.currency}'`)
-		if (input.frequency !== undefined) setClauses.push(`frequency = '${input.frequency}'`)
-		if (input.nextRenewalDate !== undefined) setClauses.push(`next_renewal_date = '${input.nextRenewalDate}'`)
-		if (input.status !== undefined) setClauses.push(`status = '${input.status}'`)
-		if (input.description !== undefined) setClauses.push(`description = ${input.description === null ? "NULL" : `'${input.description.replace(/'/g, "''")}'`}`)
-		if (input.notifyDaysBefore !== undefined) setClauses.push(`notify_days_before = ${input.notifyDaysBefore}`)
-		if (input.autoRenew !== undefined) setClauses.push(`auto_renew = ${input.autoRenew}`)
+		yield* requireOwned(userId, "accounts", input.accountId)
+		yield* requireOwned(userId, "categories", input.categoryId)
 
-		if (setClauses.length === 0) {
+		const changes = updateRecord(input, {
+			name: "name",
+			accountId: "account_id",
+			categoryId: "category_id",
+			amount: "amount",
+			currency: "currency",
+			frequency: "frequency",
+			nextRenewalDate: "next_renewal_date",
+			status: "status",
+			description: "description",
+			notifyDaysBefore: "notify_days_before",
+			autoRenew: "auto_renew",
+		})
+
+		if (Object.keys(changes).length === 0) {
 			return existing
 		}
 
-		setClauses.push(`updated_at = '${new Date().toISOString()}'`)
+		changes.updated_at = new Date().toISOString()
 
-		const rows = yield* sql.unsafe(`
+		const rows = yield* sql`
 			UPDATE subscriptions
-			SET ${setClauses.join(", ")}
-			WHERE id = '${subscriptionId}' AND user_id = '${userId}'
+			SET ${sql.update(changes)}
+			WHERE id = ${subscriptionId} AND user_id = ${userId}
 			RETURNING *
-		`).pipe(Effect.mapError((e) => new DatabaseError({ operation: "updateSubscription", message: String(e) })))
+		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "updateSubscription", message: String(e) })))
 
 		const activityType = input.status === "cancelled" ? "subscription.cancelled" : "subscription.updated"
 		yield* createActivity({
@@ -171,13 +178,15 @@ export const deleteSubscription = (userId: UserId, subscriptionId: SubscriptionI
 export const getUpcomingRenewals = (userId: UserId, daysAhead = 7) =>
 	Effect.gen(function* () {
 		const sql = yield* PgClient.PgClient
+		const now = new Date()
 		const futureDate = new Date()
 		futureDate.setDate(futureDate.getDate() + daysAhead)
 
 		const rows = yield* sql`
 			SELECT * FROM subscriptions
-			WHERE user_id = ${userId} 
+			WHERE user_id = ${userId}
 				AND status = 'active'
+				AND next_renewal_date >= ${now.toISOString()}
 				AND next_renewal_date <= ${futureDate.toISOString()}
 			ORDER BY next_renewal_date ASC
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "getUpcomingRenewals", message: String(e) })))
@@ -252,10 +261,10 @@ export const advanceNextRenewalDate = (subscriptionId: SubscriptionId, frequency
 			yearly: "1 year",
 		}
 
-		yield* sql.unsafe(`
+		yield* sql`
 			UPDATE subscriptions
-			SET next_renewal_date = next_renewal_date + INTERVAL '${intervalMap[frequency]}',
-				updated_at = '${new Date().toISOString()}'
-			WHERE id = '${subscriptionId}'
-		`).pipe(Effect.mapError((e) => new DatabaseError({ operation: "advanceNextRenewalDate", message: String(e) })))
+			SET next_renewal_date = next_renewal_date + ${intervalMap[frequency]}::interval,
+				updated_at = ${new Date().toISOString()}
+			WHERE id = ${subscriptionId}
+		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "advanceNextRenewalDate", message: String(e) })))
 	})

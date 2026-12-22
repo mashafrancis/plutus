@@ -12,8 +12,14 @@ const envDir = path.resolve(import.meta.dirname, "../..")
 export default defineConfig(({ mode }) => {
 	const env = loadEnv(mode, envDir, "")
 
-	process.env.VITE_API_URL ||= env.API_URL?.trim() || "http://localhost:8787"
-	process.env.VITE_ELECTRIC_SYNC_URL ||= env.ELECTRIC_SYNC_URL?.trim() || "http://localhost:8788"
+	const apiTarget = env.VITE_API_URL?.trim() || env.API_URL?.trim() || "http://localhost:8787"
+	// Shape requests go through the local API worker by default. That worker
+	// forwards /v1/shape to the sync worker, matching the production route.
+	const electricTarget =
+		env.VITE_ELECTRIC_SYNC_URL?.trim() ||
+		env.ELECTRIC_SYNC_URL?.trim() ||
+		env.VITE_ELECTRIC_URL?.trim() ||
+		apiTarget
 
 	return {
 		envDir,
@@ -32,7 +38,11 @@ export default defineConfig(({ mode }) => {
 		server: {
 			proxy: {
 				"/api": {
-					target: process.env.VITE_API_URL,
+					target: apiTarget,
+					changeOrigin: true,
+				},
+				"/v1/shape": {
+					target: electricTarget,
 					changeOrigin: true,
 				},
 			},

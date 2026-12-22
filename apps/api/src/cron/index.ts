@@ -14,7 +14,7 @@ type CronType =
   | "investment-snapshots"
   | "notification-cleanup";
 
-const getCronType = (cron: string): CronType | null => {
+export const getCronType = (cron: string): CronType | null => {
   if (cron === "0 6 * * *") return "subscription-renewals";
   if (cron === "0 */6 * * *") return "exchange-rates";
   if (cron === "0 0 * * *") return "investment-snapshots";

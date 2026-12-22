@@ -125,11 +125,25 @@ export const findOrCreateUser = (googleUser: GoogleUserInfo) =>
 
 		if (existing.length > 0) {
 			const row = existing[0]
-			yield* sql`
-				UPDATE users 
-				SET name = ${googleUser.name ?? null}, avatar_url = ${googleUser.picture ?? null}, updated_at = ${now}
-				WHERE id = ${row.id}
-			`.pipe(Effect.mapError((e) => new Error(`Failed to update user: ${String(e)}`)))
+			yield* sql.withTransaction(
+				Effect.gen(function* () {
+					yield* sql`
+						UPDATE users
+						SET name = ${googleUser.name ?? null}, avatar_url = ${googleUser.picture ?? null}, updated_at = ${now}
+						WHERE id = ${row.id}
+					`
+					yield* sql`
+						INSERT INTO user_profiles (id, user_id, name, avatar, created_at, updated_at)
+						VALUES (${crypto.randomUUID()}, ${row.id}, ${googleUser.name ?? null}, ${googleUser.picture ?? null}, ${now}, ${now})
+						ON CONFLICT (user_id) DO NOTHING
+					`
+					yield* sql`
+						INSERT INTO user_settings (id, user_id, created_at, updated_at)
+						VALUES (${crypto.randomUUID()}, ${row.id}, ${now}, ${now})
+						ON CONFLICT (user_id) DO NOTHING
+					`
+				}),
+			).pipe(Effect.mapError((e) => new Error(`Failed to update user: ${String(e)}`)))
 
 			return {
 				id: row.id as UserId,
@@ -143,20 +157,24 @@ export const findOrCreateUser = (googleUser: GoogleUserInfo) =>
 		}
 
 		const userId = crypto.randomUUID()
-		yield* sql`
-			INSERT INTO users (id, email, google_id, name, avatar_url, created_at, updated_at)
-			VALUES (${userId}, ${googleUser.email}, ${googleUser.id}, ${googleUser.name ?? null}, ${googleUser.picture ?? null}, ${now}, ${now})
-		`.pipe(Effect.mapError((e) => new Error(`Failed to create user: ${String(e)}`)))
+		yield* sql.withTransaction(
+			Effect.gen(function* () {
+				yield* sql`
+					INSERT INTO users (id, email, google_id, name, avatar_url, created_at, updated_at)
+					VALUES (${userId}, ${googleUser.email}, ${googleUser.id}, ${googleUser.name ?? null}, ${googleUser.picture ?? null}, ${now}, ${now})
+				`
 
-		yield* sql`
-			INSERT INTO user_profiles (id, user_id, name, avatar, created_at, updated_at)
-			VALUES (${crypto.randomUUID()}, ${userId}, ${googleUser.name ?? null}, ${googleUser.picture ?? null}, ${now}, ${now})
-		`.pipe(Effect.mapError((e) => new Error(`Failed to create user profile: ${String(e)}`)))
+				yield* sql`
+					INSERT INTO user_profiles (id, user_id, name, avatar, created_at, updated_at)
+					VALUES (${crypto.randomUUID()}, ${userId}, ${googleUser.name ?? null}, ${googleUser.picture ?? null}, ${now}, ${now})
+				`
 
-		yield* sql`
-			INSERT INTO user_settings (id, user_id, created_at, updated_at)
-			VALUES (${crypto.randomUUID()}, ${userId}, ${now}, ${now})
-		`.pipe(Effect.mapError((e) => new Error(`Failed to create user settings: ${String(e)}`)))
+				yield* sql`
+					INSERT INTO user_settings (id, user_id, created_at, updated_at)
+					VALUES (${crypto.randomUUID()}, ${userId}, ${now}, ${now})
+				`
+			}),
+		).pipe(Effect.mapError((e) => new Error(`Failed to create user: ${String(e)}`)))
 
 		return {
 			id: userId as UserId,

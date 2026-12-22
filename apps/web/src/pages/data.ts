@@ -1,0 +1,74 @@
+import { Cause, Effect, Queue, Stream } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { isElectricAvailable, startShapeSync, type SupportedTable } from "../data/electric"
+
+export type Loaded<T> = AsyncResult.AsyncResult<T, string>
+
+export const loading = <T>(): Loaded<T> => AsyncResult.initial<T, string>(true)
+
+export const loaded = <T>(value: T): Loaded<T> => AsyncResult.success<T, string>(value)
+
+export const failed = <T>(message: string): Loaded<T> =>
+	AsyncResult.failure<T, string>(Cause.fail(message))
+
+export const valueOf = <T>(result: Loaded<T>): T | null =>
+	AsyncResult.isSuccess(result) ? result.value : null
+
+export const errorMessage = (error: unknown): string =>
+	error instanceof Error && error.message ? error.message : "Something went wrong. Please try again."
+
+export const attempt = <T>(load: () => Promise<T>): Effect.Effect<Loaded<T>> =>
+	Effect.promise(async () => {
+		try {
+			return loaded(await load())
+		} catch (error) {
+			return failed<T>(errorMessage(error))
+		}
+	})
+
+/**
+ * Loads page data and reloads it when any of the watched Electric shapes
+ * changes. The stream ends its shape subscriptions when the page unmounts.
+ */
+export const loadStream = <T>(
+	load: () => Promise<T>,
+	tables: ReadonlyArray<SupportedTable> = [],
+): Stream.Stream<Loaded<T>> =>
+	Stream.callback<Loaded<T>>((queue) =>
+		Effect.gen(function* () {
+			const settle = (run: () => Promise<T>): Promise<Loaded<T>> =>
+				run().then(
+					(value) => loaded(value),
+					(error: unknown) => failed<T>(errorMessage(error)),
+				)
+			const refresh = async () => {
+				Queue.offerUnsafe(queue, await settle(load))
+			}
+
+			Queue.offerUnsafe(queue, yield* Effect.promise(() => settle(load)))
+
+			if (!isElectricAvailable() || tables.length === 0) return
+
+			let timer: ReturnType<typeof setTimeout> | undefined
+			const stops = tables.map((table) =>
+				startShapeSync(table, () => {
+					if (timer) clearTimeout(timer)
+					timer = setTimeout(() => {
+						void refresh()
+					}, 150)
+				}),
+			)
+
+			yield* Effect.addFinalizer(() =>
+				Effect.sync(() => {
+					if (timer) clearTimeout(timer)
+					for (const stop of stops) stop()
+				}),
+			)
+		}),
+	)
+
+export const numberFrom = (value: string, fallback = 0): number => {
+	const parsed = Number(value)
+	return Number.isFinite(parsed) ? parsed : fallback
+}

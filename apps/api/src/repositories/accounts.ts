@@ -9,6 +9,7 @@ import type { UserId, AccountId, Account } from "@plutus/db/schema"
 import { NotFoundError, DatabaseError } from "../lib/errors.js"
 import { createActivity } from "../lib/activity.js"
 import type { CreateAccountInput, UpdateAccountInput } from "../lib/schemas.js"
+import { updateRecord } from "../lib/ownership.js"
 
 const mapRow = (row: object): Account => {
 	const r = row as Record<string, unknown>
@@ -71,7 +72,7 @@ export const createAccount = (userId: UserId, input: CreateAccountInput) =>
 
 		const rows = yield* sql`
 			INSERT INTO accounts (id, user_id, name, type, currency, balance, is_archived, icon, color, created_at, updated_at)
-			VALUES (${id}, ${userId}, ${input.name}, ${input.type}, ${input.currency}, ${input.balance ?? 0}, false, ${input.icon}, ${input.color}, ${now}, ${now})
+			VALUES (${id}, ${userId}, ${input.name}, ${input.type}, ${input.currency}, ${input.balance ?? 0}, false, ${input.icon ?? null}, ${input.color ?? null}, ${now}, ${now})
 			RETURNING *
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "createAccount", message: String(e) })))
 
@@ -93,30 +94,31 @@ export const updateAccount = (userId: UserId, accountId: AccountId, input: Updat
 
 		const existing = yield* getAccount(userId, accountId)
 
-		const setClauses: string[] = []
 		const wasArchived = existing.isArchived
 		const willBeArchived = input.isArchived
 
-		if (input.name !== undefined) setClauses.push(`name = '${input.name}'`)
-		if (input.type !== undefined) setClauses.push(`type = '${input.type}'`)
-		if (input.currency !== undefined) setClauses.push(`currency = '${input.currency}'`)
-		if (input.balance !== undefined) setClauses.push(`balance = ${input.balance}`)
-		if (input.icon !== undefined) setClauses.push(`icon = ${input.icon === null ? "NULL" : `'${input.icon}'`}`)
-		if (input.color !== undefined) setClauses.push(`color = ${input.color === null ? "NULL" : `'${input.color}'`}`)
-		if (input.isArchived !== undefined) setClauses.push(`is_archived = ${input.isArchived}`)
+		const changes = updateRecord(input, {
+			name: "name",
+			type: "type",
+			currency: "currency",
+			balance: "balance",
+			icon: "icon",
+			color: "color",
+			isArchived: "is_archived",
+		})
 
-		if (setClauses.length === 0) {
+		if (Object.keys(changes).length === 0) {
 			return existing
 		}
 
-		setClauses.push(`updated_at = '${new Date().toISOString()}'`)
+		changes.updated_at = new Date().toISOString()
 
-		const rows = yield* sql.unsafe(`
+		const rows = yield* sql`
 			UPDATE accounts
-			SET ${setClauses.join(", ")}
-			WHERE id = '${accountId}' AND user_id = '${userId}'
+			SET ${sql.update(changes)}
+			WHERE id = ${accountId} AND user_id = ${userId}
 			RETURNING *
-		`).pipe(Effect.mapError((e) => new DatabaseError({ operation: "updateAccount", message: String(e) })))
+		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "updateAccount", message: String(e) })))
 
 		const activityType = !wasArchived && willBeArchived ? "account.archived" : "account.updated"
 		yield* createActivity({

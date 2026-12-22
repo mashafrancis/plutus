@@ -63,15 +63,21 @@ export const markNotificationsRead = (userId: UserId, notificationIds: readonly 
 			return { count: 0 }
 		}
 
-		const idList = notificationIds.map((id) => `'${id}'`).join(", ")
+		const ids = notificationIds.filter((id) =>
+			/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id),
+		)
+		if (ids.length === 0) {
+			return { count: 0 }
+		}
 
-		const _result = yield* sql.unsafe(`
+		const result = yield* sql`
 			UPDATE notifications
 			SET is_read = true
-			WHERE user_id = '${userId}' AND id IN (${idList}) AND is_read = false
-		`).pipe(Effect.mapError((e) => new DatabaseError({ operation: "markNotificationsRead", message: String(e) })))
+			WHERE user_id = ${userId} AND ${sql.in("id", ids)} AND is_read = false
+			RETURNING id
+		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "markNotificationsRead", message: String(e) })))
 
-		return { count: notificationIds.length }
+		return { count: result.length }
 	})
 
 export const markAllNotificationsRead = (userId: UserId) =>

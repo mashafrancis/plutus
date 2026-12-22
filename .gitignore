@@ -55,3 +55,6 @@ temp
 /AGENTS.md.bak
 # END Ruler Generated Files
 .vercel
+
+# Generated Wrangler state
+.wrangler/

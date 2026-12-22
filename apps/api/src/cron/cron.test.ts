@@ -2,14 +2,7 @@
  * Cron Dispatcher Tests
  */
 import { describe, it, expect } from "vitest";
-
-const getCronType = (cron: string): string | null => {
-  if (cron === "0 6 * * *") return "subscription-renewals";
-  if (cron === "0 */6 * * *") return "exchange-rates";
-  if (cron === "0 0 * * *") return "investment-snapshots";
-  if (cron === "0 3 * * SUN") return "notification-cleanup";
-  return null;
-};
+import { getCronType } from "./index.js";
 
 describe("Cron Dispatcher", () => {
   describe("getCronType", () => {

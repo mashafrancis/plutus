@@ -1,460 +1,506 @@
-/**
- * Investments Page
- * 
- * Portfolio KPIs, asset allocation, historical performance, and holdings CRUD.
- */
-import { html, cx, formatCurrency, formatPercent } from "../kit/primitives/html"
-import { Card, CardHeader, CardTitle, CardContent } from "../kit/primitives/Frame"
-import { Badge } from "../kit/primitives/Badge"
-import { Button } from "../kit/primitives/Button"
-import { Input, Select, type SelectOption } from "../kit/primitives/Input"
-import { SkeletonCard, SkeletonChart, SkeletonTableRow } from "../kit/primitives/Skeleton"
-import { EmptyState, EmptyStateHeader, EmptyStateTitle, EmptyStateDescription, EmptyStateContent, EmptyData } from "../kit/primitives/EmptyState"
-import { Dialog, DialogBackdrop, DialogHeader, DialogTitle, DialogContent, DialogFooter } from "../kit/primitives/Dialog"
-import { KpiTile } from "../kit/composites/KpiTile"
-import { DonutChart, AreaChart, type DonutSegment, type AreaDataPoint } from "../kit/charts"
+import { Effect, Schema, Stream } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { Command, Subscription, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 import {
-	investmentsStore,
-	loadInvestments,
-	client,
+	investments,
+	user,
 	type Investment,
 	type InvestmentsSummary,
 	type PortfolioHistoryPoint,
-	type LoadingState,
-} from "../data"
+	type UserSettings,
+} from "../data/client"
+import { cn } from "../kit/cn"
+import { formatCurrency, formatDate, formatPercent, todayInput } from "../kit/format"
+import { Icon } from "../kit/Icon"
+import { AreaChart } from "../kit/charts/AreaChart"
+import { DonutChart } from "../kit/charts/DonutChart"
+import { Badge } from "../kit/primitives/Badge"
+import { Button } from "../kit/primitives/Button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../kit/primitives/Card"
+import { NativeSelect } from "../kit/primitives/Controls"
+import { DialogView } from "../kit/primitives/Dialog"
+import { Alert, EmptyState, Page, PageHeader } from "../kit/primitives/EmptyState"
+import { Field, Input } from "../kit/primitives/Input"
+import { MenuView } from "../kit/primitives/Menu"
+import {
+	currencies,
+	DialogFooterButtons,
+	ErrorState,
+	menuTriggerClass,
+	PageSkeleton,
+	StatCard,
+} from "../kit/composites/shared"
+import { attempt, errorMessage, failed, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
 
-const investmentTypeLabels: Record<Investment["type"], string> = {
-	stock: "Stock",
-	etf: "ETF",
-	crypto: "Crypto",
-	mutual_fund: "Mutual Fund",
-	bond: "Bond",
-	real_estate: "Real Estate",
-	other: "Other",
+interface InvestmentsData {
+	readonly investments: ReadonlyArray<Investment>
+	readonly summary: InvestmentsSummary
+	readonly history: ReadonlyArray<PortfolioHistoryPoint>
+	readonly settings: UserSettings
 }
 
-const investmentTypeColors: Record<Investment["type"], string> = {
-	stock: "#3B82F6",
-	etf: "#10B981",
-	crypto: "#F59E0B",
-	mutual_fund: "#8B5CF6",
-	bond: "#EC4899",
-	real_estate: "#06B6D4",
-	other: "#6B7280",
-}
+type Form = Readonly<Record<string, string>>
+type InvestmentType = Investment["type"]
 
-const typeOptions: SelectOption[] = [
+const investmentTypes: ReadonlyArray<{ value: InvestmentType; label: string }> = [
 	{ value: "stock", label: "Stock" },
 	{ value: "etf", label: "ETF" },
-	{ value: "crypto", label: "Cryptocurrency" },
+	{ value: "crypto", label: "Crypto" },
 	{ value: "mutual_fund", label: "Mutual Fund" },
 	{ value: "bond", label: "Bond" },
 	{ value: "real_estate", label: "Real Estate" },
 	{ value: "other", label: "Other" },
 ]
 
-interface InvestmentsModel {
-	investments: Investment[]
-	summary: InvestmentsSummary | null
-	history: PortfolioHistoryPoint[]
-	loading: LoadingState
-	error: string | null
-	dialogOpen: boolean
-	editingInvestment: Investment | null
-}
+const Model = Schema.Struct({
+	data: AsyncResult.Schema({ success: Schema.Unknown, error: Schema.String }),
+	dialogOpen: Schema.Boolean,
+	form: Schema.Record(Schema.String, Schema.String),
+	openMenu: Schema.NullOr(Schema.String),
+	deleteId: Schema.NullOr(Schema.String),
+	pending: Schema.Boolean,
+	formError: Schema.NullOr(Schema.String),
+})
+type Model = typeof Model.Type
 
-let model: InvestmentsModel = {
-	investments: [],
-	summary: null,
-	history: [],
-	loading: "idle",
-	error: null,
-	dialogOpen: false,
-	editingInvestment: null,
-}
+const Message = UiSchema.TaggedEnum({
+	Loaded: { result: Schema.Unknown },
+	Retry: {},
+	OpenDialog: {},
+	CloseDialog: {},
+	FieldChanged: { name: Schema.String, value: Schema.String },
+	Submit: {},
+	Saved: {},
+	SaveFailed: { error: Schema.String },
+	MenuChanged: { id: Schema.NullOr(Schema.String) },
+	AskDelete: { id: Schema.String },
+	CancelDelete: {},
+	ConfirmDelete: {},
+})
+type Message = typeof Message.Type
 
-const renderKpiBand = (summary: InvestmentsSummary): string => {
-	const { total } = summary
-
-	return html(
-		"div",
-		{ class: "grid gap-4 md:grid-cols-2 lg:grid-cols-4" },
-		KpiTile({
-			title: "Portfolio Value",
-			value: formatCurrency(total.currentValue),
-			icon: `<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>`,
-		}),
-		KpiTile({
-			title: "Cost Basis",
-			value: formatCurrency(total.costBasis),
-			icon: `<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>`,
-		}),
-		KpiTile({
-			title: "Total Gain/Loss",
-			value: formatCurrency(total.gainLoss),
-			delta: total.gainLossPercent,
-			icon: `<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>`,
-		}),
-		KpiTile({
-			title: "Holdings",
-			value: String(total.count),
-			icon: `<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M9 21V9"/></svg>`,
-		}),
-	)
-}
-
-const renderAllocationChart = (summary: InvestmentsSummary): string => {
-	const data: DonutSegment[] = summary.byType.map((item, idx) => ({
-		id: `type-${idx}`,
-		label: investmentTypeLabels[item.type as Investment["type"]] || item.type,
-		value: item.currentValue,
-		color: investmentTypeColors[item.type as Investment["type"]] || "#6B7280",
-	}))
-
-	if (data.length === 0) {
-		return EmptyData({ title: "No allocation data", description: "Add investments to see your portfolio allocation." })
+const loadData = async (): Promise<InvestmentsData> => {
+	const [investmentResult, summaryResult, historyResult, settingsResult] = await Promise.all([
+		investments.list(),
+		investments.summary(),
+		investments.history(30).catch(() => ({ history: [] as PortfolioHistoryPoint[] })),
+		user.settings(),
+	])
+	return {
+		investments: investmentResult.investments,
+		summary: summaryResult.summary,
+		history: historyResult.history,
+		settings: settingsResult.settings,
 	}
-
-	return html(
-		"div",
-		{},
-		html("h3", { class: "text-sm font-medium text-muted-foreground mb-4" }, "Asset Allocation"),
-		DonutChart({ data, size: 220, showLegend: true, valueFormat: "currency" }),
-	)
 }
 
-const renderHistoryChart = (history: PortfolioHistoryPoint[]): string => {
-	if (history.length === 0) {
-		return EmptyData({ title: "No history data", description: "Portfolio history will appear after daily snapshots." })
-	}
+const initialForm = (): Form => ({
+	name: "",
+	symbol: "",
+	type: "stock",
+	currency: "KES",
+	quantity: "",
+	purchasePrice: "",
+	currentPrice: "",
+	purchaseDate: todayInput(),
+})
 
-	const data: AreaDataPoint[] = history.map((h) => ({
-		date: new Date(h.date),
-		value: h.value,
-	}))
+const Load = Command.make("LoadInvestments", {}, () =>
+	attempt(loadData).pipe(Effect.map((result) => Message.Loaded({ result }))),
+)
 
-	return html(
-		"div",
-		null,
-		html("h3", { class: "text-sm font-medium text-muted-foreground mb-4" }, "Portfolio Performance"),
-		AreaChart({ data, height: 200, valueFormat: "currency" }),
-	)
-}
+const Save = Command.make(
+	"CreateInvestment",
+	{ args: { form: Schema.Record(Schema.String, Schema.String) } },
+	({ form }) =>
+		Effect.promise(async () => {
+			try {
+				const purchasePrice = numberFrom(form.purchasePrice ?? "")
+				const type = investmentTypes.find((item) => item.value === form.type)?.value ?? "stock"
+				await investments.create({
+					name: (form.name ?? "").trim(),
+					type,
+					symbol: form.symbol?.trim() ? form.symbol.trim() : null,
+					quantity: numberFrom(form.quantity ?? ""),
+					purchasePrice,
+					currentPrice: form.currentPrice?.trim() ? numberFrom(form.currentPrice) : purchasePrice,
+					currency: form.currency ?? "KES",
+					purchaseDate: new Date(form.purchaseDate ?? todayInput()).toISOString(),
+					accountId: null,
+					notes: null,
+				})
+				return Message.Saved()
+			} catch (error) {
+				return Message.SaveFailed({ error: errorMessage(error) })
+			}
+		}),
+)
 
-const renderHoldingsTable = (investments: Investment[]): string => {
-	if (investments.length === 0) {
-		return EmptyData({ title: "No holdings", description: "Add your first investment to start tracking your portfolio." })
-	}
+const Delete = Command.make("DeleteInvestment", { args: { id: Schema.String } }, ({ id }) =>
+	Effect.promise(async () => {
+		try {
+			await investments.delete(id)
+			return Message.Loaded({ result: { _tag: "Success", value: await loadData() } })
+		} catch (error) {
+			return Message.Loaded({ result: failed(errorMessage(error)) })
+		}
+	}),
+)
 
-	const rows = investments.map((inv) => {
-		const currentValue = inv.quantity * inv.currentPrice
-		const costBasis = inv.quantity * inv.purchasePrice
-		const gainLoss = currentValue - costBasis
-		const gainLossPercent = costBasis > 0 ? (gainLoss / costBasis) * 100 : 0
-
-		return html(
-			"tr",
-			{ class: "border-b border-border hover:bg-muted/50", "data-investment-id": inv.id },
-			html(
-				"td",
-				{ class: "py-3 px-4" },
-				html("div", { class: "font-medium" }, inv.name),
-				inv.symbol ? html("div", { class: "text-sm text-muted-foreground" }, inv.symbol) : "",
+export const InvestmentsPage = Html.component({
+	name: "InvestmentsPage",
+	model: Model,
+	message: Message,
+}).make({
+	init: () => ({
+		data: loading<InvestmentsData>(),
+		dialogOpen: false,
+		form: initialForm(),
+		openMenu: null,
+		deleteId: null,
+		pending: false,
+		formError: null,
+	}),
+	update: {
+		Loaded: ($, { result }) => $.evolve({ data: result as Loaded<InvestmentsData>, pending: false }),
+		Retry: ($) => $.evolve({ data: loading<InvestmentsData>() }).run(Load.make()),
+		OpenDialog: ($) => $.evolve({ dialogOpen: true, form: initialForm(), formError: null }),
+		CloseDialog: ($) => $.evolve({ dialogOpen: false, formError: null }),
+		FieldChanged: ($, { name, value }) => $.evolve({ form: { ...$.model.form, [name]: value } }),
+		Submit: ($) => {
+			const form = $.model.form
+			if (!(form.name ?? "").trim()) return $.evolve({ formError: "Name is required" })
+			if (!(numberFrom(form.quantity ?? "") > 0)) return $.evolve({ formError: "Enter a quantity greater than zero" })
+			if (!(numberFrom(form.purchasePrice ?? "") >= 0) || !(form.purchasePrice ?? "").trim()) {
+				return $.evolve({ formError: "Enter a purchase price" })
+			}
+			return $.evolve({ pending: true, formError: null }).run(Save.make({ form }))
+		},
+		Saved: ($) => $.evolve({ pending: false, dialogOpen: false, form: initialForm() }).run(Load.make()),
+		SaveFailed: ($, { error }) => $.evolve({ pending: false, formError: error }),
+		MenuChanged: ($, { id }) => $.evolve({ openMenu: id }),
+		AskDelete: ($, { id }) => $.evolve({ openMenu: null, deleteId: id }),
+		CancelDelete: ($) => $.evolve({ deleteId: null }),
+		ConfirmDelete: ($) => {
+			const id = $.model.deleteId
+			if (!id) return $.model
+			return $.evolve({ deleteId: null, pending: true }).run(Delete.make({ id }))
+		},
+	},
+	subscriptions: () => [
+		Subscription.make(
+			"investments-data",
+			loadStream(loadData, ["investments", "investment_snapshots"]).pipe(
+				Stream.map((result) => Message.Loaded({ result })),
 			),
-			html(
-				"td",
-				{ class: "py-3 px-4" },
-				Badge({ variant: "default", size: "sm" }, investmentTypeLabels[inv.type]),
-			),
-			html("td", { class: "py-3 px-4 text-right tabular-nums" }, inv.quantity.toLocaleString()),
-			html("td", { class: "py-3 px-4 text-right tabular-nums" }, formatCurrency(inv.currentPrice, inv.currency)),
-			html("td", { class: "py-3 px-4 text-right tabular-nums font-medium" }, formatCurrency(currentValue, inv.currency)),
-			html(
-				"td",
-				{ class: cx("py-3 px-4 text-right tabular-nums", gainLoss >= 0 ? "text-success" : "text-destructive") },
-				html("div", {}, `${gainLoss >= 0 ? "+" : ""}${formatCurrency(gainLoss, inv.currency)}`),
-				html("div", { class: "text-sm" }, `${gainLossPercent >= 0 ? "+" : ""}${formatPercent(gainLossPercent)}`),
-			),
-			html(
-				"td",
-				{ class: "py-3 px-4" },
-				html(
-					"div",
-					{ class: "flex items-center gap-1" },
-					Button({ variant: "ghost", size: "icon-xs", "data-action": "edit", "data-id": inv.id, "aria-label": "Edit" }, "✏️"),
-					Button({ variant: "ghost", size: "icon-xs", "data-action": "delete", "data-id": inv.id, "aria-label": "Delete" }, "🗑️"),
+		),
+	],
+	view: (h, model) => {
+		const data = valueOf(model.data as Loaded<InvestmentsData>)
+		if (!data) {
+			if (AsyncResult.isFailure(model.data)) {
+				return ErrorState(h, {
+					message: "We couldn't load your investments.",
+					onRetry: Message.Retry(),
+				})
+			}
+			return PageSkeleton(h, { cards: 3, titleWidth: "w-40" })
+		}
+
+		const currency = data.settings.baseCurrency
+		const total = data.summary.total
+		const isPositive = total.gainLoss >= 0
+		const addButton = (label: string, variant: "default" | "outline" = "default") =>
+			Button(h, { variant }, [Icon(h, { name: "plus" }), label]).on("click", Message.OpenDialog())
+		const deleteTarget = data.investments.find((item) => item.id === model.deleteId)
+
+		return Page(h, [
+			PageHeader(h, {
+				title: "Investments",
+				description: "Monitor your portfolio performance",
+				action: addButton("Add Investment"),
+			}),
+			h.div
+				.class("grid gap-4 md:grid-cols-3")
+				.children(
+					StatCard(h, {
+						title: "Total Value",
+						icon: Icon(h, { name: "trend-up", weight: "bold", className: "text-muted-foreground" }),
+						value: formatCurrency(total.currentValue, currency),
+						caption: `Cost basis: ${formatCurrency(total.costBasis, currency)}`,
+					}),
+					StatCard(h, {
+						title: "Total Gain/Loss",
+						icon: Icon(h, {
+							name: isPositive ? "caret-up" : "caret-down",
+							className: isPositive ? "text-chart-2" : "text-destructive",
+						}),
+						value: `${isPositive ? "+" : ""}${formatCurrency(total.gainLoss, currency)}`,
+						valueClassName: isPositive ? "text-chart-2" : "text-destructive",
+						caption: `${isPositive ? "+" : ""}${formatPercent(total.gainLossPercent)}`,
+						captionClassName: isPositive ? "text-chart-2" : "text-destructive",
+					}),
+					StatCard(h, {
+						title: "Holdings",
+						value: String(data.investments.length),
+						caption: "investments",
+					}),
 				),
-			),
-		)
-	})
-
-	return html(
-		"div",
-		{ class: "overflow-x-auto" },
-		html(
-			"table",
-			{ class: "w-full" },
-			html(
-				"thead",
-				null,
-				html(
-					"tr",
-					{ class: "border-b border-border bg-muted/50" },
-					html("th", { class: "py-2 px-4 text-left text-xs font-medium text-muted-foreground" }, "Name"),
-					html("th", { class: "py-2 px-4 text-left text-xs font-medium text-muted-foreground" }, "Type"),
-					html("th", { class: "py-2 px-4 text-right text-xs font-medium text-muted-foreground" }, "Quantity"),
-					html("th", { class: "py-2 px-4 text-right text-xs font-medium text-muted-foreground" }, "Price"),
-					html("th", { class: "py-2 px-4 text-right text-xs font-medium text-muted-foreground" }, "Value"),
-					html("th", { class: "py-2 px-4 text-right text-xs font-medium text-muted-foreground" }, "Gain/Loss"),
-					html("th", { class: "py-2 px-4 w-20" }),
-				),
-			),
-			html("tbody", {}, ...rows),
-		),
-	)
-}
-
-const renderInvestmentForm = (investment: Investment | null): string => {
-	return html(
-		"form",
-		{ class: "space-y-4", "data-form": "investment" },
-		html(
-			"div",
-			{ class: "grid grid-cols-2 gap-4" },
-			html(
-				"div",
-				{ class: "space-y-2" },
-				html("label", { class: "text-sm font-medium" }, "Name"),
-				Input({ name: "name", placeholder: "Apple Inc.", value: investment?.name ?? "" }),
-			),
-			html(
-				"div",
-				{ class: "space-y-2" },
-				html("label", { class: "text-sm font-medium" }, "Symbol (optional)"),
-				Input({ name: "symbol", placeholder: "AAPL", value: investment?.symbol ?? "" }),
-			),
-		),
-		html(
-			"div",
-			{ class: "grid grid-cols-2 gap-4" },
-			html(
-				"div",
-				{ class: "space-y-2" },
-				html("label", { class: "text-sm font-medium" }, "Type"),
-				Select({ name: "type", options: typeOptions, value: investment?.type ?? "stock" }),
-			),
-			html(
-				"div",
-				{ class: "space-y-2" },
-				html("label", { class: "text-sm font-medium" }, "Quantity"),
-				Input({ name: "quantity", type: "number", step: "0.00000001", placeholder: "10", value: investment?.quantity?.toString() ?? "" }),
-			),
-		),
-		html(
-			"div",
-			{ class: "grid grid-cols-2 gap-4" },
-			html(
-				"div",
-				{ class: "space-y-2" },
-				html("label", { class: "text-sm font-medium" }, "Purchase Price"),
-				Input({ name: "purchasePrice", type: "number", step: "0.01", placeholder: "150.00", value: investment?.purchasePrice?.toString() ?? "" }),
-			),
-			html(
-				"div",
-				{ class: "space-y-2" },
-				html("label", { class: "text-sm font-medium" }, "Current Price"),
-				Input({ name: "currentPrice", type: "number", step: "0.01", placeholder: "175.00", value: investment?.currentPrice?.toString() ?? "" }),
-			),
-		),
-		html(
-			"div",
-			{ class: "grid grid-cols-2 gap-4" },
-			html(
-				"div",
-				{ class: "space-y-2" },
-				html("label", { class: "text-sm font-medium" }, "Currency"),
-				Select({
-					name: "currency",
-					options: [
-						{ value: "USD", label: "USD" },
-						{ value: "EUR", label: "EUR" },
-						{ value: "GBP", label: "GBP" },
-					],
-					value: investment?.currency ?? "USD",
-				}),
-			),
-			html(
-				"div",
-				{ class: "space-y-2" },
-				html("label", { class: "text-sm font-medium" }, "Purchase Date"),
-				Input({ name: "purchaseDate", type: "date", value: investment?.purchaseDate?.split("T")[0] ?? new Date().toISOString().split("T")[0] }),
-			),
-		),
-		html(
-			"div",
-			{ class: "space-y-2" },
-			html("label", { class: "text-sm font-medium" }, "Notes (optional)"),
-			Input({ name: "notes", placeholder: "Long-term hold...", value: investment?.notes ?? "" }),
-		),
-	)
-}
-
-const renderDialog = (): string => {
-	if (!model.dialogOpen) return ""
-
-	const isEdit = model.editingInvestment !== null
-	const title = isEdit ? "Edit Investment" : "Add Investment"
-
-	return Dialog(
-		{ open: true },
-		DialogBackdrop(),
-		DialogHeader({}, DialogTitle({}, title)),
-		DialogContent({}, renderInvestmentForm(model.editingInvestment)),
-		DialogFooter(
-			null,
-			Button({ variant: "outline", "data-action": "close-dialog" }, "Cancel"),
-			Button({ variant: "default", "data-action": "save-investment" }, isEdit ? "Save Changes" : "Add Investment"),
-		),
-	)
-}
-
-const renderEmptyState = (): string => {
-	return EmptyState(
-		{ class: "py-16" },
-		EmptyStateHeader(
-			null,
-			html("div", { class: "text-6xl mb-4" }, "📈"),
-			EmptyStateTitle({}, "No investments yet"),
-			EmptyStateDescription({}, "Start tracking your investment portfolio."),
-		),
-		EmptyStateContent(
-			null,
-			Button({ variant: "default", "data-action": "add-investment" }, "Add Investment"),
-		),
-	)
-}
-
-export const renderInvestmentsPage = (): string => {
-	if (model.loading === "loading" || model.loading === "idle") {
-		return html(
-			"div",
-			null,
-			html("h1", { class: "text-2xl font-bold mb-6" }, "Investments"),
-			html(
-				"div",
-				{ class: "space-y-6" },
-				html("div", { class: "grid gap-4 md:grid-cols-2 lg:grid-cols-4" }, ...Array(4).fill(null).map(() => SkeletonCard({ class: "h-24" }))),
-				html("div", { class: "grid gap-6 lg:grid-cols-2" }, SkeletonChart({ height: 200 }), SkeletonChart({ height: 200 })),
-				...Array(5).fill(null).map(() => SkeletonTableRow({ columns: 7 })),
-			),
-		)
-	}
-
-	if (model.investments.length === 0) {
-		return html(
-			"div",
-			null,
-			html("h1", { class: "text-2xl font-bold mb-6" }, "Investments"),
-			renderEmptyState(),
-			renderDialog(),
-		)
-	}
-
-	return html(
-		"div",
-		{ class: "space-y-6" },
-		html(
-			"div",
-			{ class: "flex items-center justify-between" },
-			html("h1", { class: "text-2xl font-bold" }, "Investments"),
-			Button({ variant: "default", size: "sm", "data-action": "add-investment" }, "+ Investment"),
-		),
-		model.summary ? renderKpiBand(model.summary) : "",
-		html(
-			"div",
-			{ class: "grid gap-6 lg:grid-cols-2" },
-			Card({}, CardContent({ class: "pt-6" }, model.summary ? renderAllocationChart(model.summary) : "")),
-			Card({}, CardContent({ class: "pt-6" }, renderHistoryChart(model.history))),
-		),
-		Card(
-			{},
-			CardHeader({}, CardTitle({}, "Holdings")),
-			CardContent({ class: "p-0" }, renderHoldingsTable(model.investments)),
-		),
-		renderDialog(),
-	)
-}
-
-export const initInvestments = async (): Promise<void> => {
-	model.loading = "loading"
-
-	investmentsStore.subscribe((state) => {
-		model.investments = state.data ?? []
-		model.loading = state.loading
-		model.error = state.error
-	})
-
-	await loadInvestments()
-
-	try {
-		const [summaryResult, historyResult] = await Promise.all([
-			client.investments.summary(),
-			client.investments.history(30),
+			data.investments.length > 0
+				? h.div
+						.class("grid gap-4 lg:grid-cols-7")
+						.children(
+							Card(h, { className: "lg:col-span-4" }, [
+								CardHeader(h, {}, [
+									CardTitle(h, {}, ["Portfolio Value"]),
+									CardDescription(h, {}, ["Value over the last 30 days"]),
+								]),
+								CardContent(h, {}, [
+									data.history.length > 0
+										? AreaChart(h, {
+												id: "portfolio-history",
+												labels: data.history.map((point) => formatDate(point.date)),
+												series: [
+													{
+														key: "value",
+														label: "Value",
+														color: "var(--chart-1)",
+														values: data.history.map((point) => point.value),
+													},
+												],
+												height: 220,
+												formatValue: (value) => formatCurrency(value, currency),
+												label: "Portfolio value over time",
+											})
+										: h.div
+												.class("flex h-[200px] items-center justify-center text-muted-foreground")
+												.children("No portfolio history yet"),
+								]),
+							]),
+							Card(h, { className: "lg:col-span-3" }, [
+								CardHeader(h, {}, [
+									CardTitle(h, {}, ["Allocation"]),
+									CardDescription(h, {}, ["Value by investment type"]),
+								]),
+								CardContent(h, { className: "flex justify-center" }, [
+									DonutChart(h, {
+										slices: data.summary.byType.map((item) => ({
+											key: item.type,
+											label: item.type.replace("_", " "),
+											value: item.currentValue,
+										})),
+										centerLabel: "Total",
+										centerValue: formatCurrency(total.currentValue, currency, {
+											notation: "compact",
+											maximumFractionDigits: 1,
+										}),
+										formatValue: (value) => formatCurrency(value, currency),
+										label: "Portfolio allocation by type",
+									}),
+								]),
+							]),
+						)
+				: null,
+			Card(h, {}, [
+				CardHeader(h, {}, [
+					CardTitle(h, {}, ["Holdings"]),
+					CardDescription(h, {}, ["Your investment positions"]),
+				]),
+				CardContent(h, {}, [
+					data.investments.length > 0
+						? h.div
+								.class("flex flex-col gap-4")
+								.children(
+									data.investments.map((investment) => {
+										const value = investment.quantity * investment.currentPrice
+										const cost = investment.quantity * investment.purchasePrice
+										const gain = value - cost
+										const gainPercent = cost > 0 ? (gain / cost) * 100 : 0
+										const positive = gain >= 0
+										return h.div
+											.key(investment.id)
+											.class("flex items-center justify-between rounded-md border p-4")
+											.children(
+												h.div
+													.class("flex items-center gap-4")
+													.children(
+														h.div
+															.class(
+																cn(
+																	"flex h-10 w-10 items-center justify-center rounded-full",
+																	positive ? "bg-chart-2/10" : "bg-destructive/10",
+																),
+															)
+															.children(
+																Icon(h, {
+																	name: positive ? "caret-up" : "caret-down",
+																	weight: "bold",
+																	className: cn("size-5", positive ? "text-chart-2" : "text-destructive"),
+																}),
+															),
+														h.div.children(
+															h.div
+																.class("flex items-center gap-2")
+																.children(
+																	h.p.class("font-medium").children(investment.name),
+																	investment.symbol
+																		? h.span
+																				.class("text-muted-foreground text-xs")
+																				.children(investment.symbol)
+																		: null,
+																	Badge(h, { variant: "outline", className: "capitalize" }, [
+																		investment.type.replace("_", " "),
+																	]),
+																),
+															h.p
+																.class("text-muted-foreground text-sm")
+																.children(formatCurrency(value, investment.currency)),
+														),
+													),
+												h.div
+													.class("flex items-center gap-4")
+													.children(
+														h.div
+															.class("text-right")
+															.children(
+																h.p
+																	.class(
+																		cn("font-medium", positive ? "text-chart-2" : "text-destructive"),
+																	)
+																	.children(
+																		`${positive ? "+" : ""}${formatCurrency(gain, investment.currency)}`,
+																	),
+																h.p
+																	.class(cn("text-sm", positive ? "text-chart-2" : "text-destructive"))
+																	.children(`${positive ? "+" : ""}${formatPercent(gainPercent)}`),
+															),
+														MenuView(h, {
+															key: `investment-menu-${investment.id}`,
+															open: model.openMenu === investment.id,
+															triggerLabel: "Investment options",
+															triggerClassName: menuTriggerClass,
+															trigger: Icon(h, { name: "dots-three", weight: "bold" }),
+															items: [{ value: "delete", label: "Delete", icon: "trash", destructive: true }],
+															onOpenChange: (open) =>
+																Message.MenuChanged({ id: open ? investment.id : null }),
+															onPick: () => Message.AskDelete({ id: investment.id }),
+														}),
+													),
+											)
+									}),
+								)
+						: EmptyState(h, {
+								icon: "trend-up",
+								title: "No investments yet",
+								action: h.div.class("mt-4").children(addButton("Add your first investment", "outline")),
+							}),
+				]),
+			]),
+			DialogView(h, {
+				key: "create-investment",
+				open: model.dialogOpen,
+				title: "Add Investment",
+				description: "Add a holding to your portfolio.",
+				onClose: Message.CloseDialog(),
+				content: h.form
+					.class("flex flex-col gap-4")
+					.on("submit", Message.Submit())
+					.children(
+						h.div
+							.class("grid grid-cols-2 gap-4")
+							.children(
+								Field(h, { label: "Name", for: "name" }, Input(h, {
+									name: "name",
+									value: model.form.name ?? "",
+									placeholder: "e.g., Apple Inc.",
+									onInput: (value) => Message.FieldChanged({ name: "name", value }),
+								})),
+								Field(h, { label: "Symbol (optional)", for: "symbol" }, Input(h, {
+									name: "symbol",
+									value: model.form.symbol ?? "",
+									placeholder: "e.g., AAPL",
+									onInput: (value) => Message.FieldChanged({ name: "symbol", value }),
+								})),
+							),
+						h.div
+							.class("grid grid-cols-2 gap-4")
+							.children(
+								Field(h, { label: "Type", for: "type" }, NativeSelect(h, {
+									name: "type",
+									value: model.form.type ?? "stock",
+									options: investmentTypes,
+									onChange: (value) => Message.FieldChanged({ name: "type", value }),
+								})),
+								Field(h, { label: "Currency", for: "currency" }, NativeSelect(h, {
+									name: "currency",
+									value: model.form.currency ?? "KES",
+									options: currencies,
+									onChange: (value) => Message.FieldChanged({ name: "currency", value }),
+								})),
+							),
+						Field(h, { label: "Quantity", for: "quantity" }, Input(h, {
+							name: "quantity",
+							type: "number",
+							min: "0",
+							step: "any",
+							value: model.form.quantity ?? "",
+							placeholder: "0",
+							onInput: (value) => Message.FieldChanged({ name: "quantity", value }),
+						})),
+						h.div
+							.class("grid grid-cols-2 gap-4")
+							.children(
+								Field(h, { label: "Purchase Price", for: "purchasePrice" }, Input(h, {
+									name: "purchasePrice",
+									type: "number",
+									min: "0",
+									step: "0.01",
+									value: model.form.purchasePrice ?? "",
+									placeholder: "0.00",
+									onInput: (value) => Message.FieldChanged({ name: "purchasePrice", value }),
+								})),
+								Field(h, { label: "Current Price (optional)", for: "currentPrice" }, Input(h, {
+									name: "currentPrice",
+									type: "number",
+									min: "0",
+									step: "0.01",
+									value: model.form.currentPrice ?? "",
+									placeholder: "Same as purchase",
+									onInput: (value) => Message.FieldChanged({ name: "currentPrice", value }),
+								})),
+							),
+						Field(h, { label: "Purchase Date", for: "purchaseDate" }, Input(h, {
+							name: "purchaseDate",
+							type: "date",
+							value: model.form.purchaseDate ?? "",
+							onInput: (value) => Message.FieldChanged({ name: "purchaseDate", value }),
+						})),
+						model.formError ? Alert(h, { tone: "error", message: model.formError }) : null,
+						h.div
+							.class("-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end")
+							.children(
+								DialogFooterButtons(h, {
+									onCancel: Message.CloseDialog(),
+									submitLabel: "Add Investment",
+									pendingLabel: "Adding…",
+									pending: model.pending,
+								}),
+							),
+					),
+			}),
+			DialogView(h, {
+				key: "delete-investment",
+				open: model.deleteId !== null,
+				title: "Delete investment",
+				description: deleteTarget ? `Delete "${deleteTarget.name}"? This cannot be undone.` : "Delete this investment?",
+				onClose: Message.CancelDelete(),
+				content: null,
+				footer: [
+					Button(h, { variant: "outline" }, ["Cancel"]).on("click", Message.CancelDelete()),
+					Button(h, { variant: "destructive" }, ["Delete"]).on("click", Message.ConfirmDelete()),
+				],
+			}),
 		])
-		model.summary = summaryResult.summary
-		model.history = historyResult.history
-	} catch (e) {
-		console.error("Failed to load investment data:", e)
-	}
-}
-
-export const handleInvestmentsAction = async (action: string, id?: string): Promise<void> => {
-	if (action === "add-investment") {
-		model.editingInvestment = null
-		model.dialogOpen = true
-	}
-	if (action === "close-dialog") {
-		model.dialogOpen = false
-		model.editingInvestment = null
-	}
-	if (action === "edit" && id) {
-		const investment = model.investments.find((i) => i.id === id)
-		if (investment) {
-			model.editingInvestment = investment
-			model.dialogOpen = true
-		}
-	}
-	if (action === "delete" && id) {
-		if (confirm("Delete this investment?")) {
-			await client.investments.delete(id)
-			loadInvestments()
-		}
-	}
-	if (action === "save-investment") {
-		const form = document.querySelector('[data-form="investment"]') as HTMLFormElement
-		if (form) {
-			const formData = new FormData(form)
-			const data = {
-				name: formData.get("name") as string,
-				symbol: (formData.get("symbol") as string) || null,
-				type: formData.get("type") as Investment["type"],
-				quantity: parseFloat(formData.get("quantity") as string) || 0,
-				purchasePrice: parseFloat(formData.get("purchasePrice") as string) || 0,
-				currentPrice: parseFloat(formData.get("currentPrice") as string) || 0,
-				currency: formData.get("currency") as string,
-				purchaseDate: formData.get("purchaseDate") as string,
-				notes: (formData.get("notes") as string) || null,
-			}
-
-			if (model.editingInvestment) {
-				await client.investments.update(model.editingInvestment.id, data)
-			} else {
-				await client.investments.create(data)
-			}
-
-			model.dialogOpen = false
-			model.editingInvestment = null
-			loadInvestments()
-		}
-	}
-}
+	},
+})

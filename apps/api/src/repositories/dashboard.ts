@@ -9,7 +9,7 @@ import type { UserId } from "@plutus/db/schema"
 import { DatabaseError } from "../lib/errors.js"
 import { getAccountsSummary } from "./accounts.js"
 import { getTransactionsSummary, getSpendingByCategory, getCashflow } from "./transactions.js"
-import { getSubscriptionsSummary, getUpcomingRenewals } from "./subscriptions.js"
+import { getUpcomingRenewals } from "./subscriptions.js"
 import { getInvestmentsSummary, getPortfolioHistory } from "./investments.js"
 import { getGoalsSummary } from "./goals.js"
 
@@ -29,14 +29,14 @@ export const getDashboardSummary = (userId: UserId, dateRange = 30) =>
 			accountsSummary,
 			transactionsSummary,
 			prevTransactionsSummary,
-			subscriptionsSummary,
+			upcomingRenewals,
 			investmentsSummary,
 			goalsSummary,
 		] = yield* Effect.all([
 			getAccountsSummary(userId),
 			getTransactionsSummary(userId, startDateStr, endDateStr),
 			getTransactionsSummary(userId, prevStartDateStr, startDateStr),
-			getSubscriptionsSummary(userId),
+			getUpcomingRenewals(userId, 7),
 			getInvestmentsSummary(userId),
 			getGoalsSummary(userId),
 		])
@@ -62,7 +62,7 @@ export const getDashboardSummary = (userId: UserId, dateRange = 30) =>
 			totalExpenses: transactionsSummary.expense,
 			totalSavings: totalBalance,
 			totalInvestments,
-			upcomingSubscriptions: subscriptionsSummary.monthlyBurn,
+			upcomingSubscriptions: upcomingRenewals.length,
 			activeGoals: goalsSummary.activeCount,
 			accountsCount: accountsSummary.total.count,
 			goalsProgress: goalsSummary.overallProgress,
@@ -106,8 +106,8 @@ export const getRecentTransactions = (userId: UserId, limit = 10) =>
 				c.color as category_color,
 				a.name as account_name
 			FROM transactions t
-			JOIN categories c ON t.category_id = c.id
-			JOIN accounts a ON t.account_id = a.id
+			JOIN categories c ON t.category_id = c.id AND c.user_id = t.user_id
+			JOIN accounts a ON t.account_id = a.id AND a.user_id = t.user_id
 			WHERE t.user_id = ${userId}
 			ORDER BY t.date DESC, t.created_at DESC
 			LIMIT ${limit}

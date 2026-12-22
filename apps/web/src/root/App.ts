@@ -1,0 +1,931 @@
+import { Effect, Queue, Schema, Stream } from "effect"
+import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import {
+	activities,
+	notifications,
+	type Activity,
+	type Notification,
+} from "../data/client"
+import { cn } from "../kit/cn"
+import { formatRelativeDate, initialsOf } from "../kit/format"
+import { Icon, type IconName } from "../kit/Icon"
+import { Button, buttonClass } from "../kit/primitives/Button"
+import { Avatar } from "../kit/primitives/Controls"
+import { MenuView } from "../kit/primitives/Menu"
+import { PopoverView } from "../kit/primitives/Popover"
+import { Separator } from "../kit/primitives/Skeleton"
+import { AccountDetailPage } from "../pages/AccountDetail"
+import { AccountsPage } from "../pages/Accounts"
+import { DashboardPage } from "../pages/Dashboard"
+import { GoalsPage } from "../pages/Goals"
+import { InvestmentsPage } from "../pages/Investments"
+import { LandingPage } from "../pages/Landing"
+import { LoginPage } from "../pages/Login"
+import { NotFoundPage } from "../pages/NotFound"
+import { SettingsPage } from "../pages/Settings"
+import { SubscriptionsPage } from "../pages/Subscriptions"
+import { TransactionsPage } from "../pages/Transactions"
+import { fetchCurrentUser, signOut } from "../platform/auth"
+import {
+	applyTheme,
+	isDarkTheme,
+	readTheme,
+	saveTheme,
+	THEME_EVENT,
+	type ThemePreference,
+} from "../platform/theme"
+import { AppRoute, href, isAuthRequired, routeTitle, type RouteTag } from "../route"
+import { loadStream, valueOf, type Loaded } from "../pages/data"
+import { AsyncResult } from "effect/reactivity"
+
+interface ShellData {
+	readonly notifications: ReadonlyArray<Notification>
+	readonly activities: ReadonlyArray<Activity>
+}
+
+const UserSchema = Schema.Struct({
+	id: Schema.String,
+	email: Schema.String,
+	name: Schema.NullOr(Schema.String),
+	avatarUrl: Schema.NullOr(Schema.String),
+})
+
+const Model = Schema.Struct({
+	route: Schema.Unknown,
+	session: Schema.Literals(["resolving", "signed-in", "signed-out"]),
+	user: Schema.NullOr(UserSchema),
+	mobileOpen: Schema.Boolean,
+	userMenuOpen: Schema.Boolean,
+	notificationsOpen: Schema.Boolean,
+	activityOpen: Schema.Boolean,
+	themeMenuOpen: Schema.Boolean,
+	theme: Schema.Literals(["light", "dark", "system"]),
+	shell: AsyncResult.Schema({ success: Schema.Unknown, error: Schema.String }),
+})
+type Model = typeof Model.Type
+
+const Message = UiSchema.TaggedEnum({
+	Navigated: { route: Schema.Unknown },
+	SessionResolved: { user: Schema.NullOr(UserSchema) },
+	SignedOut: {},
+	SignOut: {},
+	MobileChanged: { open: Schema.Boolean },
+	UserMenuChanged: { open: Schema.Boolean },
+	NotificationsChanged: { open: Schema.Boolean },
+	ActivityChanged: { open: Schema.Boolean },
+	ThemeMenuChanged: { open: Schema.Boolean },
+	ThemeSelected: { theme: Schema.String },
+	ThemeSynced: { theme: Schema.String },
+	SystemThemeChanged: {},
+	ShellLoaded: { result: Schema.Unknown },
+	MarkRead: { id: Schema.String },
+	MarkAllRead: {},
+	DeleteNotification: { id: Schema.String },
+})
+type Message = typeof Message.Type
+
+const routeOf = (model: Model): AppRoute => model.route as AppRoute
+
+const LoadSession = Command.make("LoadSession", {}, () =>
+	Effect.promise(async () => Message.SessionResolved({ user: await fetchCurrentUser() })),
+)
+
+const SignOut = Command.make("SignOut", {}, () =>
+	Effect.promise(async () => {
+		await signOut()
+		return Message.SignedOut()
+	}),
+)
+
+const navigate = (route: AppRoute) => Command.asNoop(Router.replace(AppRoute, route))
+
+const LoadShell = Command.make("LoadShell", {}, () =>
+	Effect.promise(async (): Promise<Message> => {
+		try {
+			const [notificationResult, activityResult] = await Promise.all([
+				notifications.list(false, 50),
+				activities.list(20),
+			])
+			return Message.ShellLoaded({
+				result: AsyncResult.success<ShellData, string>({
+					notifications: notificationResult.notifications,
+					activities: activityResult.activities,
+				}),
+			})
+		} catch {
+			return Message.ShellLoaded({
+				result: AsyncResult.success<ShellData, string>({ notifications: [], activities: [] }),
+			})
+		}
+	}),
+)
+
+const loadShell = async (): Promise<ShellData> => {
+	const [notificationResult, activityResult] = await Promise.all([
+		notifications.list(false, 50),
+		activities.list(20),
+	])
+	return {
+		notifications: notificationResult.notifications,
+		activities: activityResult.activities,
+	}
+}
+
+const NotificationAction = Command.make(
+	"NotificationAction",
+	{ args: { action: Schema.String, id: Schema.String } },
+	({ action, id }) =>
+		Effect.promise(async () => {
+			try {
+				if (action === "read") await notifications.markRead([id])
+				if (action === "all") await notifications.markAllRead()
+				if (action === "delete") await notifications.delete(id)
+			} catch {
+				// The list reloads and shows the current server state.
+			}
+			return LoadShellMessage()
+		}),
+)
+
+const LoadShellMessage = async (): Promise<Message> => {
+	try {
+		return Message.ShellLoaded({
+			result: AsyncResult.success<ShellData, string>(await loadShell()),
+		})
+	} catch {
+		return Message.ShellLoaded({
+			result: AsyncResult.success<ShellData, string>({ notifications: [], activities: [] }),
+		})
+	}
+}
+
+const ApplyTheme = Command.make("ApplyRootTheme", { args: { theme: Schema.String } }, ({ theme }) =>
+	Effect.sync(() => {
+		saveTheme(theme === "light" || theme === "dark" ? theme : "system")
+		return Message.ThemeSynced({ theme })
+	}),
+)
+
+const asTheme = (value: string): ThemePreference =>
+	value === "light" || value === "dark" ? value : "system"
+
+const navLinks: ReadonlyArray<{ tag: RouteTag; href: string; label: string; icon: IconName }> = [
+	{ tag: "Dashboard", href: href.dashboard, label: "Dashboard", icon: "chart-line-up" },
+	{ tag: "Transactions", href: href.transactions, label: "Transactions", icon: "receipt" },
+	{ tag: "Accounts", href: href.accounts, label: "Accounts", icon: "credit-card" },
+	{ tag: "Subscriptions", href: href.subscriptions, label: "Subscriptions", icon: "credit-card" },
+	{ tag: "Investments", href: href.investments, label: "Investments", icon: "trend-up" },
+	{ tag: "Goals", href: href.goals, label: "Goals", icon: "target" },
+]
+
+const linkClass = (active: boolean) =>
+	cn(
+		"flex min-h-10 items-center gap-3 rounded-md px-3 py-2 font-medium text-sm transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+		active ? "bg-primary/10 text-primary" : "text-sidebar-foreground/70",
+	)
+
+const isActive = (route: AppRoute, tag: RouteTag): boolean =>
+	route._tag === tag || (tag === "Accounts" && route._tag === "AccountDetail")
+
+const notificationIcon = (type: Notification["type"]): IconName => {
+	switch (type) {
+		case "subscription_renewal":
+			return "arrows-clockwise"
+		case "goal_reached":
+			return "target"
+		case "budget_exceeded":
+			return "wallet"
+		default:
+			return "info"
+	}
+}
+
+const notificationColor = (type: Notification["type"]): string => {
+	switch (type) {
+		case "subscription_renewal":
+			return "text-chart-5 bg-chart-5/10"
+		case "goal_reached":
+			return "text-chart-2 bg-chart-2/10"
+		case "budget_exceeded":
+			return "text-destructive bg-destructive/10"
+		default:
+			return "text-primary bg-primary/10"
+	}
+}
+
+const activityIcon = (activity: Activity): IconName => {
+	if (activity.type.startsWith("delete_")) return "trash"
+	switch (activity.entityType) {
+		case "account":
+			return "wallet"
+		case "transaction":
+			return "arrow-up-right"
+		case "investment":
+			return "trend-up"
+		case "goal":
+			return "target"
+		case "subscription":
+			return "arrows-clockwise"
+		default:
+			return "lightning"
+	}
+}
+
+const activityColor = (activity: Activity): string => {
+	if (activity.type.startsWith("delete_")) return "text-destructive bg-destructive/10"
+	switch (activity.entityType) {
+		case "account":
+			return "text-primary bg-primary/10"
+		case "transaction":
+			return "text-chart-2 bg-chart-2/10"
+		case "investment":
+			return "text-chart-4 bg-chart-4/10"
+		case "goal":
+			return "text-chart-3 bg-chart-3/10"
+		case "subscription":
+			return "text-chart-5 bg-chart-5/10"
+		default:
+			return "text-primary bg-primary/10"
+	}
+}
+
+const guard = (route: AppRoute, session: Model["session"]): AppRoute | null => {
+	if (session === "resolving") return null
+	if (session === "signed-out" && isAuthRequired(route)) return AppRoute.SignIn()
+	if (session === "signed-in" && route._tag === "SignIn") return AppRoute.Dashboard()
+	return null
+}
+
+const AppComponent = Html.component({
+	name: "PlutusApp",
+	props: Schema.Struct({ route: Schema.Unknown }),
+	model: Model,
+	message: Message,
+	children: ({ model }) => {
+		const route = (model as Model).route as AppRoute
+		const signedIn = (model as Model).session === "signed-in"
+		return {
+			dashboard: route._tag === "Dashboard" && signedIn ? Component.child(DashboardPage, { key: "dashboard" }) : null,
+			accounts: route._tag === "Accounts" && signedIn ? Component.child(AccountsPage, { key: "accounts" }) : null,
+			accountDetail:
+				route._tag === "AccountDetail" && signedIn
+					? Component.child(AccountDetailPage, {
+							key: `account-${route.params.accountId}`,
+							props: { accountId: route.params.accountId },
+						})
+					: null,
+			transactions:
+				route._tag === "Transactions" && signedIn
+					? Component.child(TransactionsPage, { key: "transactions" })
+					: null,
+			subscriptions:
+				route._tag === "Subscriptions" && signedIn
+					? Component.child(SubscriptionsPage, { key: "subscriptions" })
+					: null,
+			investments:
+				route._tag === "Investments" && signedIn
+					? Component.child(InvestmentsPage, { key: "investments" })
+					: null,
+			goals: route._tag === "Goals" && signedIn ? Component.child(GoalsPage, { key: "goals" }) : null,
+			settings: route._tag === "Settings" && signedIn ? Component.child(SettingsPage, { key: "settings" }) : null,
+		}
+	},
+}).make({
+	init: ($) =>
+		$.set({
+			route: $.props.route,
+			session: "resolving",
+			user: null,
+			mobileOpen: false,
+			userMenuOpen: false,
+			notificationsOpen: false,
+			activityOpen: false,
+			themeMenuOpen: false,
+			theme: readTheme(),
+			shell: AsyncResult.initial<ShellData, string>(true),
+		}).run(LoadSession.make()),
+	update: {
+		Navigated: ($, { route }) => {
+			const next = route as AppRoute
+			const redirect = guard(next, $.model.session)
+			const updated = $.evolve({
+				route: redirect ?? next,
+				mobileOpen: false,
+				notificationsOpen: false,
+				activityOpen: false,
+				userMenuOpen: false,
+			})
+			return redirect ? updated.run(navigate(redirect)) : updated
+		},
+		SessionResolved: ($, { user }) => {
+			const session = user ? "signed-in" : "signed-out"
+			const redirect = guard(routeOf($.model), session)
+			const updated = $.evolve({
+				session,
+				user,
+				route: redirect ?? $.model.route,
+			})
+			if (redirect) return updated.run(navigate(redirect))
+			return user ? updated.run(LoadShell.make()) : updated
+		},
+		SignOut: ($) => $.evolve({ userMenuOpen: false }).run(SignOut.make()),
+		SignedOut: ($) =>
+			$.evolve({
+				session: "signed-out",
+				user: null,
+				route: AppRoute.Home(),
+			}).run(navigate(AppRoute.Home())),
+		MobileChanged: ($, { open }) => $.evolve({ mobileOpen: open }),
+		UserMenuChanged: ($, { open }) => $.evolve({ userMenuOpen: open }),
+		NotificationsChanged: ($, { open }) => $.evolve({ notificationsOpen: open }),
+		ActivityChanged: ($, { open }) => $.evolve({ activityOpen: open }),
+		ThemeMenuChanged: ($, { open }) => $.evolve({ themeMenuOpen: open }),
+		ThemeSelected: ($, { theme }) =>
+			$.evolve({ theme: asTheme(theme), themeMenuOpen: false }).run(ApplyTheme.make({ theme })),
+		ThemeSynced: ($, { theme }) => $.evolve({ theme: asTheme(theme) }),
+		SystemThemeChanged: ($) => {
+			if ($.model.theme === "system") applyTheme("system")
+			return $.model
+		},
+		ShellLoaded: ($, { result }) => $.evolve({ shell: result as Loaded<ShellData> }),
+		MarkRead: ($, { id }) => $.run(NotificationAction.make({ action: "read", id })),
+		MarkAllRead: ($) => $.run(NotificationAction.make({ action: "all", id: "" })),
+		DeleteNotification: ($, { id }) => $.run(NotificationAction.make({ action: "delete", id })),
+	},
+	subscriptions: ({ model }) => {
+		const route = routeOf(model)
+		const list = [
+			Router.subscription(AppRoute, route, (next) => Message.Navigated({ route: next })),
+			Subscription.make(
+				"theme-events",
+				Stream.callback<Message>((queue) =>
+					Effect.gen(function* () {
+						const onTheme = () => Queue.offerUnsafe(queue, Message.ThemeSynced({ theme: readTheme() }))
+						const media = window.matchMedia("(prefers-color-scheme: dark)")
+						const onSystem = () => Queue.offerUnsafe(queue, Message.SystemThemeChanged())
+						window.addEventListener(THEME_EVENT, onTheme)
+						media.addEventListener("change", onSystem)
+						yield* Effect.addFinalizer(() =>
+							Effect.sync(() => {
+								window.removeEventListener(THEME_EVENT, onTheme)
+								media.removeEventListener("change", onSystem)
+							}),
+						)
+					}),
+				),
+			),
+		]
+		if (model.session === "signed-in") {
+			list.push(
+				Subscription.make(
+					"shell-data",
+					loadStream(loadShell, ["notifications", "activities"]).pipe(
+						Stream.map((result) => Message.ShellLoaded({ result })),
+					),
+				),
+			)
+		}
+		return list
+	},
+	head: ({ model }) => [Head.title(`${routeTitle(routeOf(model))} | Plutus`)],
+	view: (h, model) => {
+		const route = routeOf(model)
+		const signedIn = model.session === "signed-in"
+
+		if (model.session === "resolving") {
+			return h.div
+				.class("flex min-h-screen items-center justify-center")
+				.children(h.div.class("animate-pulse text-muted-foreground").children("Loading..."))
+		}
+
+		if (route._tag === "Home") return LandingPage(h, { signedIn })
+		if (route._tag === "SignIn") {
+			if (signedIn) {
+				return h.div.class("flex min-h-screen items-center justify-center").children("Redirecting…")
+			}
+			return LoginPage(h)
+		}
+		if (!signedIn && isAuthRequired(route)) {
+			return h.div.class("flex min-h-screen items-center justify-center").children("Redirecting…")
+		}
+
+		const shell = valueOf(model.shell as Loaded<ShellData>)
+		const unread = shell?.notifications.filter((notification) => !notification.isRead).length ?? 0
+		const user = model.user
+
+		const page =
+			route._tag === "Dashboard"
+				? h.children.dashboard()
+				: route._tag === "Accounts"
+					? h.children.accounts()
+					: route._tag === "AccountDetail"
+						? h.children.accountDetail()
+						: route._tag === "Transactions"
+							? h.children.transactions()
+							: route._tag === "Subscriptions"
+								? h.children.subscriptions()
+								: route._tag === "Investments"
+									? h.children.investments()
+									: route._tag === "Goals"
+										? h.children.goals()
+										: route._tag === "Settings"
+											? h.children.settings()
+											: NotFoundPage(h, { signedIn })
+
+		const crumbs: Array<{ name: string; path: string; current: boolean }> =
+			route._tag === "Dashboard"
+				? [{ name: "Dashboard", path: href.dashboard, current: true }]
+				: route._tag === "AccountDetail"
+					? [
+							{ name: "Accounts", path: href.accounts, current: false },
+							{ name: "Account", path: href.account(route.params.accountId), current: true },
+						]
+					: [{ name: routeTitle(route), path: window.location.pathname, current: true }]
+
+		const themeOptions: ReadonlyArray<{ value: ThemePreference; label: string; icon: IconName }> = [
+			{ value: "light", label: "Light", icon: "sun" },
+			{ value: "dark", label: "Dark", icon: "moon" },
+			{ value: "system", label: "System", icon: "monitor" },
+		]
+
+		return h.div
+			.class("flex h-svh bg-muted/20")
+			.children(
+				signedIn
+					? [
+							h.div
+								.class(
+									"fixed top-0 right-0 left-0 z-50 flex h-14 items-center border-b bg-sidebar px-4 lg:hidden",
+								)
+								.children(
+									Button(h, {
+										variant: "ghost",
+										size: "icon",
+										className: "mr-2",
+										label: "Open navigation menu",
+									}, [Icon(h, { name: "list", weight: "bold" })]).on(
+										"click",
+										Message.MobileChanged({ open: true }),
+									),
+									h.a
+										.attrs({ href: href.home, class: "flex items-center gap-2 font-semibold" })
+										.children(
+											Icon(h, { name: "wallet", className: "size-6 text-primary" }),
+											h.span.class("text-lg").children("Plutus"),
+										),
+								),
+							model.mobileOpen
+								? h.button
+										.attrs({
+											type: "button",
+											"aria-label": "Close navigation menu",
+											class: "fixed inset-0 z-50 bg-black/50 lg:hidden",
+										})
+										.on("click", Message.MobileChanged({ open: false }))
+								: null,
+							h.aside
+								.class(
+									cn(
+										"fixed top-0 left-0 z-50 flex h-svh w-56 flex-col border-r bg-sidebar transition-transform duration-200 lg:relative lg:translate-x-0",
+										model.mobileOpen ? "translate-x-0" : "-translate-x-full",
+									),
+								)
+								.children(
+									h.div
+										.class("absolute top-3 right-3 lg:hidden")
+										.children(
+											Button(h, {
+												variant: "ghost",
+												size: "icon",
+												label: "Close navigation menu",
+											}, [Icon(h, { name: "x", weight: "bold" })]).on(
+												"click",
+												Message.MobileChanged({ open: false }),
+											),
+										),
+									h.a
+										.attrs({ href: href.home, class: "flex h-14 items-center gap-2 px-4" })
+										.children(
+											Icon(h, { name: "wallet", className: "size-6 text-primary" }),
+											h.span.class("font-bold text-lg").children("Plutus"),
+										),
+									Separator(h),
+									h.nav
+										.attrs({ class: "flex flex-1 flex-col gap-1 p-2", "aria-label": "Main" })
+										.children(
+											navLinks.map((link) =>
+												h.a
+													.key(link.tag)
+													.attrs({
+														href: link.href,
+														class: linkClass(isActive(route, link.tag)),
+														"aria-current": isActive(route, link.tag) ? "page" : undefined,
+													})
+													.children(Icon(h, { name: link.icon }), h.span.children(link.label)),
+											),
+										),
+									h.div
+										.class("mt-auto")
+										.children(
+											Separator(h),
+											h.div
+												.class("flex flex-col gap-1 p-2")
+												.children(
+													h.a
+														.attrs({
+															href: href.settings,
+															class: linkClass(route._tag === "Settings"),
+															"aria-current": route._tag === "Settings" ? "page" : undefined,
+														})
+														.children(Icon(h, { name: "gear" }), h.span.children("Settings")),
+												),
+											Separator(h),
+											h.div.class("p-2").children(
+												MenuView(h, {
+													key: "user-menu",
+													open: model.userMenuOpen,
+													align: "start",
+													side: "top",
+													label: "My Account",
+													className: "w-56",
+													triggerClassName:
+														"flex min-h-11 w-full items-center gap-2 rounded-md p-2 text-left transition-colors hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+													triggerLabel: "Account menu",
+													trigger: [
+														Avatar(h, {
+															initials: initialsOf(user?.name, user?.email),
+															src: user?.avatarUrl,
+															className: "bg-primary text-primary-foreground",
+														}),
+														h.div
+															.class("flex-1 overflow-hidden")
+															.children(
+																h.p
+																	.class("truncate font-medium text-sm")
+																	.children(user?.name ?? ""),
+																h.p
+																	.class("truncate text-muted-foreground text-xs")
+																	.children(user?.email ?? ""),
+															),
+													],
+													items: [
+														{
+															value: "sign-out",
+															label: "Sign Out",
+															icon: "sign-out",
+															destructive: true,
+														},
+													],
+													onOpenChange: (open) => Message.UserMenuChanged({ open }),
+													onPick: () => Message.SignOut(),
+												}),
+											),
+										),
+								),
+							h.div.class("h-14 lg:hidden"),
+						]
+					: null,
+				h.main
+					.class("flex flex-1 flex-col overflow-hidden")
+					.children(
+						signedIn
+							? h.header
+									.class(
+										"flex h-14 items-center gap-4 border-b bg-background/95 px-4 backdrop-blur-sm lg:px-6",
+									)
+									.children(
+										h.div
+											.class("flex flex-1 items-center gap-2")
+											.children(
+												h.nav
+													.attrs({ "aria-label": "breadcrumb" })
+													.children(
+														h.ol
+															.class(
+																"wrap-break-word flex flex-wrap items-center gap-1.5 text-muted-foreground text-sm",
+															)
+															.children(
+																crumbs[0]?.path !== href.dashboard
+																	? [
+																			h.li
+																				.class("inline-flex items-center gap-1")
+																				.children(
+																					h.a
+																						.attrs({
+																							href: href.dashboard,
+																							"aria-label": "Go to dashboard",
+																							class: "transition-colors hover:text-foreground",
+																						})
+																						.children(
+																							Icon(h, { name: "house", weight: "bold" }),
+																						),
+																				),
+																			h.li
+																				.attrs({
+																					"aria-hidden": "true",
+																					role: "presentation",
+																					class: "[&>svg]:size-3.5",
+																				})
+																				.children(Icon(h, { name: "caret-right" })),
+																		]
+																	: null,
+																crumbs.flatMap((crumb, index) => [
+																	index > 0
+																		? h.li
+																				.key(`sep-${crumb.path}`)
+																				.attrs({
+																					"aria-hidden": "true",
+																					role: "presentation",
+																					class: "[&>svg]:size-3.5",
+																				})
+																				.children(Icon(h, { name: "caret-right" }))
+																		: null,
+																	h.li
+																		.key(crumb.path)
+																		.class("inline-flex items-center gap-1")
+																		.children(
+																			crumb.current
+																				? h.span
+																						.attrs({
+																							"aria-current": "page",
+																							class: "font-normal text-foreground",
+																						})
+																						.children(crumb.name)
+																				: h.a
+																						.attrs({
+																							href: crumb.path,
+																							class: "transition-colors hover:text-foreground",
+																						})
+																						.children(crumb.name),
+																		),
+																]),
+															),
+													),
+											),
+										h.div
+											.class("flex items-center gap-2")
+											.children(
+												MenuView(h, {
+													key: "theme-menu",
+													open: model.themeMenuOpen,
+													triggerLabel: "Change theme",
+													triggerClassName: buttonClass({ variant: "outline", size: "icon" }),
+													trigger: Icon(h, {
+														name: isDarkTheme(model.theme) ? "moon" : "sun",
+														weight: "bold",
+													}),
+													items: themeOptions.map((option) => ({
+														value: option.value,
+														label: option.label,
+														icon: option.icon,
+													})),
+													onOpenChange: (open) => Message.ThemeMenuChanged({ open }),
+													onPick: (theme) => Message.ThemeSelected({ theme }),
+												}),
+												PopoverView(h, {
+													key: "notifications-popover",
+													open: model.notificationsOpen,
+													triggerLabel: "Notifications",
+													triggerClassName: cn(
+														buttonClass({ variant: "outline", size: "icon" }),
+														"relative",
+													),
+													className: "w-80 p-0",
+													trigger: [
+														Icon(h, { name: "bell", weight: "bold" }),
+														unread > 0
+															? h.span
+																	.class(
+																		"absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-primary font-medium text-[10px] text-primary-foreground",
+																	)
+																	.children(unread > 9 ? "9+" : String(unread))
+															: null,
+													],
+													onOpenChange: (open) => Message.NotificationsChanged({ open }),
+													content: [
+														h.div
+															.class("flex items-center justify-between border-b px-4 py-3")
+															.children(
+																h.h4.class("font-semibold text-sm").children("Notifications"),
+																unread > 0
+																	? Button(h, {
+																			variant: "ghost",
+																			size: "sm",
+																			className: "h-7 gap-1 text-xs",
+																		}, [
+																			Icon(h, { name: "check-circle", weight: "fill" }),
+																			"Mark all read",
+																		]).on("click", Message.MarkAllRead())
+																	: null,
+															),
+														h.div
+															.class("h-[320px] overflow-y-auto")
+															.children(
+																!shell
+																	? h.div
+																			.class(
+																				"flex h-[100px] items-center justify-center text-muted-foreground text-sm",
+																			)
+																			.children("Loading…")
+																	: shell.notifications.length === 0
+																		? h.div
+																				.class(
+																					"flex h-[100px] flex-col items-center justify-center gap-2 text-muted-foreground text-sm",
+																				)
+																				.children(
+																					Icon(h, { name: "bell", className: "size-8 opacity-40" }),
+																					"No notifications",
+																				)
+																		: h.div
+																				.class("flex flex-col")
+																				.children(
+																					shell.notifications.map((notification) =>
+																						h.div
+																							.key(notification.id)
+																							.class(
+																								cn(
+																									"group relative flex gap-3 border-b px-4 py-3 transition-colors last:border-0 hover:bg-muted/50",
+																									!notification.isRead && "bg-muted/30",
+																								),
+																							)
+																							.children(
+																								h.div
+																									.class(
+																										cn(
+																											"mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
+																											notificationColor(notification.type),
+																										),
+																									)
+																									.children(
+																										Icon(h, {
+																											name: notificationIcon(notification.type),
+																										}),
+																									),
+																								h.div
+																									.class("flex min-w-0 flex-1 flex-col gap-0.5")
+																									.children(
+																										h.p
+																											.class("font-medium text-sm leading-snug")
+																											.children(notification.title),
+																										h.p
+																											.class(
+																												"text-muted-foreground text-xs leading-snug",
+																											)
+																											.children(notification.message),
+																										h.span
+																											.class(
+																												"font-medium text-[10px] text-muted-foreground uppercase tracking-wider",
+																											)
+																											.children(
+																												formatRelativeDate(notification.createdAt),
+																											),
+																									),
+																								h.div
+																									.class(
+																										"absolute top-2 right-2 flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100",
+																									)
+																									.children(
+																										!notification.isRead
+																											? Button(h, {
+																													variant: "ghost",
+																													size: "icon-sm",
+																													label: "Mark notification as read",
+																												}, [
+																													Icon(h, {
+																														name: "check",
+																														weight: "bold",
+																													}),
+																												]).on(
+																													"click",
+																													Message.MarkRead({
+																														id: notification.id,
+																													}),
+																												)
+																											: null,
+																										Button(h, {
+																											variant: "ghost",
+																											size: "icon-sm",
+																											className:
+																												"text-destructive hover:text-destructive",
+																											label: "Delete notification",
+																										}, [
+																											Icon(h, {
+																												name: "trash",
+																												weight: "bold",
+																											}),
+																										]).on(
+																											"click",
+																											Message.DeleteNotification({
+																												id: notification.id,
+																											}),
+																										),
+																									),
+																							),
+																					),
+																				),
+															),
+													],
+												}),
+												PopoverView(h, {
+													key: "activity-popover",
+													open: model.activityOpen,
+													triggerLabel: "Toggle activity feed",
+													triggerClassName: buttonClass({ variant: "outline", size: "icon" }),
+													className: "w-80 p-0",
+													trigger: Icon(h, { name: "lightning", weight: "bold" }),
+													onOpenChange: (open) => Message.ActivityChanged({ open }),
+													content: [
+														h.div
+															.class("flex items-center justify-between border-b px-4 py-3")
+															.children(
+																h.h4.class("font-semibold text-sm").children("Activity"),
+																h.span
+																	.class("text-muted-foreground text-xs")
+																	.children("Recent actions"),
+															),
+														h.div
+															.class("h-[320px] overflow-y-auto")
+															.children(
+																!shell
+																	? h.div
+																			.class(
+																				"flex h-[100px] items-center justify-center text-muted-foreground text-sm",
+																			)
+																			.children("Loading…")
+																	: shell.activities.length === 0
+																		? h.div
+																				.class(
+																					"flex h-[100px] items-center justify-center text-muted-foreground text-sm",
+																				)
+																				.children("No recent activity")
+																		: h.div
+																				.class("flex flex-col")
+																				.children(
+																					shell.activities.map((activity) => {
+																						const parts = activity.description.split(" ")
+																						return h.div
+																							.key(activity.id)
+																							.class(
+																								"flex gap-3 border-b px-4 py-3 transition-colors last:border-0 hover:bg-muted/50",
+																							)
+																							.children(
+																								h.div
+																									.class(
+																										cn(
+																											"mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
+																											activityColor(activity),
+																										),
+																									)
+																									.children(
+																										Icon(h, { name: activityIcon(activity) }),
+																									),
+																								h.div
+																									.class("flex min-w-0 flex-1 flex-col gap-0.5")
+																									.children(
+																										h.p
+																											.class(
+																												"text-muted-foreground text-sm leading-snug",
+																											)
+																											.children(
+																												parts.length > 2
+																													? [
+																															`${parts.slice(0, 2).join(" ")} `,
+																															h.span
+																																.class(
+																																	"font-medium text-foreground",
+																																)
+																																.children(parts.slice(2).join(" ")),
+																														]
+																													: activity.description,
+																											),
+																										h.span
+																											.class(
+																												"font-medium text-[10px] text-muted-foreground uppercase tracking-wider",
+																											)
+																											.children(
+																												formatRelativeDate(activity.timestamp),
+																											),
+																									),
+																							)
+																					}),
+																				),
+															),
+													],
+												}),
+											),
+									)
+							: null,
+						h.div.class("flex flex-1 flex-col overflow-auto").children(page),
+					),
+			)
+	},
+})
+
+// The entry point provides BrowserRouter once, so the initial route and the
+// mounted application share the same document router.
+export const App = AppComponent
+export const initialRoute = Router.currentRoute(AppRoute)
+
+export const resolveSessionOnStart = LoadSession
+export { LoadSession }

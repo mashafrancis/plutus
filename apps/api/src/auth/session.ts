@@ -36,6 +36,10 @@ export const validateSession = (sessionId: SessionId) =>
 		const sql = yield* PgClient.PgClient
 		const now = new Date()
 
+		if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId)) {
+			return Option.none<{ user: User; session: Session }>()
+		}
+
 		const result = yield* sql`
 			SELECT 
 				s.id as session_id,

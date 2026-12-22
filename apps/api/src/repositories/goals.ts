@@ -6,7 +6,8 @@
 import { Effect } from "effect"
 import * as PgClient from "@effect/sql-pg/PgClient"
 import type { UserId, GoalId, AccountId, Goal } from "@plutus/db/schema"
-import { NotFoundError, DatabaseError } from "../lib/errors.js"
+import { NotFoundError, DatabaseError, ValidationError } from "../lib/errors.js"
+import { requireOwned, updateRecord } from "../lib/ownership.js"
 import { createActivity, notifyGoalMilestone } from "../lib/activity.js"
 import type { CreateGoalInput, UpdateGoalInput, ContributeToGoalInput } from "../lib/schemas.js"
 
@@ -70,6 +71,9 @@ export const createGoal = (userId: UserId, input: CreateGoalInput) =>
 		const sql = yield* PgClient.PgClient
 		const id = crypto.randomUUID() as GoalId
 		const now = new Date().toISOString()
+		yield* requireOwned(userId, "accounts", input.accountId)
+		const currentAmount = input.currentAmount ?? 0
+		const isCompleted = input.targetAmount > 0 && currentAmount >= input.targetAmount
 
 		const rows = yield* sql`
 			INSERT INTO goals (
@@ -77,8 +81,8 @@ export const createGoal = (userId: UserId, input: CreateGoalInput) =>
 				target_date, account_id, icon, color, is_completed, created_at, updated_at
 			)
 			VALUES (
-				${id}, ${userId}, ${input.name}, ${input.targetAmount}, ${input.currentAmount ?? 0}, ${input.currency},
-				${input.targetDate}, ${input.accountId}, ${input.icon}, ${input.color}, false, ${now}, ${now}
+				${id}, ${userId}, ${input.name}, ${input.targetAmount}, ${currentAmount}, ${input.currency},
+				${input.targetDate ?? null}, ${input.accountId ?? null}, ${input.icon ?? null}, ${input.color ?? null}, ${isCompleted}, ${now}, ${now}
 			)
 			RETURNING *
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "createGoal", message: String(e) })))
@@ -101,29 +105,38 @@ export const updateGoal = (userId: UserId, goalId: GoalId, input: UpdateGoalInpu
 
 		const existing = yield* getGoal(userId, goalId)
 
-		const setClauses: string[] = []
-		if (input.name !== undefined) setClauses.push(`name = '${input.name.replace(/'/g, "''")}'`)
-		if (input.targetAmount !== undefined) setClauses.push(`target_amount = ${input.targetAmount}`)
-		if (input.currentAmount !== undefined) setClauses.push(`current_amount = ${input.currentAmount}`)
-		if (input.currency !== undefined) setClauses.push(`currency = '${input.currency}'`)
-		if (input.targetDate !== undefined) setClauses.push(`target_date = ${input.targetDate === null ? "NULL" : `'${input.targetDate}'`}`)
-		if (input.accountId !== undefined) setClauses.push(`account_id = ${input.accountId === null ? "NULL" : `'${input.accountId}'`}`)
-		if (input.icon !== undefined) setClauses.push(`icon = ${input.icon === null ? "NULL" : `'${input.icon}'`}`)
-		if (input.color !== undefined) setClauses.push(`color = ${input.color === null ? "NULL" : `'${input.color}'`}`)
-		if (input.isCompleted !== undefined) setClauses.push(`is_completed = ${input.isCompleted}`)
+		yield* requireOwned(userId, "accounts", input.accountId)
 
-		if (setClauses.length === 0) {
+		const changes = updateRecord(input, {
+			name: "name",
+			targetAmount: "target_amount",
+			currentAmount: "current_amount",
+			currency: "currency",
+			targetDate: "target_date",
+			accountId: "account_id",
+			icon: "icon",
+			color: "color",
+			isCompleted: "is_completed",
+		})
+
+		if (Object.keys(changes).length === 0) {
 			return existing
 		}
 
-		setClauses.push(`updated_at = '${new Date().toISOString()}'`)
+		if (input.isCompleted === undefined && (input.currentAmount !== undefined || input.targetAmount !== undefined)) {
+			const currentAmount = input.currentAmount ?? existing.currentAmount
+			const targetAmount = input.targetAmount ?? existing.targetAmount
+			changes.is_completed = targetAmount > 0 && currentAmount >= targetAmount
+		}
 
-		const rows = yield* sql.unsafe(`
+		changes.updated_at = new Date().toISOString()
+
+		const rows = yield* sql`
 			UPDATE goals
-			SET ${setClauses.join(", ")}
-			WHERE id = '${goalId}' AND user_id = '${userId}'
+			SET ${sql.update(changes)}
+			WHERE id = ${goalId} AND user_id = ${userId}
 			RETURNING *
-		`).pipe(Effect.mapError((e) => new DatabaseError({ operation: "updateGoal", message: String(e) })))
+		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "updateGoal", message: String(e) })))
 
 		const updated = mapRow(rows[0])
 
@@ -153,6 +166,11 @@ export const contributeToGoal = (userId: UserId, goalId: GoalId, input: Contribu
 		const sql = yield* PgClient.PgClient
 
 		const existing = yield* getGoal(userId, goalId)
+		if (!(input.amount > 0)) {
+			return yield* Effect.fail(
+				new ValidationError({ field: "amount", message: "Contribution amount must be greater than zero" }),
+			)
+		}
 		const newAmount = existing.currentAmount + input.amount
 		const isCompleted = newAmount >= existing.targetAmount
 

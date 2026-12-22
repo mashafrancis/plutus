@@ -1,7 +1,8 @@
 /**
  * Auth route cookie and redirect tests
  */
-import { Effect } from "effect"
+import { Effect, Redacted } from "effect"
+import * as PgClient from "@effect/sql-pg/PgClient"
 import { describe, it, expect } from "vitest"
 import { googleRedirectUri } from "../auth/google.js"
 import {
@@ -51,14 +52,18 @@ describe("OAuth state cookie", () => {
 describe("Google callback guards", () => {
 	it("rejects a missing authorization code", async () => {
 		const response = await Effect.runPromise(
-			handleGoogleCallback(config, null, "state", "state", origin),
+			handleGoogleCallback(config, null, "state", "state", origin).pipe(
+				Effect.provide(PgClient.layer({ url: Redacted.make("postgres://localhost/unused") })),
+			),
 		)
 		expect(response.status).toBe(400)
 	})
 
 	it("rejects a mismatched state cookie", async () => {
 		const response = await Effect.runPromise(
-			handleGoogleCallback(config, "code", "state", "other", origin),
+			handleGoogleCallback(config, "code", "state", "other", origin).pipe(
+				Effect.provide(PgClient.layer({ url: Redacted.make("postgres://localhost/unused") })),
+			),
 		)
 		expect(response.status).toBe(400)
 	})

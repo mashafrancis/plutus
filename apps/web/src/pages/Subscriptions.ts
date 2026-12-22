@@ -1,570 +1,435 @@
-/**
- * Subscriptions Page
- * 
- * Subscription catalog with renewal tracking and CRUD management.
- */
-import { html, cx, formatCurrency, formatDate } from "../kit/primitives/html"
-import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "../kit/primitives/Frame"
+import { Effect, Schema, Stream } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { Command, Subscription, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import {
+	accounts,
+	categories,
+	subscriptions,
+	user,
+	type Account,
+	type Category,
+	type Subscription as SubscriptionItem,
+	type SubscriptionsSummary,
+	type UserSettings,
+} from "../data/client"
+import { formatCurrency, formatDate, todayInput } from "../kit/format"
+import { Icon } from "../kit/Icon"
 import { Badge } from "../kit/primitives/Badge"
 import { Button } from "../kit/primitives/Button"
-import { Input, Select, type SelectOption } from "../kit/primitives/Input"
-import { SkeletonCard } from "../kit/primitives/Skeleton"
-import { EmptyState, EmptyStateHeader, EmptyStateTitle, EmptyStateDescription, EmptyStateContent } from "../kit/primitives/EmptyState"
-import { Dialog, DialogBackdrop, DialogHeader, DialogTitle, DialogContent, DialogFooter } from "../kit/primitives/Dialog"
-import { KpiTile } from "../kit/composites/KpiTile"
-import { DonutChart, type DonutSegment } from "../kit/charts"
+import { Card, CardContent, CardHeader, CardTitle } from "../kit/primitives/Card"
+import { NativeSelect } from "../kit/primitives/Controls"
+import { DialogView } from "../kit/primitives/Dialog"
+import { Alert, EmptyState, Page, PageHeader } from "../kit/primitives/EmptyState"
+import { Field, Input } from "../kit/primitives/Input"
+import { MenuView, type MenuItemOption } from "../kit/primitives/Menu"
 import {
-	subscriptionsStore,
-	loadSubscriptions,
-	categoriesStore,
-	loadCategories,
-	accountsStore,
-	loadAccounts,
-	client,
-	type Subscription,
-	type Category,
-	type Account,
-	type LoadingState,
-} from "../data"
+	currencies,
+	DialogFooterButtons,
+	ErrorState,
+	menuTriggerClass,
+	PageSkeleton,
+	StatCard,
+} from "../kit/composites/shared"
+import { attempt, errorMessage, failed, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
 
-type Frequency = "daily" | "weekly" | "monthly" | "quarterly" | "yearly"
-
-const frequencyLabels: Record<Frequency, string> = {
-	daily: "Daily",
-	weekly: "Weekly",
-	monthly: "Monthly",
-	quarterly: "Quarterly",
-	yearly: "Yearly",
+interface SubscriptionsData {
+	readonly subscriptions: ReadonlyArray<SubscriptionItem>
+	readonly accounts: ReadonlyArray<Account>
+	readonly categories: ReadonlyArray<Category>
+	readonly summary: SubscriptionsSummary
+	readonly settings: UserSettings
 }
 
-const frequencyOptions: SelectOption[] = Object.entries(frequencyLabels).map(([value, label]) => ({
-	value,
-	label,
-}))
+type Form = Readonly<Record<string, string>>
 
-const _categoryColors: Record<string, string> = {
-	entertainment: "#F59E0B",
-	software: "#3B82F6",
-	utilities: "#10B981",
-	health: "#EC4899",
-	education: "#8B5CF6",
-	news: "#06B6D4",
-	finance: "#6366F1",
-	other: "#6B7280",
-}
+const Model = Schema.Struct({
+	data: AsyncResult.Schema({ success: Schema.Unknown, error: Schema.String }),
+	dialogOpen: Schema.Boolean,
+	form: Schema.Record(Schema.String, Schema.String),
+	openMenu: Schema.NullOr(Schema.String),
+	deleteId: Schema.NullOr(Schema.String),
+	pending: Schema.Boolean,
+	formError: Schema.NullOr(Schema.String),
+})
+type Model = typeof Model.Type
 
-interface SubscriptionsModel {
-	subscriptions: Subscription[]
-	categories: Category[]
-	accounts: Account[]
-	loading: LoadingState
-	error: string | null
-	filterCategory: string | null
-	filterStatus: Subscription["status"] | null
-	dialogOpen: boolean
-	editingSubscription: Subscription | null
-}
+const Message = UiSchema.TaggedEnum({
+	Loaded: { result: Schema.Unknown },
+	Retry: {},
+	OpenDialog: {},
+	CloseDialog: {},
+	FieldChanged: { name: Schema.String, value: Schema.String },
+	Submit: {},
+	Saved: {},
+	SaveFailed: { error: Schema.String },
+	MenuChanged: { id: Schema.NullOr(Schema.String) },
+	StatusChanged: { id: Schema.String, status: Schema.String },
+	AskDelete: { id: Schema.String },
+	CancelDelete: {},
+	ConfirmDelete: {},
+})
+type Message = typeof Message.Type
 
-let model: SubscriptionsModel = {
-	subscriptions: [],
-	categories: [],
-	accounts: [],
-	loading: "idle",
-	error: null,
-	filterCategory: null,
-	filterStatus: "active",
-	dialogOpen: false,
-	editingSubscription: null,
-}
-
-const getMonthlyAmount = (sub: Subscription): number => {
-	switch (sub.frequency) {
-		case "daily":
-			return sub.amount * 30
-		case "weekly":
-			return sub.amount * 4.33
-		case "monthly":
-			return sub.amount
-		case "quarterly":
-			return sub.amount / 3
-		case "yearly":
-			return sub.amount / 12
-		default:
-			return sub.amount
+const loadData = async (): Promise<SubscriptionsData> => {
+	const [subscriptionResult, accountResult, categoryResult, summaryResult, settingsResult] =
+		await Promise.all([
+			subscriptions.list(),
+			accounts.list(),
+			categories.list("expense"),
+			subscriptions.summary(),
+			user.settings(),
+		])
+	return {
+		subscriptions: subscriptionResult.subscriptions,
+		accounts: accountResult.accounts,
+		categories: categoryResult.categories,
+		summary: summaryResult.summary,
+		settings: settingsResult.settings,
 	}
 }
 
-const getYearlyAmount = (sub: Subscription): number => getMonthlyAmount(sub) * 12
+const initialForm = (): Form => ({
+	name: "",
+	accountId: "",
+	categoryId: "",
+	amount: "",
+	frequency: "monthly",
+	startDate: todayInput(),
+})
 
-const renderKpiBand = (subscriptions: Subscription[]): string => {
-	const active = subscriptions.filter((s) => s.status === "active")
-	const monthlyTotal = active.reduce((sum, s) => sum + getMonthlyAmount(s), 0)
-	const yearlyTotal = active.reduce((sum, s) => sum + getYearlyAmount(s), 0)
-	const upcoming = active.filter((s) => {
-		const days = Math.ceil((new Date(s.nextRenewalDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-		return days >= 0 && days <= 7
-	})
+const Load = Command.make("LoadSubscriptions", {}, () =>
+	attempt(loadData).pipe(Effect.map((result) => Message.Loaded({ result }))),
+)
 
-	return html(
-		"div",
-		{ class: "grid gap-4 md:grid-cols-2 lg:grid-cols-4" },
-		KpiTile({
-			title: "Active Subscriptions",
-			value: String(active.length),
-			icon: `<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>`,
-		}),
-		KpiTile({
-			title: "Monthly Cost",
-			value: formatCurrency(monthlyTotal),
-			icon: `<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/></svg>`,
-		}),
-		KpiTile({
-			title: "Yearly Cost",
-			value: formatCurrency(yearlyTotal),
-			icon: `<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>`,
-		}),
-		KpiTile({
-			title: "Due This Week",
-			value: String(upcoming.length),
-			delta: upcoming.length > 0 ? -upcoming.reduce((sum, s) => sum + s.amount, 0) : 0,
-			icon: `<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>`,
-		}),
-	)
+const reloadResult = async (): Promise<Loaded<SubscriptionsData>> => {
+	try {
+		return { _tag: "Success", value: await loadData() } as unknown as Loaded<SubscriptionsData>
+	} catch (error) {
+		return failed(errorMessage(error))
+	}
 }
 
-const renderCategoryBreakdown = (subscriptions: Subscription[]): string => {
-	const active = subscriptions.filter((s) => s.status === "active")
-	const byCategory = new Map<string, number>()
-
-	for (const sub of active) {
-		const catId = sub.categoryId || "uncategorized"
-		const current = byCategory.get(catId) || 0
-		byCategory.set(catId, current + getMonthlyAmount(sub))
-	}
-
-	const data: DonutSegment[] = Array.from(byCategory.entries()).map(([catId, amount], idx) => {
-		const category = model.categories.find((c) => c.id === catId)
-		return {
-			id: `cat-${idx}`,
-			label: category?.name || "Uncategorized",
-			value: amount,
-			color: category?.color || "#6B7280",
-		}
-	})
-
-	if (data.length === 0) {
-		return html("p", { class: "text-muted-foreground text-center py-8" }, "No active subscriptions")
-	}
-
-	return DonutChart({ data, size: 180, showLegend: true, valueFormat: "currency" })
-}
-
-const renderSubscriptionCard = (sub: Subscription): string => {
-	const monthlyAmount = getMonthlyAmount(sub)
-	const daysUntilBilling = Math.ceil((new Date(sub.nextRenewalDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-	const category = model.categories.find((c) => c.id === sub.categoryId)
-	const isActive = sub.status === "active"
-
-	return html(
-		"div",
-		{ "data-subscription-id": sub.id },
-		Card(
-			{
-				class: cx(
-					"hover:border-primary/50 transition-colors",
-					!isActive && "opacity-60",
-				),
-			},
-		CardContent(
-			{ class: "pt-6" },
-			html(
-				"div",
-				{ class: "flex items-start justify-between mb-4" },
-				html(
-					"div",
-					{ class: "flex items-center gap-3" },
-					html(
-						"div",
-						{
-							class: "size-10 rounded-lg flex items-center justify-center text-xl font-bold",
-							style: `background: ${category?.color || "#6B7280"}20; color: ${category?.color || "#6B7280"}`,
-						},
-						sub.name[0]?.toUpperCase() || "?",
-					),
-					html(
-						"div",
-						null,
-						html("h3", { class: "font-semibold" }, sub.name),
-						html("p", { class: "text-sm text-muted-foreground" }, frequencyLabels[sub.frequency as Frequency] || sub.frequency),
-					),
-				),
-				isActive
-					? daysUntilBilling <= 3
-						? Badge({ variant: "warning", size: "sm" }, daysUntilBilling === 0 ? "Due today" : `${daysUntilBilling}d`)
-						: daysUntilBilling <= 7
-							? Badge({ variant: "info", size: "sm" }, `${daysUntilBilling}d`)
-							: ""
-					: Badge({ variant: "default", size: "sm" }, sub.status === "paused" ? "Paused" : "Cancelled"),
-			),
-			html(
-				"div",
-				{ class: "grid grid-cols-2 gap-4 text-sm" },
-				html(
-					"div",
-					null,
-					html("span", { class: "text-muted-foreground" }, "Amount"),
-					html("p", { class: "font-semibold tabular-nums" }, formatCurrency(sub.amount, sub.currency)),
-				),
-				html(
-					"div",
-					null,
-					html("span", { class: "text-muted-foreground" }, "Monthly Equiv."),
-					html("p", { class: "font-semibold tabular-nums" }, formatCurrency(monthlyAmount, sub.currency)),
-				),
-			),
-			html(
-				"div",
-				{ class: "mt-4 text-sm" },
-				html("span", { class: "text-muted-foreground" }, "Next renewal: "),
-				html("span", { class: "font-medium" }, formatDate(new Date(sub.nextRenewalDate))),
-			),
-			category
-				? html(
-						"div",
-						{ class: "mt-3" },
-						Badge({ variant: "default" }, category.name),
-					)
-				: "",
-		),
-		CardFooter(
-			{ class: "gap-2" },
-			Button(
-				{ variant: "ghost", size: "sm", "data-action": isActive ? "pause" : "resume", "data-id": sub.id },
-				isActive ? "Pause" : "Resume",
-			),
-			Button({ variant: "ghost", size: "sm", "data-action": "edit", "data-id": sub.id }, "Edit"),
-			Button({ variant: "ghost", size: "sm", "data-action": "delete", "data-id": sub.id }, "Delete"),
-		),
-		),
-	)
-}
-
-const renderSubscriptionForm = (sub: Subscription | null): string => {
-	const categoryOptions: SelectOption[] = [
-		{ value: "", label: "No category" },
-		...model.categories.map((c) => ({ value: c.id, label: c.name })),
-	]
-
-	const accountOptions: SelectOption[] = model.accounts.map((a) => ({
-		value: a.id,
-		label: `${a.name} (${a.currency})`,
-	}))
-
-	return html(
-		"form",
-		{ class: "space-y-4", "data-form": "subscription" },
-		html(
-			"div",
-			{ class: "space-y-2" },
-			html("label", { class: "text-sm font-medium" }, "Name"),
-			Input({ name: "name", placeholder: "Netflix, Spotify, etc.", value: sub?.name ?? "" }),
-		),
-		html(
-			"div",
-			{ class: "grid grid-cols-2 gap-4" },
-			html(
-				"div",
-				{ class: "space-y-2" },
-				html("label", { class: "text-sm font-medium" }, "Amount"),
-				Input({ name: "amount", type: "number", step: "0.01", placeholder: "9.99", value: sub?.amount?.toString() ?? "" }),
-			),
-			html(
-				"div",
-				{ class: "space-y-2" },
-				html("label", { class: "text-sm font-medium" }, "Currency"),
-				Select({
-					name: "currency",
-					options: [
-						{ value: "USD", label: "USD" },
-						{ value: "EUR", label: "EUR" },
-						{ value: "GBP", label: "GBP" },
-					],
-					value: sub?.currency ?? "USD",
-				}),
-			),
-		),
-		html(
-			"div",
-			{ class: "grid grid-cols-2 gap-4" },
-			html(
-				"div",
-				{ class: "space-y-2" },
-				html("label", { class: "text-sm font-medium" }, "Account"),
-				Select({ name: "accountId", options: accountOptions, value: sub?.accountId ?? model.accounts[0]?.id ?? "" }),
-			),
-			html(
-				"div",
-				{ class: "space-y-2" },
-				html("label", { class: "text-sm font-medium" }, "Category"),
-				Select({ name: "categoryId", options: categoryOptions, value: sub?.categoryId ?? "" }),
-			),
-		),
-		html(
-			"div",
-			{ class: "space-y-2" },
-			html("label", { class: "text-sm font-medium" }, "Frequency"),
-			Select({ name: "frequency", options: frequencyOptions, value: sub?.frequency ?? "monthly" }),
-		),
-		html(
-			"div",
-			{ class: "grid grid-cols-2 gap-4" },
-			html(
-				"div",
-				{ class: "space-y-2" },
-				html("label", { class: "text-sm font-medium" }, "Next Renewal Date"),
-				Input({
-					name: "nextRenewalDate",
-					type: "date",
-					value: sub?.nextRenewalDate?.split("T")[0] ?? new Date().toISOString().split("T")[0],
-				}),
-			),
-			html(
-				"div",
-				{ class: "space-y-2" },
-				html("label", { class: "text-sm font-medium" }, "Start Date"),
-				Input({
-					name: "startDate",
-					type: "date",
-					value: sub?.startDate?.split("T")[0] ?? new Date().toISOString().split("T")[0],
-				}),
-			),
-		),
-		html(
-			"div",
-			{ class: "space-y-2" },
-			html("label", { class: "text-sm font-medium" }, "Description (optional)"),
-			Input({ name: "description", placeholder: "Premium plan...", value: sub?.description ?? "" }),
-		),
-	)
-}
-
-const renderDialog = (): string => {
-	if (!model.dialogOpen) return ""
-
-	const isEdit = model.editingSubscription !== null
-	const title = isEdit ? "Edit Subscription" : "Add Subscription"
-
-	return Dialog(
-		{ open: true },
-		DialogBackdrop(),
-		DialogHeader({}, DialogTitle({}, title)),
-		DialogContent({}, renderSubscriptionForm(model.editingSubscription)),
-		DialogFooter(
-			null,
-			Button({ variant: "outline", "data-action": "close-dialog" }, "Cancel"),
-			Button({ variant: "default", "data-action": "save-subscription" }, isEdit ? "Save Changes" : "Add Subscription"),
-		),
-	)
-}
-
-const renderEmptyState = (): string => {
-	return EmptyState(
-		{ class: "py-16" },
-		EmptyStateHeader(
-			null,
-			html("div", { class: "text-6xl mb-4" }, "🔄"),
-			EmptyStateTitle({}, "No subscriptions yet"),
-			EmptyStateDescription({}, "Track your recurring subscriptions in one place."),
-		),
-		EmptyStateContent(
-			null,
-			Button({ variant: "default", "data-action": "add-subscription" }, "Add Subscription"),
-		),
-	)
-}
-
-const renderFilterBar = (): string => {
-	return html(
-		"div",
-		{ class: "flex flex-wrap items-center gap-2" },
-		Button(
-			{
-				variant: model.filterStatus === "active" ? "secondary" : "ghost",
-				size: "sm",
-				"data-action": "filter-status",
-				"data-value": "active",
-			},
-			"Active",
-		),
-		Button(
-			{
-				variant: model.filterStatus === "paused" ? "secondary" : "ghost",
-				size: "sm",
-				"data-action": "filter-status",
-				"data-value": "paused",
-			},
-			"Paused",
-		),
-		Button(
-			{
-				variant: model.filterStatus === null ? "secondary" : "ghost",
-				size: "sm",
-				"data-action": "filter-status",
-				"data-value": "all",
-			},
-			"All",
-		),
-	)
-}
-
-export const renderSubscriptionsPage = (): string => {
-	if (model.loading === "loading" || model.loading === "idle") {
-		return html(
-			"div",
-			null,
-			html("h1", { class: "text-2xl font-bold mb-6" }, "Subscriptions"),
-			html(
-				"div",
-				{ class: "grid gap-4 md:grid-cols-2 lg:grid-cols-3" },
-				...Array(6).fill(null).map(() => SkeletonCard({ class: "h-48" })),
-			),
-		)
-	}
-
-	const filteredSubs =
-		model.filterStatus === null
-			? model.subscriptions
-			: model.subscriptions.filter((s) => s.status === model.filterStatus)
-
-	if (model.subscriptions.length === 0) {
-		return html(
-			"div",
-			null,
-			html("h1", { class: "text-2xl font-bold mb-6" }, "Subscriptions"),
-			renderEmptyState(),
-			renderDialog(),
-		)
-	}
-
-	return html(
-		"div",
-		{ class: "space-y-6" },
-		html(
-			"div",
-			{ class: "flex items-center justify-between" },
-			html("h1", { class: "text-2xl font-bold" }, "Subscriptions"),
-			Button({ variant: "default", size: "sm", "data-action": "add-subscription" }, "+ Subscription"),
-		),
-		renderKpiBand(model.subscriptions),
-		html(
-			"div",
-			{ class: "grid gap-6 lg:grid-cols-3" },
-			html(
-				"div",
-				{ class: "lg:col-span-2" },
-				html(
-					"div",
-					{ class: "flex items-center justify-between mb-4" },
-					html("h2", { class: "font-semibold" }, "Your Subscriptions"),
-					renderFilterBar(),
-				),
-				html(
-					"div",
-					{ class: "grid gap-4 sm:grid-cols-2" },
-					...filteredSubs.map(renderSubscriptionCard),
-				),
-			),
-			Card(
-				{},
-				CardHeader({}, CardTitle({}, "Monthly Breakdown")),
-				CardContent({}, renderCategoryBreakdown(model.subscriptions)),
-			),
-		),
-		renderDialog(),
-	)
-}
-
-export const initSubscriptions = async (): Promise<void> => {
-	model.loading = "loading"
-
-	subscriptionsStore.subscribe((state) => {
-		model.subscriptions = state.data ?? []
-		model.loading = state.loading
-		model.error = state.error
-	})
-
-	categoriesStore.subscribe((state) => {
-		model.categories = state.data ?? []
-	})
-
-	accountsStore.subscribe((state) => {
-		model.accounts = state.data ?? []
-	})
-
-	await Promise.all([loadSubscriptions(), loadCategories(), loadAccounts()])
-}
-
-export const handleSubscriptionsAction = async (action: string, id?: string, value?: string): Promise<void> => {
-	if (action === "add-subscription") {
-		model.editingSubscription = null
-		model.dialogOpen = true
-	}
-	if (action === "close-dialog") {
-		model.dialogOpen = false
-		model.editingSubscription = null
-	}
-	if (action === "filter-status") {
-		if (value === "active") model.filterStatus = "active"
-		else if (value === "paused") model.filterStatus = "paused"
-		else model.filterStatus = null
-	}
-	if (action === "edit" && id) {
-		const sub = model.subscriptions.find((s) => s.id === id)
-		if (sub) {
-			model.editingSubscription = sub
-			model.dialogOpen = true
-		}
-	}
-	if (action === "pause" && id) {
-		await client.subscriptions.update(id, { status: "paused" })
-		loadSubscriptions()
-	}
-	if (action === "resume" && id) {
-		await client.subscriptions.update(id, { status: "active" })
-		loadSubscriptions()
-	}
-	if (action === "delete" && id) {
-		if (confirm("Delete this subscription?")) {
-			await client.subscriptions.delete(id)
-			loadSubscriptions()
-		}
-	}
-	if (action === "save-subscription") {
-		const form = document.querySelector('[data-form="subscription"]') as HTMLFormElement
-		if (form) {
-			const formData = new FormData(form)
-			const data: Parameters<typeof client.subscriptions.create>[0] = {
-				name: formData.get("name") as string,
-				accountId: formData.get("accountId") as string,
-				categoryId: formData.get("categoryId") as string,
-				amount: parseFloat(formData.get("amount") as string) || 0,
-				currency: formData.get("currency") as string,
-				frequency: formData.get("frequency") as Frequency,
-				nextRenewalDate: formData.get("nextRenewalDate") as string,
-				startDate: formData.get("startDate") as string,
-				description: (formData.get("description") as string) || null,
-				status: "active",
+const Save = Command.make(
+	"CreateSubscription",
+	{ args: { form: Schema.Record(Schema.String, Schema.String), currency: Schema.String } },
+	({ form, currency }) =>
+		Effect.promise(async () => {
+			try {
+				const start = form.startDate ?? todayInput()
+				const frequency =
+					(["daily", "weekly", "monthly", "quarterly", "yearly"] as const).find(
+						(value) => value === form.frequency,
+					) ?? "monthly"
+				await subscriptions.create({
+					name: (form.name ?? "").trim(),
+					accountId: form.accountId ?? "",
+					categoryId: form.categoryId ?? "",
+					amount: numberFrom(form.amount ?? ""),
+					currency,
+					frequency,
+					startDate: new Date(start).toISOString(),
+					nextRenewalDate: new Date(start).toISOString(),
+					status: "active",
+					description: null,
+				})
+				return Message.Saved()
+			} catch (error) {
+				return Message.SaveFailed({ error: errorMessage(error) })
 			}
+		}),
+)
 
-			if (model.editingSubscription) {
-				await client.subscriptions.update(model.editingSubscription.id, data)
-			} else {
-				await client.subscriptions.create(data)
+const Mutate = Command.make(
+	"MutateSubscription",
+	{ args: { id: Schema.String, action: Schema.String } },
+	({ id, action }) =>
+		Effect.promise(async () => {
+			try {
+				if (action === "delete") await subscriptions.delete(id)
+				else if (action === "active" || action === "paused" || action === "cancelled") {
+					await subscriptions.update(id, { status: action })
+				}
+				return Message.Loaded({ result: await reloadResult() })
+			} catch (error) {
+				return Message.SaveFailed({ error: errorMessage(error) })
 			}
+		}),
+)
 
-			model.dialogOpen = false
-			model.editingSubscription = null
-			loadSubscriptions()
-		}
-	}
+const frequencies = [
+	{ value: "daily", label: "Daily" },
+	{ value: "weekly", label: "Weekly" },
+	{ value: "monthly", label: "Monthly" },
+	{ value: "quarterly", label: "Quarterly" },
+	{ value: "yearly", label: "Yearly" },
+]
+
+const statusVariant = (status: SubscriptionItem["status"]) =>
+	status === "active" ? "default" : status === "paused" ? "secondary" : "outline"
+
+const statusActions = (status: SubscriptionItem["status"]): MenuItemOption[] => {
+	const items: MenuItemOption[] = []
+	if (status === "active") items.push({ value: "paused", label: "Pause", icon: "pause" })
+	if (status === "paused") items.push({ value: "active", label: "Resume", icon: "play" })
+	if (status !== "cancelled") items.push({ value: "cancelled", label: "Cancel", icon: "x" })
+	items.push({ value: "delete", label: "Delete", icon: "trash", destructive: true })
+	return items
 }
+
+export const SubscriptionsPage = Html.component({
+	name: "SubscriptionsPage",
+	model: Model,
+	message: Message,
+}).make({
+	init: () => ({
+		data: loading<SubscriptionsData>(),
+		dialogOpen: false,
+		form: initialForm(),
+		openMenu: null,
+		deleteId: null,
+		pending: false,
+		formError: null,
+	}),
+	update: {
+		Loaded: ($, { result }) => $.evolve({ data: result as Loaded<SubscriptionsData>, pending: false }),
+		Retry: ($) => $.evolve({ data: loading<SubscriptionsData>() }).run(Load.make()),
+		OpenDialog: ($) => $.evolve({ dialogOpen: true, form: initialForm(), formError: null }),
+		CloseDialog: ($) => $.evolve({ dialogOpen: false, formError: null }),
+		FieldChanged: ($, { name, value }) => $.evolve({ form: { ...$.model.form, [name]: value } }),
+		Submit: ($) => {
+			const form = $.model.form
+			if (!(form.name ?? "").trim()) return $.evolve({ formError: "Name is required" })
+			if (!form.accountId) return $.evolve({ formError: "Select an account" })
+			if (!form.categoryId) return $.evolve({ formError: "Select a category" })
+			if (!(numberFrom(form.amount ?? "") > 0)) return $.evolve({ formError: "Enter an amount greater than zero" })
+			const currency =
+				valueOf($.model.data as Loaded<SubscriptionsData>)?.accounts.find(
+					(account) => account.id === form.accountId,
+				)?.currency ?? "KES"
+			return $.evolve({ pending: true, formError: null }).run(Save.make({ form, currency }))
+		},
+		Saved: ($) => $.evolve({ pending: false, dialogOpen: false, form: initialForm() }).run(Load.make()),
+		SaveFailed: ($, { error }) => $.evolve({ pending: false, formError: error }),
+		MenuChanged: ($, { id }) => $.evolve({ openMenu: id }),
+		StatusChanged: ($, { id, status }) =>
+			$.evolve({ openMenu: null }).run(Mutate.make({ id, action: status })),
+		AskDelete: ($, { id }) => $.evolve({ openMenu: null, deleteId: id }),
+		CancelDelete: ($) => $.evolve({ deleteId: null }),
+		ConfirmDelete: ($) => {
+			const id = $.model.deleteId
+			if (!id) return $.model
+			return $.evolve({ deleteId: null, pending: true }).run(Mutate.make({ id, action: "delete" }))
+		},
+	},
+	subscriptions: () => [
+		Subscription.make(
+			"subscriptions-data",
+			loadStream(loadData, ["subscriptions", "accounts", "categories"]).pipe(
+				Stream.map((result) => Message.Loaded({ result })),
+			),
+		),
+	],
+	view: (h, model) => {
+		const data = valueOf(model.data as Loaded<SubscriptionsData>)
+		if (!data) {
+			if (AsyncResult.isFailure(model.data)) {
+				return ErrorState(h, {
+					message: "We couldn't load your subscriptions.",
+					onRetry: Message.Retry(),
+				})
+			}
+			return PageSkeleton(h, { cards: 3, titleWidth: "w-40" })
+		}
+
+		const activeCount = data.subscriptions.filter((item) => item.status === "active").length
+		const pausedCount = data.subscriptions.filter((item) => item.status === "paused").length
+		const currency = data.settings.baseCurrency
+		const addButton = (label: string, variant: "default" | "outline" = "default") =>
+			Button(h, { variant, disabled: data.accounts.length === 0 }, [Icon(h, { name: "plus" }), label]).on(
+				"click",
+				Message.OpenDialog(),
+			)
+		const deleteTarget = data.subscriptions.find((item) => item.id === model.deleteId)
+
+		return Page(h, [
+			PageHeader(h, {
+				title: "Subscriptions",
+				description: "Track and manage your recurring payments",
+				action: addButton("Add Subscription"),
+			}),
+			h.div
+				.class("grid gap-4 md:grid-cols-3")
+				.children(
+					StatCard(h, {
+						title: "Monthly Cost",
+						icon: Icon(h, { name: "currency-dollar", weight: "bold", className: "text-muted-foreground" }),
+						value: formatCurrency(data.summary.monthlyBurn, currency),
+						caption: "per month",
+					}),
+					StatCard(h, {
+						title: "Active",
+						icon: Icon(h, { name: "play", className: "text-chart-2" }),
+						value: String(activeCount),
+						caption: "subscriptions",
+					}),
+					StatCard(h, {
+						title: "Paused",
+						icon: Icon(h, { name: "pause", className: "text-chart-4" }),
+						value: String(pausedCount),
+						caption: "subscriptions",
+					}),
+				),
+			Card(h, {}, [
+				CardHeader(h, {}, [CardTitle(h, {}, ["All Subscriptions"])]),
+				CardContent(h, {}, [
+					data.subscriptions.length > 0
+						? h.div
+								.class("flex flex-col gap-4")
+								.children(
+									data.subscriptions.map((subscription) =>
+										h.div
+											.key(subscription.id)
+											.class("flex items-center justify-between rounded-md border p-4")
+											.children(
+												h.div
+													.class("flex items-center gap-4")
+													.children(
+														h.div
+															.class(
+																"flex h-10 w-10 items-center justify-center rounded-full bg-primary/10",
+															)
+															.children(Icon(h, { name: "calendar", className: "size-5 text-primary" })),
+														h.div.children(
+															h.div
+																.class("flex items-center gap-2")
+																.children(
+																	h.p.class("font-medium").children(subscription.name),
+																	Badge(h, { variant: statusVariant(subscription.status) }, [
+																		subscription.status,
+																	]),
+																),
+															h.p
+																.class("text-muted-foreground text-sm")
+																.children(
+																	`${formatCurrency(subscription.amount, subscription.currency)} / ${subscription.frequency}`,
+																),
+															subscription.status === "active"
+																? h.p
+																		.class("text-muted-foreground text-xs")
+																		.children(`Next: ${formatDate(subscription.nextRenewalDate)}`)
+																: null,
+														),
+													),
+												MenuView(h, {
+													key: `subscription-menu-${subscription.id}`,
+													open: model.openMenu === subscription.id,
+													triggerLabel: "Subscription options",
+													triggerClassName: menuTriggerClass,
+													trigger: Icon(h, { name: "dots-three", weight: "bold" }),
+													items: statusActions(subscription.status),
+													onOpenChange: (open) =>
+														Message.MenuChanged({ id: open ? subscription.id : null }),
+													onPick: (action) =>
+														action === "delete"
+															? Message.AskDelete({ id: subscription.id })
+															: Message.StatusChanged({ id: subscription.id, status: action }),
+												}),
+											),
+									),
+								)
+						: EmptyState(h, {
+								icon: "calendar",
+								title: "No subscriptions yet",
+								action: h.div.class("mt-4").children(addButton("Add your first subscription", "outline")),
+							}),
+				]),
+			]),
+			DialogView(h, {
+				key: "create-subscription",
+				open: model.dialogOpen,
+				title: "Add Subscription",
+				description: "Track a recurring payment.",
+				onClose: Message.CloseDialog(),
+				content: h.form
+					.class("flex flex-col gap-4")
+					.on("submit", Message.Submit())
+					.children(
+						Field(h, { label: "Name", for: "name" }, Input(h, {
+							name: "name",
+							value: model.form.name ?? "",
+							placeholder: "e.g., Netflix",
+							onInput: (value) => Message.FieldChanged({ name: "name", value }),
+						})),
+						Field(h, { label: "Account", for: "accountId" }, NativeSelect(h, {
+							name: "accountId",
+							value: model.form.accountId ?? "",
+							placeholder: "Select account",
+							options: data.accounts.map((account) => ({
+								value: account.id,
+								label: `${account.name} (${account.currency})`,
+							})),
+							onChange: (value) => Message.FieldChanged({ name: "accountId", value }),
+						})),
+						Field(h, { label: "Category", for: "categoryId" }, NativeSelect(h, {
+							name: "categoryId",
+							value: model.form.categoryId ?? "",
+							placeholder: "Select category",
+							options: data.categories.map((category) => ({ value: category.id, label: category.name })),
+							onChange: (value) => Message.FieldChanged({ name: "categoryId", value }),
+						})),
+						h.div
+							.class("grid grid-cols-2 gap-4")
+							.children(
+								Field(h, { label: "Amount", for: "amount" }, Input(h, {
+									name: "amount",
+									type: "number",
+									min: "0",
+									step: "0.01",
+									value: model.form.amount ?? "",
+									placeholder: "0.00",
+									onInput: (value) => Message.FieldChanged({ name: "amount", value }),
+								})),
+								Field(h, { label: "Frequency", for: "frequency" }, NativeSelect(h, {
+									name: "frequency",
+									value: model.form.frequency ?? "monthly",
+									options: frequencies,
+									onChange: (value) => Message.FieldChanged({ name: "frequency", value }),
+								})),
+							),
+						Field(h, { label: "Start Date", for: "startDate" }, Input(h, {
+							name: "startDate",
+							type: "date",
+							value: model.form.startDate ?? "",
+							onInput: (value) => Message.FieldChanged({ name: "startDate", value }),
+						})),
+						model.formError ? Alert(h, { tone: "error", message: model.formError }) : null,
+						h.div
+							.class("-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end")
+							.children(
+								DialogFooterButtons(h, {
+									onCancel: Message.CloseDialog(),
+									submitLabel: "Add Subscription",
+									pendingLabel: "Adding…",
+									pending: model.pending,
+								}),
+							),
+					),
+			}),
+			DialogView(h, {
+				key: "delete-subscription",
+				open: model.deleteId !== null,
+				title: "Delete subscription",
+				description: deleteTarget ? `Delete "${deleteTarget.name}"? This cannot be undone.` : "Delete this subscription?",
+				onClose: Message.CancelDelete(),
+				content: null,
+				footer: [
+					Button(h, { variant: "outline" }, ["Cancel"]).on("click", Message.CancelDelete()),
+					Button(h, { variant: "destructive" }, ["Delete"]).on("click", Message.ConfirmDelete()),
+				],
+			}),
+		])
+	},
+})
+
+export const subscriptionCurrencies = currencies

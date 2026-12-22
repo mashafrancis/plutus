@@ -3,7 +3,12 @@
  * 
  * Client-side auth operations against the API.
  */
-import type { User } from "../root/model"
+export interface User {
+	readonly id: string
+	readonly email: string
+	readonly name: string | null
+	readonly avatarUrl: string | null
+}
 
 const API_BASE = ""
 

@@ -1,241 +1,90 @@
-/**
- * Dialog Primitive
- * 
- * Modal dialog with backdrop, header, content, and footer.
- * Note: Interactive dialogs require JS event binding.
- */
-import { cx, html, uid } from "./html"
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { Dialog } from "effect/ui/kit/Dialog"
+import { cn } from "../cn"
+import { withoutRequirements } from "../view-requirement"
+import { Icon } from "../Icon"
+import { buttonClass } from "./Button"
 
-export interface DialogProps {
-	readonly open?: boolean
-	readonly class?: string
-	readonly id?: string
-	readonly "aria-label"?: string
-	readonly "aria-labelledby"?: string
-	readonly "aria-describedby"?: string
+export interface DialogViewOptions<M> {
+	readonly key: string
+	readonly open: boolean
+	readonly title: string
+	readonly description?: string
+	readonly className?: string
+	readonly onClose: M
+	readonly content: View.Content<M> | ReadonlyArray<View.Content<M>> | null
+	readonly footer?: View.Content<M> | ReadonlyArray<View.Content<M>>
 }
 
-/** Dialog backdrop */
-export const DialogBackdrop = (): string =>
-	html("div", {
-		class: cx(
-			"fixed inset-0 z-modal-backdrop bg-black/50",
-			"data-[state=open]:animate-in data-[state=open]:fade-in-0",
-			"data-[state=closed]:animate-out data-[state=closed]:fade-out-0",
-		),
-		"data-slot": "backdrop",
+export const DialogView = <M>(h: Html.H<M>, options: DialogViewOptions<M>) =>
+	Dialog(h, {
+		key: options.key,
+		props: { open: options.open, modal: true, id: options.key },
+		onEmit: (event) => (event._tag === "RequestedClose" ? options.onClose : undefined),
+		view: (dialog): View.Content<M, never> => {
+			if (!options.open) return h.span.class("hidden")
+			const portal = dialog.portal(h.div.class("isolate z-50"))
+			if (!portal) return h.span.class("hidden")
+			return withoutRequirements<M>(portal.children(
+				dialog.backdrop(
+					h.div.class(
+						"fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-closed:animate-out data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0",
+					),
+				),
+				dialog
+					.viewport(
+						h.div.class("fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4"),
+					)
+					.children(
+						dialog
+							.popup(
+								h.div.class(
+									cn(
+										"relative grid w-full max-w-[calc(100%-2rem)] gap-4 rounded-xl bg-background p-4 text-sm outline-none ring-1 ring-foreground/10 duration-100 sm:max-w-sm data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95",
+										options.className,
+									),
+								),
+							)
+							.children(
+								h.div
+									.class("flex flex-col gap-2")
+									.children(
+										dialog
+											.title(h.h2.class("font-medium text-base leading-none"))
+											.children(options.title),
+										options.description
+											? dialog
+													.description(h.p.class("text-muted-foreground text-sm"))
+													.children(options.description)
+											: null,
+									),
+								...(options.content === null ? [] : Array.isArray(options.content) ? options.content : [options.content]),
+								options.footer
+									? h.div
+											.class(
+												"-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end",
+											)
+											.children(...(Array.isArray(options.footer) ? options.footer : [options.footer]))
+									: null,
+								dialog
+									.close(
+										h.button
+											.attrs({
+												class: buttonClass({
+													variant: "ghost",
+													size: "icon-sm",
+													className: "absolute top-2 right-2",
+												}),
+												"aria-label": "Close",
+											})
+											.children(Icon(h, { name: "x" })),
+									),
+							),
+					),
+			))
+		},
 	})
 
-/** Dialog container */
-export const Dialog = (
-	props: DialogProps,
-	...children: (string | null | undefined)[]
-): string => {
-	const {
-		open = false,
-		class: className,
-		id,
-		"aria-label": ariaLabel,
-		"aria-labelledby": ariaLabelledby,
-		"aria-describedby": ariaDescribedby,
-	} = props
-
-	const dialogId = id ?? uid("dialog")
-
-	if (!open) return ""
-
-	return html(
-		"div",
-		{
-			class: "fixed inset-0 z-modal overflow-y-auto",
-			role: "dialog",
-			"aria-modal": true,
-			"aria-label": ariaLabel,
-			"aria-labelledby": ariaLabelledby,
-			"aria-describedby": ariaDescribedby,
-			id: dialogId,
-			"data-state": "open",
-		},
-		DialogBackdrop(),
-		html(
-			"div",
-			{
-				class: "flex min-h-full items-center justify-center p-4",
-			},
-			html(
-				"div",
-				{
-					class: cx(
-						"relative w-full max-w-lg",
-						"bg-background border border-border rounded-lg shadow-xl",
-						"animate-in fade-in-0 zoom-in-95",
-						className,
-					),
-					"data-slot": "content",
-				},
-				...children,
-			),
-		),
-	)
-}
-
-/** Dialog header */
-export const DialogHeader = (
-	props: { class?: string } | null,
-	...children: (string | null | undefined)[]
-): string =>
-	html(
-		"div",
-		{
-			class: cx(
-				"flex flex-col gap-1.5 p-6 pb-0",
-				props?.class,
-			),
-			"data-slot": "header",
-		},
-		...children,
-	)
-
-/** Dialog title */
-export const DialogTitle = (props: { class?: string; id?: string } | null, content: string): string =>
-	html(
-		"h2",
-		{
-			class: cx(
-				"text-lg font-semibold leading-none tracking-tight",
-				props?.class,
-			),
-			id: props?.id,
-		},
-		content,
-	)
-
-/** Dialog description */
-export const DialogDescription = (props: { class?: string; id?: string } | null, content: string): string =>
-	html(
-		"p",
-		{
-			class: cx(
-				"text-sm text-muted-foreground",
-				props?.class,
-			),
-			id: props?.id,
-		},
-		content,
-	)
-
-/** Dialog content/body */
-export const DialogContent = (
-	props: { class?: string } | null,
-	...children: (string | null | undefined)[]
-): string =>
-	html(
-		"div",
-		{
-			class: cx("p-6", props?.class),
-			"data-slot": "body",
-		},
-		...children,
-	)
-
-/** Dialog footer */
-export const DialogFooter = (
-	props: { class?: string } | null,
-	...children: (string | null | undefined)[]
-): string =>
-	html(
-		"div",
-		{
-			class: cx(
-				"flex flex-col-reverse gap-2 p-6 pt-0 sm:flex-row sm:justify-end",
-				props?.class,
-			),
-			"data-slot": "footer",
-		},
-		...children,
-	)
-
-/** Dialog close button (X) */
-export const DialogClose = (props?: { class?: string }): string =>
-	html(
-		"button",
-		{
-			type: "button",
-			class: cx(
-				"absolute right-4 top-4",
-				"rounded-sm opacity-70 ring-offset-background",
-				"transition-opacity hover:opacity-100",
-				"focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
-				"disabled:pointer-events-none",
-				props?.class,
-			),
-			"aria-label": "Close",
-			"data-action": "close",
-		},
-		`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`,
-	)
-
-/** Confirm dialog helper */
-export const ConfirmDialog = (props: {
-	open?: boolean
-	title: string
-	description: string
-	confirmLabel?: string
-	cancelLabel?: string
-	variant?: "default" | "destructive"
-	id?: string
-}): string => {
-	const {
-		open = false,
-		title,
-		description,
-		confirmLabel = "Confirm",
-		cancelLabel = "Cancel",
-		variant = "default",
-		id,
-	} = props
-
-	const titleId = `${id ?? uid("dialog")}-title`
-	const descId = `${id ?? uid("dialog")}-desc`
-
-	return Dialog(
-		{
-			open,
-			id,
-			"aria-labelledby": titleId,
-			"aria-describedby": descId,
-		},
-		DialogClose(),
-		DialogHeader(
-			null,
-			DialogTitle({ id: titleId }, title),
-			DialogDescription({ id: descId }, description),
-		),
-		DialogFooter(
-			null,
-			html(
-				"button",
-				{
-					type: "button",
-					class: "inline-flex items-center justify-center rounded-md px-4 py-2 text-sm font-medium border border-input bg-background hover:bg-accent hover:text-accent-foreground transition-colors",
-					"data-action": "cancel",
-				},
-				cancelLabel,
-			),
-			html(
-				"button",
-				{
-					type: "button",
-					class: cx(
-						"inline-flex items-center justify-center rounded-md px-4 py-2 text-sm font-medium transition-colors",
-						variant === "destructive"
-							? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
-							: "bg-primary text-primary-foreground hover:bg-primary/90",
-					),
-					"data-action": "confirm",
-				},
-				confirmLabel,
-			),
-		),
-	)
-}
+export const DialogHeader = <M, const C extends View.Children<M>>(h: Html.H<M>, children: C) =>
+	h.div.class("flex flex-col gap-2").children(children)

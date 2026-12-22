@@ -17,7 +17,9 @@
 		"d3-array": "^3.2.5",
 		"d3-scale": "^4.0.3",
 		"d3-shape": "^3.2.1",
-		"effect": "catalog:effect"
+		"effect": "catalog:effect",
+		"tailwind-merge": "catalog:tailwind",
+		"tw-animate-css": "catalog:tailwind"
 	},
 	"devDependencies": {
 		"@tailwindcss/vite": "catalog:tailwind",
@@ -25,6 +27,7 @@
 		"@types/d3-scale": "^4.0.9",
 		"@types/d3-shape": "^3.2.0",
 		"@types/node": "catalog:tooling",
+		"shadcn": "^4.0.8",
 		"tailwindcss": "catalog:tailwind",
 		"typescript": "catalog:tooling",
 		"vite": "catalog:",

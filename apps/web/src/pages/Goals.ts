@@ -1,433 +1,482 @@
-/**
- * Goals Page
- * 
- * Financial goals grid with progress tracking and contribute/CRUD flows.
- */
-import { html, cx, formatCurrency, formatDate } from "../kit/primitives/html"
-import { Card, CardContent, CardFooter } from "../kit/primitives/Frame"
+import { Effect, Schema, Stream } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { Command, Subscription, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { goals, user, type Goal, type UserSettings } from "../data/client"
+import { cn } from "../kit/cn"
+import { formatCurrency, formatDate, formatPercent } from "../kit/format"
+import { Icon } from "../kit/Icon"
 import { Badge } from "../kit/primitives/Badge"
 import { Button } from "../kit/primitives/Button"
-import { Input, Select, type SelectOption } from "../kit/primitives/Input"
-import { SkeletonCard } from "../kit/primitives/Skeleton"
-import { EmptyState, EmptyStateHeader, EmptyStateTitle, EmptyStateDescription, EmptyStateContent } from "../kit/primitives/EmptyState"
-import { Dialog, DialogBackdrop, DialogHeader, DialogTitle, DialogContent, DialogFooter } from "../kit/primitives/Dialog"
-import { GoalProgress } from "../kit/charts"
-import { KpiBand } from "../kit/composites/KpiTile"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../kit/primitives/Card"
+import { NativeSelect } from "../kit/primitives/Controls"
+import { DialogView } from "../kit/primitives/Dialog"
+import { Alert, Page, PageHeader } from "../kit/primitives/EmptyState"
+import { Field, Input } from "../kit/primitives/Input"
+import { MenuView, type MenuItemOption } from "../kit/primitives/Menu"
+import { Progress } from "../kit/primitives/Skeleton"
+import { RingChart } from "../kit/charts/RingChart"
 import {
-	goalsStore,
-	loadGoals,
-	client,
-	type Goal,
-	type LoadingState,
-} from "../data"
+	currencies,
+	DialogFooterButtons,
+	ErrorState,
+	menuTriggerClass,
+	PageSkeleton,
+	SectionTitle,
+} from "../kit/composites/shared"
+import { attempt, errorMessage, failed, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
 
-interface GoalsModel {
-	goals: Goal[]
-	loading: LoadingState
-	error: string | null
-	showCompleted: boolean
-	dialogOpen: boolean
-	dialogMode: "create" | "edit" | "contribute"
-	editingGoal: Goal | null
+interface GoalsData {
+	readonly goals: ReadonlyArray<Goal>
+	readonly settings: UserSettings
 }
 
-let model: GoalsModel = {
-	goals: [],
-	loading: "idle",
-	error: null,
-	showCompleted: false,
-	dialogOpen: false,
-	dialogMode: "create",
-	editingGoal: null,
+type Form = Readonly<Record<string, string>>
+
+const Model = Schema.Struct({
+	data: AsyncResult.Schema({ success: Schema.Unknown, error: Schema.String }),
+	showCompleted: Schema.Boolean,
+	dialogOpen: Schema.Boolean,
+	form: Schema.Record(Schema.String, Schema.String),
+	openMenu: Schema.NullOr(Schema.String),
+	deleteId: Schema.NullOr(Schema.String),
+	progressId: Schema.NullOr(Schema.String),
+	progressAmount: Schema.String,
+	pending: Schema.Boolean,
+	formError: Schema.NullOr(Schema.String),
+	progressError: Schema.NullOr(Schema.String),
+})
+type Model = typeof Model.Type
+
+const Message = UiSchema.TaggedEnum({
+	Loaded: { result: Schema.Unknown },
+	Retry: {},
+	ToggleCompleted: {},
+	OpenDialog: {},
+	CloseDialog: {},
+	FieldChanged: { name: Schema.String, value: Schema.String },
+	Submit: {},
+	Saved: {},
+	SaveFailed: { error: Schema.String },
+	MenuChanged: { id: Schema.NullOr(Schema.String) },
+	MenuPicked: { id: Schema.String, action: Schema.String },
+	CancelDelete: {},
+	ConfirmDelete: {},
+	ProgressChanged: { value: Schema.String },
+	CancelProgress: {},
+	SubmitProgress: { id: Schema.String },
+	ProgressSaved: {},
+	ProgressFailed: { error: Schema.String },
+})
+type Message = typeof Message.Type
+
+const loadData = async (): Promise<GoalsData> => {
+	const [goalResult, settingsResult] = await Promise.all([goals.list(true), user.settings()])
+	return { goals: goalResult.goals, settings: settingsResult.settings }
 }
 
-const goalIcons = ["🎯", "🏠", "🚗", "✈️", "🎓", "💍", "🏖️", "💻", "📱", "🎸"]
-const _goalColors = [
-	"#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6",
-	"#EC4899", "#06B6D4", "#F97316", "#14B8A6", "#6366F1",
-]
-
-const renderKpiBand = (goals: Goal[]): string => {
-	const activeGoals = goals.filter((g) => !g.isCompleted)
-	const _completedGoals = goals.filter((g) => g.isCompleted)
-	const totalTarget = activeGoals.reduce((sum, g) => sum + g.targetAmount, 0)
-	const totalCurrent = activeGoals.reduce((sum, g) => sum + g.currentAmount, 0)
-	const overallProgress = totalTarget > 0 ? (totalCurrent / totalTarget) * 100 : 0
-
-	return KpiBand({
-		tiles: [
-			{ title: "Active Goals", value: activeGoals.length },
-			{ title: "Total Target", value: totalTarget, format: "currency" },
-			{ title: "Total Saved", value: totalCurrent, format: "currency" },
-			{ title: "Overall Progress", value: `${overallProgress.toFixed(1)}%`, delta: overallProgress > 50 ? overallProgress : -overallProgress },
-		],
-	})
+const initialForm: Form = {
+	name: "",
+	targetAmount: "",
+	currentAmount: "0",
+	currency: "KES",
+	targetDate: "",
 }
 
-const renderGoalCard = (goal: Goal): string => {
-	const _progress = goal.targetAmount > 0 ? (goal.currentAmount / goal.targetAmount) * 100 : 0
-	const remaining = goal.targetAmount - goal.currentAmount
-	const daysLeft = goal.targetDate ? Math.ceil((new Date(goal.targetDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24)) : null
+const Load = Command.make("LoadGoals", {}, () =>
+	attempt(loadData).pipe(Effect.map((result) => Message.Loaded({ result }))),
+)
 
-	return Card(
-		{
-			class: cx(
-				"hover:border-primary/50 transition-colors",
-				goal.isCompleted && "opacity-60",
-			),
+const Create = Command.make("CreateGoal", { args: { form: Schema.Record(Schema.String, Schema.String) } }, ({ form }) =>
+	Effect.promise(async () => {
+		try {
+			await goals.create({
+				name: (form.name ?? "").trim(),
+				targetAmount: numberFrom(form.targetAmount ?? ""),
+				currentAmount: numberFrom(form.currentAmount ?? "0"),
+				currency: form.currency ?? "KES",
+				targetDate: form.targetDate ? new Date(form.targetDate).toISOString() : null,
+				accountId: null,
+				icon: null,
+				color: null,
+			})
+			return Message.Saved()
+		} catch (error) {
+			return Message.SaveFailed({ error: errorMessage(error) })
+		}
+	}),
+)
+
+const Mutate = Command.make("MutateGoal", { args: { id: Schema.String, action: Schema.String } }, ({ id, action }) =>
+	Effect.promise(async () => {
+		try {
+			if (action === "delete") await goals.delete(id)
+			else if (action === "complete") await goals.update(id, { isCompleted: true })
+			return Message.Loaded({ result: { _tag: "Success", value: await loadData() } })
+		} catch (error) {
+			return Message.Loaded({ result: failed(errorMessage(error)) })
+		}
+	}),
+)
+
+const Contribute = Command.make(
+	"ContributeToGoal",
+	{ args: { id: Schema.String, amount: Schema.Number } },
+	({ id, amount }) =>
+		Effect.promise(async () => {
+			try {
+				await goals.contribute(id, amount)
+				return Message.ProgressSaved()
+			} catch (error) {
+				return Message.ProgressFailed({ error: errorMessage(error) })
+			}
+		}),
+)
+
+const progressOf = (goal: Goal): number =>
+	goal.targetAmount > 0 ? (goal.currentAmount / goal.targetAmount) * 100 : 0
+
+export const GoalsPage = Html.component({
+	name: "GoalsPage",
+	model: Model,
+	message: Message,
+}).make({
+	init: () => ({
+		data: loading<GoalsData>(),
+		showCompleted: false,
+		dialogOpen: false,
+		form: initialForm,
+		openMenu: null,
+		deleteId: null,
+		progressId: null,
+		progressAmount: "",
+		pending: false,
+		formError: null,
+		progressError: null,
+	}),
+	update: {
+		Loaded: ($, { result }) => $.evolve({ data: result as Loaded<GoalsData>, pending: false }),
+		Retry: ($) => $.evolve({ data: loading<GoalsData>() }).run(Load.make()),
+		ToggleCompleted: ($) => $.evolve({ showCompleted: !$.model.showCompleted }),
+		OpenDialog: ($) => {
+			const currency = valueOf($.model.data as Loaded<GoalsData>)?.settings.baseCurrency ?? "KES"
+			return $.evolve({ dialogOpen: true, form: { ...initialForm, currency }, formError: null })
 		},
-		CardContent(
-			{ class: "pt-6" },
-			html(
-				"div",
-				{ class: "flex items-start justify-between mb-4" },
-				html(
-					"div",
-					{
-						class: "size-12 rounded-lg flex items-center justify-center text-2xl",
-						style: `background: ${goal.color || "#3B82F6"}20`,
-					},
-					goal.icon || "🎯",
-				),
-				goal.isCompleted
-					? Badge({ variant: "success", size: "sm" }, "Completed! 🎉")
-					: daysLeft !== null && daysLeft <= 30
-						? Badge({ variant: daysLeft <= 7 ? "warning" : "info", size: "sm" }, `${daysLeft}d left`)
-						: "",
-			),
-			html("h3", { class: "font-semibold text-lg mb-1" }, goal.name),
-			goal.targetDate
-				? html("div", { class: "text-sm text-muted-foreground mb-4" }, `Target: ${formatDate(new Date(goal.targetDate))}`)
-				: html("div", { class: "text-sm text-muted-foreground mb-4" }, "No target date"),
-			GoalProgress({
-				current: goal.currentAmount,
-				target: goal.targetAmount,
+		CloseDialog: ($) => $.evolve({ dialogOpen: false, formError: null }),
+		FieldChanged: ($, { name, value }) => $.evolve({ form: { ...$.model.form, [name]: value } }),
+		Submit: ($) => {
+			const form = $.model.form
+			if (!(form.name ?? "").trim()) return $.evolve({ formError: "Goal name is required" })
+			if (!(numberFrom(form.targetAmount ?? "") > 0)) {
+				return $.evolve({ formError: "Enter a target amount greater than zero" })
+			}
+			if (numberFrom(form.currentAmount ?? "0") < 0) {
+				return $.evolve({ formError: "Current progress cannot be negative" })
+			}
+			return $.evolve({ pending: true, formError: null }).run(Create.make({ form }))
+		},
+		Saved: ($) => $.evolve({ pending: false, dialogOpen: false, form: initialForm }).run(Load.make()),
+		SaveFailed: ($, { error }) => $.evolve({ pending: false, formError: error }),
+		MenuChanged: ($, { id }) => $.evolve({ openMenu: id }),
+		MenuPicked: ($, { id, action }) => {
+			if (action === "progress") {
+				return $.evolve({ openMenu: null, progressId: id, progressAmount: "", progressError: null })
+			}
+			if (action === "delete") return $.evolve({ openMenu: null, deleteId: id })
+			return $.evolve({ openMenu: null }).run(Mutate.make({ id, action }))
+		},
+		CancelDelete: ($) => $.evolve({ deleteId: null }),
+		ConfirmDelete: ($) => {
+			const id = $.model.deleteId
+			if (!id) return $.model
+			return $.evolve({ deleteId: null, pending: true }).run(Mutate.make({ id, action: "delete" }))
+		},
+		ProgressChanged: ($, { value }) => $.evolve({ progressAmount: value, progressError: null }),
+		CancelProgress: ($) => $.evolve({ progressId: null, progressAmount: "", progressError: null }),
+		SubmitProgress: ($, { id }) => {
+			const amount = numberFrom($.model.progressAmount)
+			if (!(amount > 0)) return $.evolve({ progressError: "Enter an amount greater than zero" })
+			return $.evolve({ pending: true, progressError: null }).run(Contribute.make({ id, amount }))
+		},
+		ProgressSaved: ($) =>
+			$.evolve({ pending: false, progressId: null, progressAmount: "" }).run(Load.make()),
+		ProgressFailed: ($, { error }) => $.evolve({ pending: false, progressError: error }),
+	},
+	subscriptions: () => [
+		Subscription.make(
+			"goals-data",
+			loadStream(loadData, ["goals"]).pipe(Stream.map((result) => Message.Loaded({ result }))),
+		),
+	],
+	view: (h, model) => {
+		const data = valueOf(model.data as Loaded<GoalsData>)
+		if (!data) {
+			if (AsyncResult.isFailure(model.data)) {
+				return ErrorState(h, {
+					message: "We couldn't load your goals.",
+					onRetry: Message.Retry(),
+				})
+			}
+			return PageSkeleton(h, { cards: 1 })
+		}
+
+		const activeGoals = data.goals.filter((goal) => !goal.isCompleted)
+		const completedGoals = data.goals.filter((goal) => goal.isCompleted)
+		const totalTarget = activeGoals.reduce((sum, goal) => sum + goal.targetAmount, 0)
+		const totalProgress = activeGoals.reduce((sum, goal) => sum + goal.currentAmount, 0)
+		const overallPercent = totalTarget > 0 ? (totalProgress / totalTarget) * 100 : 0
+		const currency = data.settings.baseCurrency
+
+		const addButton = (label: string, variant: "default" | "outline" = "default") =>
+			Button(h, { variant }, [Icon(h, { name: "plus" }), label]).on("click", Message.OpenDialog())
+
+		const goalCard = (goal: Goal, isCompleted: boolean) => {
+			const progress = progressOf(goal)
+			const remaining = goal.targetAmount - goal.currentAmount
+			const items: MenuItemOption[] = isCompleted
+				? [{ value: "delete", label: "Delete", icon: "trash", destructive: true }]
+				: [
+						{ value: "progress", label: "Add Progress", icon: "plus" },
+						{ value: "complete", label: "Mark Complete", icon: "check" },
+						{ value: "delete", label: "Delete", icon: "trash", destructive: true },
+					]
+			return Card(h, { className: cn(isCompleted && "opacity-60") }, [
+				CardHeader(h, { className: "flex flex-row items-center justify-between pb-2" }, [
+					h.div
+						.class("flex items-center gap-2")
+						.children(
+							h.span
+								.class("flex size-8 items-center justify-center rounded-full bg-primary/10 text-primary")
+								.children(Icon(h, { name: "target", className: "size-4" })),
+							h.div.children(
+								CardTitle(h, { className: "text-base" }, [goal.name]),
+								goal.targetDate
+									? CardDescription(h, {}, [`Target: ${formatDate(goal.targetDate)}`])
+									: null,
+							),
+						),
+					MenuView(h, {
+						key: `goal-menu-${goal.id}`,
+						open: model.openMenu === goal.id,
+						triggerLabel: "Goal options",
+						triggerClassName: menuTriggerClass,
+						trigger: Icon(h, { name: "dots-three", weight: "bold" }),
+						items,
+						onOpenChange: (open) => Message.MenuChanged({ id: open ? goal.id : null }),
+						onPick: (action) => Message.MenuPicked({ id: goal.id, action }),
+					}),
+				]),
+				CardContent(h, {}, [
+					h.div
+						.class("flex items-baseline justify-between")
+						.children(
+							h.span.class("font-bold text-xl").children(formatCurrency(goal.currentAmount, goal.currency)),
+							h.span
+								.class("text-muted-foreground text-sm")
+								.children(`of ${formatCurrency(goal.targetAmount, goal.currency)}`),
+						),
+					Progress(h, { value: Math.min(progress, 100), className: "mt-2" }),
+					h.div
+						.class("mt-2 flex items-center justify-between text-muted-foreground text-xs")
+						.children(
+							h.span.children(`${formatPercent(progress)} complete`),
+							!isCompleted && remaining > 0
+								? h.span.children(`${formatCurrency(remaining, goal.currency)} to go`)
+								: null,
+							isCompleted ? Badge(h, { variant: "default" }, ["Completed"]) : null,
+						),
+					model.progressId === goal.id
+						? h.form
+								.class("mt-4 flex flex-col gap-2")
+								.on("submit", Message.SubmitProgress({ id: goal.id }))
+								.children(
+									h.div
+										.class("flex gap-2")
+										.children(
+											Input(h, {
+												name: `progress-${goal.id}`,
+												type: "number",
+												min: "0",
+												step: "0.01",
+												value: model.progressAmount,
+												placeholder: "Amount",
+												className: "flex-1",
+												label: `Progress amount for ${goal.name}`,
+												onInput: (value) => Message.ProgressChanged({ value }),
+											}),
+											Button(h, { size: "sm", type: "submit", disabled: model.pending }, ["Add"]),
+											Button(h, { size: "sm", variant: "ghost" }, ["Cancel"]).on(
+												"click",
+												Message.CancelProgress(),
+											),
+										),
+									h.div
+										.class("flex flex-wrap gap-2")
+										.children(
+											[100, 500, 1000].map((amount) =>
+												Button(h, { size: "xs", variant: "outline" }, [
+													`+${formatCurrency(amount, goal.currency, { maximumFractionDigits: 0, minimumFractionDigits: 0 })}`,
+												])
+													.key(String(amount))
+													.on("click", Message.ProgressChanged({ value: String(amount) })),
+											),
+										),
+									model.progressError ? Alert(h, { tone: "error", message: model.progressError }) : null,
+								)
+						: null,
+				]),
+			]).key(goal.id)
+		}
+
+		const deleteTarget = data.goals.find((goal) => goal.id === model.deleteId)
+
+		return Page(h, [
+			PageHeader(h, {
+				title: "Goals",
+				description: "Set and track your savings targets",
+				action: addButton("Create Goal"),
 			}),
-			html(
-				"div",
-				{ class: "flex items-center justify-between mt-4 text-sm" },
-				html("span", { class: "text-muted-foreground" }, "Remaining"),
-				html("span", { class: "font-medium tabular-nums" }, formatCurrency(remaining, goal.currency)),
+			Card(h, {}, [
+				CardHeader(h, { className: "flex flex-row items-center justify-between pb-2" }, [
+					CardTitle(h, { className: "font-medium text-sm" }, ["Overall Progress"]),
+					Icon(h, { name: "target", className: "text-muted-foreground" }),
+				]),
+				CardContent(h, { className: "flex flex-col gap-4 sm:flex-row sm:items-center" }, [
+					h.div
+						.class("flex-1")
+						.children(
+							h.div
+								.class("flex items-baseline gap-2")
+								.children(
+									h.span.class("font-bold text-2xl").children(formatCurrency(totalProgress, currency)),
+									h.span
+										.class("text-muted-foreground text-sm")
+										.children(`of ${formatCurrency(totalTarget, currency)}`),
+								),
+							Progress(h, { value: overallPercent, className: "mt-2" }),
+							h.p
+								.class("mt-1 text-muted-foreground text-xs")
+								.children(
+									`${formatPercent(overallPercent)} complete across ${activeGoals.length} goals`,
+								),
+						),
+					activeGoals.length > 0
+						? RingChart(h, {
+								size: 120,
+								thickness: 8,
+								rings: activeGoals.slice(0, 4).map((goal) => ({
+									key: goal.id,
+									label: goal.name,
+									value: goal.currentAmount,
+									max: goal.targetAmount,
+								})),
+								centerValue: formatPercent(overallPercent, 0),
+								centerLabel: "saved",
+								label: "Progress of active goals",
+							})
+						: null,
+				]),
+			]),
+			h.div.children(
+				SectionTitle(h, "Active Goals"),
+				activeGoals.length > 0
+					? h.div.class("grid gap-4 md:grid-cols-2").children(activeGoals.map((goal) => goalCard(goal, false)))
+					: Card(h, {}, [
+							CardContent(h, { className: "flex flex-col items-center justify-center py-12" }, [
+								Icon(h, { name: "target", className: "h-12 w-12 text-muted-foreground" }),
+								h.p.class("mt-4 text-muted-foreground").children("No active goals"),
+								h.div.class("mt-4").children(addButton("Create your first goal", "outline")),
+							]),
+						]),
 			),
-		),
-		CardFooter(
-			{ class: "gap-2" },
-			!goal.isCompleted
-				? Button(
-						{ variant: "default", size: "sm", "data-action": "contribute", "data-goal-id": goal.id },
-						"+ Contribute",
+			completedGoals.length > 0
+				? h.div.children(
+						Button(h, { variant: "ghost", className: "mb-4" }, [
+							Icon(h, { name: "check", weight: "bold" }),
+							`${model.showCompleted ? "Hide" : "Show"} Completed (${completedGoals.length})`,
+						]).on("click", Message.ToggleCompleted()),
+						model.showCompleted
+							? h.div
+									.class("grid gap-4 md:grid-cols-2")
+									.children(completedGoals.map((goal) => goalCard(goal, true)))
+							: null,
 					)
-				: "",
-			Button(
-				{ variant: "ghost", size: "sm", "data-action": "edit", "data-goal-id": goal.id },
-				"Edit",
-			),
-			Button(
-				{ variant: "ghost", size: "sm", "data-action": "delete", "data-goal-id": goal.id },
-				"Delete",
-			),
-		),
-	)
-}
-
-const renderGoalForm = (goal: Goal | null): string => {
-	const iconOptions: SelectOption[] = goalIcons.map((icon) => ({ value: icon, label: icon }))
-
-	return html(
-		"form",
-		{ class: "space-y-4", "data-form": "goal" },
-		html(
-			"div",
-			{ class: "space-y-2" },
-			html("label", { class: "text-sm font-medium" }, "Goal Name"),
-			Input({ name: "name", placeholder: "Emergency Fund", value: goal?.name ?? "" }),
-		),
-		html(
-			"div",
-			{ class: "grid grid-cols-2 gap-4" },
-			html(
-				"div",
-				{ class: "space-y-2" },
-				html("label", { class: "text-sm font-medium" }, "Target Amount"),
-				Input({ name: "targetAmount", type: "number", step: "0.01", placeholder: "10000", value: goal?.targetAmount?.toString() ?? "" }),
-			),
-			html(
-				"div",
-				{ class: "space-y-2" },
-				html("label", { class: "text-sm font-medium" }, "Current Amount"),
-				Input({ name: "currentAmount", type: "number", step: "0.01", placeholder: "0", value: goal?.currentAmount?.toString() ?? "" }),
-			),
-		),
-		html(
-			"div",
-			{ class: "grid grid-cols-2 gap-4" },
-			html(
-				"div",
-				{ class: "space-y-2" },
-				html("label", { class: "text-sm font-medium" }, "Currency"),
-				Select({
-					name: "currency",
-					options: [
-						{ value: "USD", label: "USD" },
-						{ value: "EUR", label: "EUR" },
-						{ value: "GBP", label: "GBP" },
-					],
-					value: goal?.currency ?? "USD",
-				}),
-			),
-			html(
-				"div",
-				{ class: "space-y-2" },
-				html("label", { class: "text-sm font-medium" }, "Target Date (optional)"),
-				Input({ name: "targetDate", type: "date", value: goal?.targetDate?.split("T")[0] ?? "" }),
-			),
-		),
-		html(
-			"div",
-			{ class: "grid grid-cols-2 gap-4" },
-			html(
-				"div",
-				{ class: "space-y-2" },
-				html("label", { class: "text-sm font-medium" }, "Icon"),
-				Select({ name: "icon", options: iconOptions, value: goal?.icon ?? "🎯" }),
-			),
-			html(
-				"div",
-				{ class: "space-y-2" },
-				html("label", { class: "text-sm font-medium" }, "Color"),
-				Input({ name: "color", type: "text", placeholder: "#3B82F6", value: goal?.color ?? "#3B82F6" }),
-			),
-		),
-	)
-}
-
-const renderContributeForm = (goal: Goal): string => {
-	const remaining = goal.targetAmount - goal.currentAmount
-
-	return html(
-		"form",
-		{ class: "space-y-4", "data-form": "contribute" },
-		html(
-			"div",
-			{ class: "text-center mb-4" },
-			html("div", { class: "text-4xl mb-2" }, goal.icon || "🎯"),
-			html("h3", { class: "font-semibold" }, goal.name),
-			html("p", { class: "text-muted-foreground" }, `Remaining: ${formatCurrency(remaining, goal.currency)}`),
-		),
-		html(
-			"div",
-			{ class: "space-y-2" },
-			html("label", { class: "text-sm font-medium" }, "Contribution Amount"),
-			Input({ name: "amount", type: "number", step: "0.01", placeholder: "100" }),
-		),
-		html(
-			"div",
-			{ class: "flex gap-2" },
-			Button({ variant: "outline", size: "sm", type: "button", "data-action": "quick-amount", "data-amount": "50" }, "$50"),
-			Button({ variant: "outline", size: "sm", type: "button", "data-action": "quick-amount", "data-amount": "100" }, "$100"),
-			Button({ variant: "outline", size: "sm", type: "button", "data-action": "quick-amount", "data-amount": "250" }, "$250"),
-			Button({ variant: "outline", size: "sm", type: "button", "data-action": "quick-amount", "data-amount": String(remaining) }, "All"),
-		),
-	)
-}
-
-const renderDialog = (): string => {
-	if (!model.dialogOpen) return ""
-
-	const title =
-		model.dialogMode === "contribute"
-			? "Contribute to Goal"
-			: model.dialogMode === "edit"
-				? "Edit Goal"
-				: "Create Goal"
-
-	const content =
-		model.dialogMode === "contribute" && model.editingGoal
-			? renderContributeForm(model.editingGoal)
-			: renderGoalForm(model.editingGoal)
-
-	const submitAction = model.dialogMode === "contribute" ? "submit-contribution" : "save-goal"
-	const submitLabel =
-		model.dialogMode === "contribute" ? "Add Contribution" : model.dialogMode === "edit" ? "Save Changes" : "Create Goal"
-
-	return Dialog(
-		{ open: true },
-		DialogBackdrop(),
-		DialogHeader({}, DialogTitle({}, title)),
-		DialogContent({}, content),
-		DialogFooter(
-			{},
-			Button({ variant: "outline", "data-action": "close-dialog" }, "Cancel"),
-			Button({ variant: "default", "data-action": submitAction }, submitLabel),
-		),
-	)
-}
-
-const renderEmptyState = (): string => {
-	return EmptyState(
-		{ class: "py-16" },
-		EmptyStateHeader(
-			{},
-			html("div", { class: "text-6xl mb-4" }, "🎯"),
-			EmptyStateTitle({}, "No goals yet"),
-			EmptyStateDescription({}, "Set your first financial goal to start tracking progress."),
-		),
-		EmptyStateContent(
-			{},
-			Button({ variant: "default", "data-action": "create-goal" }, "Create Goal"),
-		),
-	)
-}
-
-export const renderGoalsPage = (): string => {
-	if (model.loading === "loading" || model.loading === "idle") {
-		return html(
-			"div",
-			{},
-			html("h1", { class: "text-2xl font-bold mb-6" }, "Goals"),
-			html(
-				"div",
-				{ class: "grid gap-4 md:grid-cols-2 lg:grid-cols-3" },
-				...Array(6).fill(null).map(() => SkeletonCard({ class: "h-64" })),
-			),
-		)
-	}
-
-	const goals = model.showCompleted ? model.goals : model.goals.filter((g) => !g.isCompleted)
-
-	if (goals.length === 0 && !model.showCompleted) {
-		return html(
-			"div",
-			{},
-			html("h1", { class: "text-2xl font-bold mb-6" }, "Goals"),
-			renderEmptyState(),
-			renderDialog(),
-		)
-	}
-
-	return html(
-		"div",
-		{ class: "space-y-6" },
-		html(
-			"div",
-			{ class: "flex items-center justify-between" },
-			html("h1", { class: "text-2xl font-bold" }, "Goals"),
-			html(
-				"div",
-				{ class: "flex items-center gap-2" },
-				Button(
-					{
-						variant: model.showCompleted ? "default" : "ghost",
-						size: "sm",
-						"data-action": "toggle-completed",
-					},
-					model.showCompleted ? "Hide Completed" : "Show Completed",
-				),
-				Button({ variant: "default", size: "sm", "data-action": "create-goal" }, "+ Goal"),
-			),
-		),
-		renderKpiBand(model.goals),
-		html(
-			"div",
-			{ class: "grid gap-4 md:grid-cols-2 lg:grid-cols-3" },
-			...goals.map(renderGoalCard),
-		),
-		renderDialog(),
-	)
-}
-
-export const initGoals = (): void => {
-	model.loading = "loading"
-
-	goalsStore.subscribe((state) => {
-		model.goals = state.data ?? []
-		model.loading = state.loading
-		model.error = state.error
-	})
-
-	loadGoals(true)
-}
-
-export const handleGoalsAction = async (action: string, goalId?: string): Promise<void> => {
-	if (action === "create-goal") {
-		model.editingGoal = null
-		model.dialogMode = "create"
-		model.dialogOpen = true
-	}
-	if (action === "close-dialog") {
-		model.dialogOpen = false
-		model.editingGoal = null
-	}
-	if (action === "toggle-completed") {
-		model.showCompleted = !model.showCompleted
-	}
-	if (action === "edit" && goalId) {
-		const goal = model.goals.find((g) => g.id === goalId)
-		if (goal) {
-			model.editingGoal = goal
-			model.dialogMode = "edit"
-			model.dialogOpen = true
-		}
-	}
-	if (action === "contribute" && goalId) {
-		const goal = model.goals.find((g) => g.id === goalId)
-		if (goal) {
-			model.editingGoal = goal
-			model.dialogMode = "contribute"
-			model.dialogOpen = true
-		}
-	}
-	if (action === "delete" && goalId) {
-		if (confirm("Delete this goal?")) {
-			await client.goals.delete(goalId)
-			loadGoals(true)
-		}
-	}
-	if (action === "quick-amount") {
-		const input = document.querySelector('[name="amount"]') as HTMLInputElement
-		const target = event?.target as HTMLElement
-		const amount = target?.dataset?.amount
-		if (input && amount) {
-			input.value = amount
-		}
-	}
-	if (action === "save-goal") {
-		const form = document.querySelector('[data-form="goal"]') as HTMLFormElement
-		if (form) {
-			const formData = new FormData(form)
-			const data = {
-				name: formData.get("name") as string,
-				targetAmount: parseFloat(formData.get("targetAmount") as string) || 0,
-				currentAmount: parseFloat(formData.get("currentAmount") as string) || 0,
-				currency: formData.get("currency") as string,
-				targetDate: (formData.get("targetDate") as string) || null,
-				icon: (formData.get("icon") as string) || null,
-				color: (formData.get("color") as string) || null,
-			}
-
-			if (model.editingGoal) {
-				await client.goals.update(model.editingGoal.id, data)
-			} else {
-				await client.goals.create(data)
-			}
-
-			model.dialogOpen = false
-			model.editingGoal = null
-			loadGoals(true)
-		}
-	}
-	if (action === "submit-contribution" && model.editingGoal) {
-		const form = document.querySelector('[data-form="contribute"]') as HTMLFormElement
-		if (form) {
-			const formData = new FormData(form)
-			const amount = parseFloat(formData.get("amount") as string) || 0
-
-			if (amount > 0) {
-				await client.goals.contribute(model.editingGoal.id, amount)
-				model.dialogOpen = false
-				model.editingGoal = null
-				loadGoals(true)
-			}
-		}
-	}
-}
+				: null,
+			DialogView(h, {
+				key: "create-goal",
+				open: model.dialogOpen,
+				title: "Create Goal",
+				description: "Set a savings target to work toward.",
+				onClose: Message.CloseDialog(),
+				content: h.form
+					.class("flex flex-col gap-4")
+					.on("submit", Message.Submit())
+					.children(
+						Field(h, { label: "Goal Name", for: "name" }, Input(h, {
+							name: "name",
+							value: model.form.name ?? "",
+							placeholder: "e.g., Emergency Fund",
+							onInput: (value) => Message.FieldChanged({ name: "name", value }),
+						})),
+						h.div
+							.class("grid grid-cols-2 gap-4")
+							.children(
+								Field(h, { label: "Target Amount", for: "targetAmount" }, Input(h, {
+									name: "targetAmount",
+									type: "number",
+									min: "0",
+									step: "0.01",
+									value: model.form.targetAmount ?? "",
+									placeholder: "10000",
+									onInput: (value) => Message.FieldChanged({ name: "targetAmount", value }),
+								})),
+								Field(h, { label: "Current Progress", for: "currentAmount" }, Input(h, {
+									name: "currentAmount",
+									type: "number",
+									min: "0",
+									step: "0.01",
+									value: model.form.currentAmount ?? "",
+									placeholder: "0",
+									onInput: (value) => Message.FieldChanged({ name: "currentAmount", value }),
+								})),
+							),
+						Field(h, { label: "Currency", for: "currency" }, NativeSelect(h, {
+							name: "currency",
+							value: model.form.currency ?? currency,
+							options: currencies,
+							onChange: (value) => Message.FieldChanged({ name: "currency", value }),
+						})),
+						Field(h, { label: "Target Date (optional)", for: "targetDate" }, Input(h, {
+							name: "targetDate",
+							type: "date",
+							value: model.form.targetDate ?? "",
+							onInput: (value) => Message.FieldChanged({ name: "targetDate", value }),
+						})),
+						model.formError ? Alert(h, { tone: "error", message: model.formError }) : null,
+						h.div
+							.class("-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end")
+							.children(
+								DialogFooterButtons(h, {
+									onCancel: Message.CloseDialog(),
+									submitLabel: "Create Goal",
+									pendingLabel: "Creating…",
+									pending: model.pending,
+								}),
+							),
+					),
+			}),
+			DialogView(h, {
+				key: "delete-goal",
+				open: model.deleteId !== null,
+				title: "Delete goal",
+				description: deleteTarget ? `Delete "${deleteTarget.name}"? This cannot be undone.` : "Delete this goal?",
+				onClose: Message.CancelDelete(),
+				content: null,
+				footer: [
+					Button(h, { variant: "outline" }, ["Cancel"]).on("click", Message.CancelDelete()),
+					Button(h, { variant: "destructive" }, ["Delete"]).on("click", Message.ConfirmDelete()),
+				],
+			}),
+		])
+	},
+})

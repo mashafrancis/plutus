@@ -1,299 +1,175 @@
-/**
- * AreaChart Component
- * 
- * Smooth gradient area chart with optional comparison/plan line.
- * Following bklit design language for Net Worth, Cash Flow, Revenue vs Plan.
- */
-import * as d3Shape from "d3-shape"
-import { uid } from "../primitives/html"
-import {
-	calcDimensions,
-	createTimeScale,
-	createLinearScale,
-	getExtent,
-	getTimeExtent,
-	renderYAxis,
-	renderTimeXAxis,
-	renderGrid,
-	createGradient,
-	chartWrapper,
-	CHART_COLORS,
-	type ChartMargin,
-	type TimeAccessor,
-	type ValueAccessor,
-} from "./core"
+import type { Html } from "effect/ui/html";
+import { ChartTooltip, chartContainerClass } from "./ChartTooltip";
+import { extent, monotonePath, paletteColor, round, type Point } from "./geometry";
 
-/** Area chart data point */
-export interface AreaDataPoint {
-	readonly date: Date
-	readonly value: number
-	readonly comparison?: number
+export interface AreaSeries {
+  readonly key: string;
+  readonly label: string;
+  readonly color?: string;
+  readonly values: ReadonlyArray<number>;
 }
 
-/** Area chart props */
-export interface AreaChartProps<T = AreaDataPoint> {
-	readonly data: readonly T[]
-	readonly xAccessor?: TimeAccessor<T>
-	readonly yAccessor?: ValueAccessor<T>
-	readonly comparisonAccessor?: ValueAccessor<T>
-	readonly width?: number
-	readonly height?: number
-	readonly margin?: Partial<ChartMargin>
-	readonly color?: string
-	readonly comparisonColor?: string
-	readonly showGrid?: boolean
-	readonly showComparison?: boolean
-	readonly showDashedComparison?: boolean
-	readonly gradientOpacity?: readonly [number, number]
-	readonly curve?: "natural" | "monotone" | "linear" | "step"
-	readonly valueFormat?: "number" | "currency" | "compact" | "percent"
-	readonly class?: string
-	readonly id?: string
+export interface AreaChartOptions {
+  readonly id: string;
+  readonly labels: ReadonlyArray<string>;
+  readonly series: ReadonlyArray<AreaSeries>;
+  readonly height?: number;
+  readonly formatValue?: (value: number) => string;
+  readonly label?: string;
 }
 
-const curveTypes: Record<string, d3Shape.CurveFactory> = {
-	natural: d3Shape.curveNatural,
-	monotone: d3Shape.curveMonotoneX,
-	linear: d3Shape.curveLinear,
-	step: d3Shape.curveStep,
-}
+const WIDTH = 600;
 
-export const AreaChart = <T extends AreaDataPoint = AreaDataPoint>(
-	props: AreaChartProps<T>,
-): string => {
-	const {
-		data,
-		xAccessor = (d: T) => d.date,
-		yAccessor = (d: T) => d.value,
-		comparisonAccessor = (d: T) => d.comparison ?? 0,
-		width = 400,
-		height = 200,
-		margin,
-		color = CHART_COLORS.primary,
-		comparisonColor = CHART_COLORS.foregroundMuted,
-		showGrid = true,
-		showComparison = false,
-		showDashedComparison = true,
-		gradientOpacity = [0.4, 0.05],
-		curve = "monotone",
-		valueFormat = "compact",
-		class: className,
-		id: providedId,
-	} = props
+export const AreaChart = <M>(h: Html.H<M>, options: AreaChartOptions) => {
+  const height = options.height ?? 240;
+  const format = options.formatValue ?? ((value: number) => String(value));
+  const allValues = options.series.flatMap((series) => series.values);
+  const range = extent([0, ...allValues]);
+  const min = Math.min(0, range.min);
+  const max = range.max <= min ? min + 1 : range.max;
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((fraction) => min + (max - min) * fraction);
+  const longestTick = Math.max(...ticks.map((tick) => format(tick).length));
+  const padding = {
+    top: 12,
+    right: 8,
+    bottom: 28,
+    left: Math.max(44, Math.ceil(longestTick * 6.5) + 12),
+  };
+  const plotWidth = WIDTH - padding.left - padding.right;
+  const plotHeight = height - padding.top - padding.bottom;
+  const count = Math.max(
+    options.labels.length,
+    ...options.series.map((series) => series.values.length),
+    0,
+  );
+  const xAt = (index: number) =>
+    padding.left + (count <= 1 ? plotWidth / 2 : (index / (count - 1)) * plotWidth);
+  const yAt = (value: number) =>
+    padding.top + plotHeight - ((value - min) / (max - min)) * plotHeight;
+  const baseline = yAt(Math.max(min, 0));
 
-	if (data.length === 0) {
-		return chartWrapper(
-			calcDimensions(width, height, margin),
-			`<text x="${width / 2}" y="${height / 2}" text-anchor="middle" fill="var(--color-muted-foreground)">No data</text>`,
-		)
-	}
+  const labelStep = Math.max(1, Math.ceil(count / 6));
+  const gradientId = (key: string) => `${options.id}-${key}-fill`;
 
-	const chartId = providedId ?? uid("area-chart")
-	const dims = calcDimensions(width, height, margin)
-	const curveType = curveTypes[curve] ?? d3Shape.curveMonotoneX
-
-	// Calculate scales
-	const xExtent = getTimeExtent(data, xAccessor)
-	const yValues = showComparison
-		? [...data.map(yAccessor), ...data.map(comparisonAccessor)]
-		: data.map(yAccessor)
-	const _yExtent = getExtent({ map: () => yValues } as never, (v: number) => v, true)
-
-	const xScale = createTimeScale(xExtent, [0, dims.innerWidth])
-	const yScale = createLinearScale([Math.min(...yValues), Math.max(...yValues)], [dims.innerHeight, 0])
-
-	// Create gradient
-	const gradientId = `${chartId}-gradient`
-	const gradient = createGradient(gradientId, [
-		{ offset: 0, color, opacity: gradientOpacity[0] },
-		{ offset: 100, color, opacity: gradientOpacity[1] },
-	])
-
-	// Create area generator
-	const areaGenerator = d3Shape
-		.area<T>()
-		.x((d) => xScale(xAccessor(d)))
-		.y0(dims.innerHeight)
-		.y1((d) => yScale(yAccessor(d)))
-		.curve(curveType)
-
-	// Create line generator
-	const lineGenerator = d3Shape
-		.line<T>()
-		.x((d) => xScale(xAccessor(d)))
-		.y((d) => yScale(yAccessor(d)))
-		.curve(curveType)
-
-	// Create comparison line generator
-	const comparisonLineGenerator = d3Shape
-		.line<T>()
-		.x((d) => xScale(xAccessor(d)))
-		.y((d) => yScale(comparisonAccessor(d)))
-		.curve(curveType)
-
-	const areaPath = areaGenerator(data as T[]) ?? ""
-	const linePath = lineGenerator(data as T[]) ?? ""
-	const comparisonPath = showComparison ? (comparisonLineGenerator(data as T[]) ?? "") : ""
-
-	// Render chart elements
-	const grid = showGrid ? renderGrid(yScale, dims) : ""
-	const yAxis = renderYAxis(yScale, dims, valueFormat)
-	const xAxis = renderTimeXAxis(xScale, dims)
-
-	const areaEl = `<path d="${areaPath}" fill="url(#${gradientId})" />`
-	const lineEl = `<path d="${linePath}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />`
-	
-	const comparisonEl = showComparison
-		? `<path d="${comparisonPath}" fill="none" stroke="${comparisonColor}" stroke-width="2" ${showDashedComparison ? 'stroke-dasharray="4 4"' : ""} stroke-linecap="round" stroke-linejoin="round" />`
-		: ""
-
-	// End marker
-	const lastPoint = data[data.length - 1]
-	const endMarker = lastPoint
-		? `<circle cx="${xScale(xAccessor(lastPoint))}" cy="${yScale(yAccessor(lastPoint))}" r="4" fill="${color}" stroke="var(--color-background)" stroke-width="2" />`
-		: ""
-
-	const content = [
-		grid,
-		yAxis,
-		xAxis,
-		areaEl,
-		lineEl,
-		comparisonEl,
-		endMarker,
-	].join("")
-
-	return chartWrapper(dims, content, gradient, className)
-}
-
-/** Multi-series area chart */
-export interface MultiAreaSeries {
-	readonly id: string
-	readonly label: string
-	readonly color: string
-}
-
-export interface MultiAreaChartProps<T> {
-	readonly data: readonly T[]
-	readonly series: readonly MultiAreaSeries[]
-	readonly xAccessor: TimeAccessor<T>
-	readonly yAccessor: (d: T, seriesId: string) => number
-	readonly width?: number
-	readonly height?: number
-	readonly margin?: Partial<ChartMargin>
-	readonly stacked?: boolean
-	readonly showGrid?: boolean
-	readonly valueFormat?: "number" | "currency" | "compact" | "percent"
-	readonly class?: string
-}
-
-export const MultiAreaChart = <T>(props: MultiAreaChartProps<T>): string => {
-	const {
-		data,
-		series,
-		xAccessor,
-		yAccessor,
-		width = 400,
-		height = 200,
-		margin,
-		stacked = false,
-		showGrid = true,
-		valueFormat = "compact",
-		class: className,
-	} = props
-
-	if (data.length === 0 || series.length === 0) {
-		return chartWrapper(
-			calcDimensions(width, height, margin),
-			`<text x="${width / 2}" y="${height / 2}" text-anchor="middle" fill="var(--color-muted-foreground)">No data</text>`,
-		)
-	}
-
-	const chartId = uid("multi-area")
-	const dims = calcDimensions(width, height, margin)
-
-	// Calculate scales
-	const xExtent = getTimeExtent(data, xAccessor)
-	const xScale = createTimeScale(xExtent, [0, dims.innerWidth])
-
-	// Get Y extent across all series
-	let maxY = 0
-	for (const d of data) {
-		if (stacked) {
-			maxY = Math.max(maxY, series.reduce((sum, s) => sum + yAccessor(d, s.id), 0))
-		} else {
-			for (const s of series) {
-				maxY = Math.max(maxY, yAccessor(d, s.id))
-			}
-		}
-	}
-	const yScale = createLinearScale([0, maxY], [dims.innerHeight, 0])
-
-	// Create gradients and areas
-	const gradients = series
-		.map(
-			(s) =>
-				createGradient(`${chartId}-grad-${s.id}`, [
-					{ offset: 0, color: s.color, opacity: 0.4 },
-					{ offset: 100, color: s.color, opacity: 0.05 },
-				]),
-		)
-		.join("")
-
-	const areas = series
-		.map((s, index) => {
-			const areaGenerator = d3Shape
-				.area<T>()
-				.x((d) => xScale(xAccessor(d)))
-				.y0((d) => {
-					if (!stacked || index === 0) return dims.innerHeight
-					// Stack: start from previous series
-					let baseline = 0
-					for (let i = 0; i < index; i++) {
-						baseline += yAccessor(d, series[i].id)
-					}
-					return yScale(baseline)
-				})
-				.y1((d) => {
-					let value = yAccessor(d, s.id)
-					if (stacked && index > 0) {
-						for (let i = 0; i < index; i++) {
-							value += yAccessor(d, series[i].id)
-						}
-					}
-					return yScale(value)
-				})
-				.curve(d3Shape.curveMonotoneX)
-
-			const lineGenerator = d3Shape
-				.line<T>()
-				.x((d) => xScale(xAccessor(d)))
-				.y((d) => {
-					let value = yAccessor(d, s.id)
-					if (stacked && index > 0) {
-						for (let i = 0; i < index; i++) {
-							value += yAccessor(d, series[i].id)
-						}
-					}
-					return yScale(value)
-				})
-				.curve(d3Shape.curveMonotoneX)
-
-			const areaPath = areaGenerator(data as T[]) ?? ""
-			const linePath = lineGenerator(data as T[]) ?? ""
-
-			return `
-				<path d="${areaPath}" fill="url(#${chartId}-grad-${s.id})" />
-				<path d="${linePath}" fill="none" stroke="${s.color}" stroke-width="2" />
-			`
-		})
-		.join("")
-
-	const grid = showGrid ? renderGrid(yScale, dims) : ""
-	const yAxis = renderYAxis(yScale, dims, valueFormat)
-	const xAxis = renderTimeXAxis(xScale, dims)
-
-	const content = [grid, yAxis, xAxis, areas].join("")
-
-	return chartWrapper(dims, content, gradients, className)
-}
+  return h.div
+    .attrs({ class: chartContainerClass, role: "img", "aria-label": options.label ?? "Area chart" })
+    .children(
+      h.svg
+        .attrs({
+          viewBox: `0 0 ${WIDTH} ${height}`,
+          class: "h-auto w-full overflow-visible",
+          preserveAspectRatio: "none",
+        })
+        .children(
+          h.defs.children(
+            options.series.map((series, index) => {
+              const color = series.color ?? paletteColor(index + 1);
+              return h.linearGradient
+                .key(series.key)
+                .attrs({ id: gradientId(series.key), x1: "0", y1: "0", x2: "0", y2: "1" })
+                .children(
+                  h.stop.attrs({ offset: "0%", "stop-color": color, "stop-opacity": "0.4" }),
+                  h.stop.attrs({ offset: "100%", "stop-color": color, "stop-opacity": "0" }),
+                );
+            }),
+          ),
+          ...ticks.map((tick, index) =>
+            h.g.key(`tick-${index}`).children(
+              h.line.attrs({
+                x1: String(padding.left),
+                x2: String(WIDTH - padding.right),
+                y1: String(round(yAt(tick))),
+                y2: String(round(yAt(tick))),
+                stroke: "var(--border)",
+                "stroke-dasharray": "3 3",
+              }),
+              h.svgText
+                .attrs({
+                  x: String(padding.left - 8),
+                  y: String(round(yAt(tick)) + 4),
+                  "text-anchor": "end",
+                  fill: "var(--muted-foreground)",
+                  "font-size": "11",
+                })
+                .children(format(tick)),
+            ),
+          ),
+          ...options.labels.map((label, index) =>
+            index % labelStep === 0
+              ? h.svgText
+                  .key(`label-${index}`)
+                  .attrs({
+                    x: String(round(xAt(index))),
+                    y: String(height - 8),
+                    "text-anchor": "middle",
+                    fill: "var(--muted-foreground)",
+                    "font-size": "11",
+                  })
+                  .children(label)
+              : null,
+          ),
+          ...options.series.map((series, seriesIndex) => {
+            const color = series.color ?? paletteColor(seriesIndex + 1);
+            const points: Point[] = series.values.map((value, index) => ({
+              x: xAt(index),
+              y: yAt(value),
+            }));
+            const line = monotonePath(points);
+            const start = points[0];
+            const end = points[points.length - 1];
+            if (!start || !end) return null;
+            const area =
+              points.length === 1
+                ? ""
+                : `${line} L${round(end.x)},${round(baseline)} L${round(start.x)},${round(baseline)} Z`;
+            return h.g.key(series.key).children(
+              area
+                ? h.path.attrs({ d: area, fill: `url(#${gradientId(series.key)})`, stroke: "none" })
+                : null,
+              points.length === 1
+                ? h.circle.attrs({
+                    cx: String(round(start.x)),
+                    cy: String(round(start.y)),
+                    r: "3",
+                    fill: color,
+                  })
+                : h.path.attrs({
+                    d: line,
+                    fill: "none",
+                    stroke: color,
+                    "stroke-width": "2",
+                    "stroke-linecap": "round",
+                    "stroke-linejoin": "round",
+                    "vector-effect": "non-scaling-stroke",
+                  }),
+            );
+          }),
+        ),
+      ...Array.from({ length: count }, (_, index) => {
+        const left = (xAt(index) / WIDTH) * 100;
+        const width = count <= 1 ? 100 : 100 / count;
+        return h.div
+          .key(`hover-${index}`)
+          .attrs({
+            class: "group/point absolute top-0 bottom-7 outline-none",
+            style: `left: ${round(left - width / 2)}%; width: ${round(width)}%`,
+            tabindex: "0",
+          })
+          .children(
+            h.div.attrs({
+              class:
+                "pointer-events-none absolute inset-y-0 left-1/2 hidden w-px bg-border group-hover/point:block group-focus-within/point:block",
+            }),
+            ChartTooltip(h, {
+              title: options.labels[index] ?? "",
+              rows: options.series.map((series, seriesIndex) => ({
+                label: series.label,
+                value: format(series.values[index] ?? 0),
+                color: series.color ?? paletteColor(seriesIndex + 1),
+              })),
+              style: `left: 50%; top: ${round((yAt(Math.max(...options.series.map((series) => series.values[index] ?? 0))) / height) * 100)}%`,
+            }),
+          );
+      }),
+    );
+};

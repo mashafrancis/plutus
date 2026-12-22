@@ -9,6 +9,7 @@ import { Effect } from "effect"
 import * as PgClient from "@effect/sql-pg/PgClient"
 import type { UserId, SubscriptionId, AccountId, Subscription } from "@plutus/db/schema"
 import { createNotification, createActivity } from "../lib/activity.js"
+import { convertAmount } from "../repositories/exchange-rates.js"
 
 interface SubscriptionWithUser {
 	id: SubscriptionId
@@ -67,26 +68,51 @@ export const processSubscriptionRenewals = Effect.gen(function* () {
 	for (const row of dueSubscriptions) {
 		const sub = mapRow(row)
 
-		if (sub.autoRenew) {
+		const ownedAccounts = yield* sql`
+			SELECT a.currency AS account_currency, s.base_currency
+			FROM accounts a
+			LEFT JOIN user_settings s ON s.user_id = a.user_id
+			WHERE a.id = ${sub.accountId} AND a.user_id = ${sub.userId}
+		`.pipe(Effect.mapError((e) => new Error(`Failed to load renewal account: ${String(e)}`)))
+		const ownedAccount = ownedAccounts[0]
+
+		const ownedCategories = yield* sql`
+			SELECT id FROM categories WHERE id = ${sub.categoryId} AND user_id = ${sub.userId}
+		`.pipe(Effect.mapError((e) => new Error(`Failed to load renewal category: ${String(e)}`)))
+
+		if (sub.autoRenew && ownedAccount && ownedCategories.length > 0) {
 			const txId = crypto.randomUUID()
 			const txNow = new Date().toISOString()
+			const accountCurrency = String(ownedAccount.account_currency)
+			const baseCurrency = String(ownedAccount.base_currency ?? accountCurrency)
+			const accountAmount = yield* convertAmount(sub.amount, sub.currency, accountCurrency)
+			const convertedAmount = yield* convertAmount(sub.amount, sub.currency, baseCurrency)
 
-			yield* sql`
-				INSERT INTO transactions (
-					id, user_id, account_id, category_id, type, amount, currency,
-					converted_amount, description, date, subscription_id, created_at, updated_at
-				)
-				VALUES (
-					${txId}, ${sub.userId}, ${sub.accountId}, ${sub.categoryId}, 'expense', ${sub.amount}, ${sub.currency},
-					${sub.amount}, ${`${sub.name} subscription renewal`}, ${txNow}, ${sub.id}, ${txNow}, ${txNow}
-				)
-			`.pipe(Effect.mapError((e) => new Error(`Failed to create renewal transaction: ${String(e)}`)))
+			yield* sql.withTransaction(
+				Effect.gen(function* () {
+					yield* sql`
+						INSERT INTO transactions (
+							id, user_id, account_id, category_id, type, amount, currency,
+							converted_amount, description, date, subscription_id, created_at, updated_at
+						)
+						SELECT
+							${txId}, ${sub.userId}, ${sub.accountId}, ${sub.categoryId}, 'expense', ${sub.amount}, ${sub.currency},
+							${convertedAmount}, ${`${sub.name} subscription renewal`}, ${txNow}, ${sub.id}, ${txNow}, ${txNow}
+						WHERE EXISTS (
+							SELECT 1 FROM accounts WHERE id = ${sub.accountId} AND user_id = ${sub.userId}
+						)
+						AND EXISTS (
+							SELECT 1 FROM categories WHERE id = ${sub.categoryId} AND user_id = ${sub.userId}
+						)
+					`
 
-			yield* sql`
-				UPDATE accounts
-				SET balance = balance - ${sub.amount}, updated_at = ${txNow}
-				WHERE id = ${sub.accountId}
-			`.pipe(Effect.mapError((e) => new Error(`Failed to update account balance: ${String(e)}`)))
+					yield* sql`
+						UPDATE accounts
+						SET balance = balance - ${accountAmount}, updated_at = ${txNow}
+						WHERE id = ${sub.accountId} AND user_id = ${sub.userId}
+					`
+				}),
+			).pipe(Effect.mapError((e) => new Error(`Failed to record renewal transaction: ${String(e)}`)))
 
 			transactionsCreated++
 
@@ -101,12 +127,12 @@ export const processSubscriptionRenewals = Effect.gen(function* () {
 		}
 
 		const interval = getFrequencyInterval(sub.frequency)
-		yield* sql.unsafe(`
+		yield* sql`
 			UPDATE subscriptions
-			SET next_renewal_date = next_renewal_date + INTERVAL '${interval}',
-				updated_at = '${new Date().toISOString()}'
-			WHERE id = '${sub.id}'
-		`).pipe(Effect.mapError((e) => new Error(`Failed to advance renewal date: ${String(e)}`)))
+			SET next_renewal_date = next_renewal_date + ${interval}::interval,
+				updated_at = ${new Date().toISOString()}
+			WHERE id = ${sub.id} AND user_id = ${sub.userId}
+		`.pipe(Effect.mapError((e) => new Error(`Failed to advance renewal date: ${String(e)}`)))
 
 		yield* createNotification({
 			userId: sub.userId,

@@ -1,234 +1,129 @@
-/**
- * Landing Page
- * 
- * Editorial finance hero with interactive preview and clear CTA.
- */
-import { html, formatCurrency } from "../kit/primitives/html"
-import { Button } from "../kit/primitives/Button"
-import { Card, CardContent } from "../kit/primitives/Frame"
-import { Badge } from "../kit/primitives/Badge"
-import { SparklineChart, TrendIndicator } from "../kit/charts"
-import type { AreaDataPoint } from "../kit/charts"
-import { getGoogleAuthUrl } from "../platform/auth"
+import type { Html } from "effect/ui/html"
+import { Icon, type IconName } from "../kit/Icon"
+import { LinkButton } from "../kit/primitives/Button"
+import { href } from "../route"
 
-const mockNetWorthData: AreaDataPoint[] = Array.from({ length: 30 }, (_, i) => ({
-	date: new Date(Date.now() - (29 - i) * 24 * 60 * 60 * 1000),
-	value: 45000 + Math.sin(i / 5) * 5000 + i * 500 + Math.random() * 1000,
-}))
-
-const mockFeatures = [
+const highlights: ReadonlyArray<{ title: string; paragraph: string; icon: IconName }> = [
 	{
-		icon: `<svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>`,
-		title: "Multi-Currency Tracking",
-		description: "Track accounts in any currency with automatic exchange rate conversion.",
+		title: "Easy to use",
+		paragraph: "Track expenses on-the-go with categorization and logging.",
+		icon: "globe-hemisphere-west",
 	},
 	{
-		icon: `<svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>`,
-		title: "Investment Portfolio",
-		description: "Monitor stocks, ETFs, crypto, and more with daily performance snapshots.",
+		title: "Data-driven insights",
+		paragraph:
+			"Expense tracker can provide valuable insights into your spending habits, allowing you to make more informed decisions",
+		icon: "list-bullets",
 	},
 	{
-		icon: `<svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>`,
-		title: "Subscription Manager",
-		description: "Never miss a renewal with smart alerts and spending analytics.",
+		title: "Identify overspending",
+		paragraph:
+			"Take control of your finances by identifying and reducing overspending with an expense tracker",
+		icon: "chart-pie-slice",
 	},
 	{
-		icon: `<svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48 2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48 2.83-2.83"/></svg>`,
-		title: "Financial Goals",
-		description: "Set savings goals and track progress with milestone notifications.",
+		title: "Real-time visibility",
+		paragraph:
+			"Monitor your expenses in real-time, whether you are at home or on-the-go, with a user-friendly interface",
+		icon: "eye",
 	},
 ]
 
-const mockStats = [
-	{ label: "Active Users", value: "10,000+", trend: 12 },
-	{ label: "Transactions Tracked", value: "$2.5B+", trend: 24 },
-	{ label: "Goals Achieved", value: "50,000+", trend: 18 },
-]
-
-export const renderLandingPage = (): string => {
-	const heroSection = html(
-		"section",
-		{ class: "relative min-h-[80vh] flex items-center justify-center overflow-hidden" },
-		html(
-			"div",
-			{ class: "absolute inset-0 bg-gradient-to-br from-primary/10 via-background to-background" },
-		),
-		html(
-			"div",
-			{ class: "relative z-10 max-w-6xl mx-auto px-6 py-16 text-center" },
-			html(
-				"div",
-				{ class: "mb-6" },
-				Badge({ variant: "primary-light" }, "Now in Public Beta"),
-			),
-			html(
-				"h1",
-				{ class: "text-5xl md:text-7xl font-bold tracking-tight mb-6" },
-				html("span", { class: "text-foreground" }, "Take control of your"),
-				html("br", {}),
-				html("span", { class: "text-primary" }, "financial future"),
-			),
-			html(
-				"p",
-				{ class: "text-xl text-muted-foreground max-w-2xl mx-auto mb-10" },
-				"Plutus brings all your finances together — accounts, investments, subscriptions, and goals — with real-time insights and intelligent tracking.",
-			),
-			html(
-				"div",
-				{ class: "flex flex-wrap justify-center gap-4 mb-16" },
-				`<a href="${getGoogleAuthUrl()}">${Button({ variant: "default", size: "lg" }, "Get Started Free")}</a>`,
-				`<a href="/dashboard" data-action="demo">${Button({ variant: "outline", size: "lg" }, "View Demo")}</a>`,
-			),
-			html(
-				"div",
-				{ class: "relative max-w-4xl mx-auto" },
-				html(
-					"div",
-					{ class: "rounded-xl border border-border bg-card shadow-2xl overflow-hidden" },
-					html(
-						"div",
-						{ class: "p-6 border-b border-border bg-muted/30" },
-						html(
-							"div",
-							{ class: "flex items-center justify-between" },
-							html(
-								"div",
-								{},
-								html("span", { class: "text-sm text-muted-foreground" }, "Net Worth"),
-								html(
-									"div",
-									{ class: "flex items-baseline gap-2" },
-									html("span", { class: "text-3xl font-bold tabular-nums" }, formatCurrency(78450)),
-									TrendIndicator({ value: 12.4 }),
+export const LandingPage = <M>(h: Html.H<M>, options: { readonly signedIn: boolean }) =>
+	h.div
+		.class("relative mx-auto w-full max-w-full overflow-hidden bg-muted/30 py-16 lg:py-24")
+		.children(
+			h.section
+				.class(
+					"container relative mx-auto grid grid-cols-12 px-6 py-0 sm:py-0 md:py-0 lg:px-16 lg:py-0",
+				)
+				.children(
+					h.div
+						.class("relative z-10 col-span-12 grid gap-4 lg:col-span-5")
+						.children(
+							h.div.children(
+								h.h1
+									.class(
+										"h1 text-3xl tracking-[-.15px] md:text-4xl! lg:text-4xl! 2xl:text-6xl!",
+									)
+									.children("Unleashing Your Financial IQ"),
+							),
+							h.div.children(
+								h.p
+									.class("max-w-lg text-muted-foreground lg:max-w-none lg:text-lg")
+									.children(
+										"It's not whether you're right or wrong that's important, but how much money you make when you're right and how much you lose when you're wrong.",
+									),
+							),
+							h.div
+								.class("flex flex-row gap-2 md:items-center")
+								.children(
+									LinkButton(
+										h,
+										{ size: "lg", href: options.signedIn ? href.dashboard : href.login },
+										["Manage finances"],
+									),
 								),
-							),
-							html(
-								"div",
-								{ class: "text-right" },
-								html("span", { class: "text-sm text-muted-foreground" }, "This Month"),
-								html("div", { class: "text-lg font-semibold text-success" }, `+${formatCurrency(2340)}`),
-							),
 						),
-					),
-					html(
-						"div",
-						{ class: "p-6" },
-						SparklineChart({
-							data: mockNetWorthData.map((d) => d.value),
-							width: 800,
-							height: 150,
-							color: "var(--color-primary)",
-							variant: "area",
-						}),
-					),
-				),
-			),
-		),
-	)
-
-	const featuresSection = html(
-		"section",
-		{ class: "py-24 px-6 bg-muted/30" },
-		html(
-			"div",
-			{ class: "max-w-6xl mx-auto" },
-			html(
-				"div",
-				{ class: "text-center mb-16" },
-				html("h2", { class: "text-3xl md:text-4xl font-bold mb-4" }, "Everything you need to master your money"),
-				html(
-					"p",
-					{ class: "text-lg text-muted-foreground max-w-2xl mx-auto" },
-					"Powerful features designed for modern personal finance management.",
-				),
-			),
-			html(
-				"div",
-				{ class: "grid md:grid-cols-2 lg:grid-cols-4 gap-6" },
-				...mockFeatures.map((feature) =>
-					Card(
-						{ class: "text-center hover:border-primary/50 transition-colors" },
-						CardContent(
-							{ class: "pt-6" },
-							html(
-								"div",
-								{ class: "size-12 rounded-lg bg-primary/10 text-primary flex items-center justify-center mx-auto mb-4" },
-								feature.icon,
-							),
-							html("h3", { class: "text-lg font-semibold mb-2" }, feature.title),
-							html("p", { class: "text-sm text-muted-foreground" }, feature.description),
+					h.div
+						.class(
+							"relative col-span-12 mt-8 min-h-75 lg:col-span-7 lg:mt-0 xl:col-span-6 xl:col-start-7",
+						)
+						.children(
+							h.div
+								.attrs({
+									id: "functions-hero",
+									class:
+										"absolute inset-0 top-4 -left-28 aspect-978/678 w-[150%] sm:-top-2 sm:-left-32 md:-left-44 md:w-[150%] lg:-top-10 lg:-left-10 lg:w-[130%] xl:-left-32 xl:w-[130%]",
+								})
+								.children(
+									h.img.attrs({
+										alt: "globe wireframe",
+										class: "block h-full w-full dark:hidden",
+										src: "/images/globe-light.svg",
+										width: "400",
+										height: "400",
+									}),
+									h.img.attrs({
+										alt: "globe wireframe",
+										class: "hidden h-full w-full dark:block",
+										src: "/images/globe.svg",
+										width: "400",
+										height: "400",
+									}),
+								),
 						),
-					),
-				),
-			),
-		),
-	)
-
-	const statsSection = html(
-		"section",
-		{ class: "py-24 px-6" },
-		html(
-			"div",
-			{ class: "max-w-4xl mx-auto" },
-			html(
-				"div",
-				{ class: "grid md:grid-cols-3 gap-8 text-center" },
-				...mockStats.map((stat) =>
-					html(
-						"div",
-						null,
-						html("div", { class: "text-4xl font-bold text-primary mb-2" }, stat.value),
-						html(
-							"div",
-							{ class: "flex items-center justify-center gap-2" },
-							html("span", { class: "text-muted-foreground" }, stat.label),
-							html("span", { class: "text-sm text-success" }, `↑${stat.trend}%`),
+					h.div
+						.class("relative z-10 col-span-12 mt-4 md:mt-8 lg:mt-20 xl:mt-32")
+						.children(
+							h.div
+								.class("grid grid-cols-1 gap-4 sm:grid-cols-2 md:gap-8 lg:grid-cols-4 xl:gap-16")
+								.children(
+									highlights.map((highlight) =>
+										h.div
+											.key(highlight.title)
+											.class("flex flex-col")
+											.children(
+												h.div
+													.class("relative mb-4 w-full")
+													.children(
+														h.div
+															.class(
+																"flex h-12 w-12 items-center justify-center rounded-lg border border-primary/50 bg-primary/10 p-2",
+															)
+															.children(
+																Icon(h, { name: highlight.icon, className: "size-7 text-primary" }),
+															),
+													),
+												h.div
+													.class("flex flex-col gap-2")
+													.children(
+														h.h3.class("text-foreground text-lg").children(highlight.title),
+														h.p.class("text-muted-foreground").children(highlight.paragraph),
+													),
+											),
+									),
+								),
 						),
-					),
 				),
-			),
-		),
-	)
-
-	const ctaSection = html(
-		"section",
-		{ class: "py-24 px-6 bg-primary/5" },
-		html(
-			"div",
-			{ class: "max-w-4xl mx-auto text-center" },
-			html("h2", { class: "text-3xl md:text-4xl font-bold mb-4" }, "Start your financial journey today"),
-			html(
-				"p",
-				{ class: "text-lg text-muted-foreground mb-8" },
-				"Join thousands of users who have taken control of their finances with Plutus.",
-			),
-			`<a href="${getGoogleAuthUrl()}">${Button({ variant: "default", size: "lg" }, "Sign Up with Google")}</a>`,
-		),
-	)
-
-	const footer = html(
-		"footer",
-		{ class: "py-12 px-6 border-t border-border" },
-		html(
-			"div",
-			{ class: "max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6" },
-			html(
-				"div",
-				{ class: "flex items-center gap-2" },
-				html("span", { class: "text-xl font-bold text-primary" }, "Plutus"),
-				html("span", { class: "text-muted-foreground" }, "Personal Finance"),
-			),
-			html("p", { class: "text-sm text-muted-foreground" }, `© ${new Date().getFullYear()} Plutus. All rights reserved.`),
-		),
-	)
-
-	return html(
-		"div",
-		{ class: "min-h-screen bg-background text-foreground" },
-		heroSection,
-		featuresSection,
-		statsSection,
-		ctaSection,
-		footer,
-	)
-}
+		)

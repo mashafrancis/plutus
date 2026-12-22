@@ -1,12 +1,25 @@
 /**
- * Plutus Entry Point
- * 
- * Pure effect/ui application entry.
- * No React imports - this is a native Effect UI app.
+ * Plutus entry point.
+ *
+ * Mounts the Effect UI application through BrowserHost.
  */
-import "./styles.css"
-import { startRoot } from "./root/Root"
+import "./styles/index.css"
+import { Effect } from "effect"
+import { BrowserHost, BrowserRouter } from "effect/ui/html"
+import { App, initialRoute } from "./root/App"
+import { applyTheme, readTheme } from "./platform/theme"
+import { AppRoute } from "./route"
+
+applyTheme(readTheme())
 
 const container = document.getElementById("app") ?? document.body
+container.replaceChildren()
 
-startRoot(container)
+const program = Effect.gen(function* () {
+	const route = yield* initialRoute
+	yield* BrowserHost.mountEffect(App, { route }, container, { key: "plutus" })
+	// The mount lives for the lifetime of this scope, so keep the scope open.
+	yield* Effect.never
+}).pipe(Effect.provide(BrowserRouter.layer({ routes: AppRoute })))
+
+Effect.runFork(Effect.scoped(program))

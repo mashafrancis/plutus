@@ -10,7 +10,7 @@ Personal finance management platform built with Effect, TypeScript, and Cloudfla
 - **Cloudflare Workers** for API and sync proxy
 - **Neon Postgres** via Cloudflare Hyperdrive
 - **ElectricSQL** for real-time data sync
-- **TanStack DB** for client-side collections
+- **ElectricSQL shapes** with an HTTP API fallback for client data
 - **Tailwind CSS v4** with OKLCH tokens
 
 ## Project Structure

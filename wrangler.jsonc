@@ -10,7 +10,14 @@
     "directory": "./apps/web/dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/health"],
+    "run_worker_first": ["/api/*", "/health", "/v1/shape", "/v1/shape/*"],
+  },
+
+  // Same-origin Electric shape proxy. The browser sends its session cookie
+  // to /v1/shape on this origin, and the API Worker forwards it to the
+  // auth-gated sync Worker named by ELECTRIC_SYNC_URL.
+  "vars": {
+    "ELECTRIC_SYNC_URL": "https://sync.plutus.francismasha.dev",
   },
 
   // Hyperdrive binding for Neon Postgres

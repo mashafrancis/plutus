@@ -37,8 +37,8 @@ export const CreateAccountInput = Schema.Struct({
 	type: AccountType,
 	currency: Schema.String,
 	balance: Schema.optional(Schema.Number),
-	icon: Schema.NullOr(Schema.String),
-	color: Schema.NullOr(Schema.String),
+	icon: Schema.optional(Schema.NullOr(Schema.String)),
+	color: Schema.optional(Schema.NullOr(Schema.String)),
 })
 export type CreateAccountInput = typeof CreateAccountInput.Type
 
@@ -62,9 +62,9 @@ export const CreateTransactionInput = Schema.Struct({
 	convertedAmount: Schema.Number,
 	description: Schema.String,
 	date: Schema.String,
-	subscriptionId: Schema.NullOr(Schema.String),
-	toAccountId: Schema.NullOr(Schema.String),
-	notes: Schema.NullOr(Schema.String),
+	subscriptionId: Schema.optional(Schema.NullOr(Schema.String)),
+	toAccountId: Schema.optional(Schema.NullOr(Schema.String)),
+	notes: Schema.optional(Schema.NullOr(Schema.String)),
 })
 export type CreateTransactionInput = typeof CreateTransactionInput.Type
 
@@ -78,6 +78,7 @@ export const UpdateTransactionInput = Schema.Struct({
 	description: Schema.optional(Schema.String),
 	date: Schema.optional(Schema.String),
 	notes: Schema.optional(Schema.NullOr(Schema.String)),
+	toAccountId: Schema.optional(Schema.NullOr(Schema.String)),
 })
 export type UpdateTransactionInput = typeof UpdateTransactionInput.Type
 
@@ -91,7 +92,7 @@ export const CreateSubscriptionInput = Schema.Struct({
 	startDate: Schema.String,
 	nextRenewalDate: Schema.String,
 	status: Schema.optional(SubscriptionStatus),
-	description: Schema.NullOr(Schema.String),
+	description: Schema.optional(Schema.NullOr(Schema.String)),
 	notifyDaysBefore: Schema.optional(Schema.Number),
 	autoRenew: Schema.optional(Schema.Boolean),
 })
@@ -115,14 +116,14 @@ export type UpdateSubscriptionInput = typeof UpdateSubscriptionInput.Type
 export const CreateInvestmentInput = Schema.Struct({
 	name: Schema.String,
 	type: InvestmentType,
-	symbol: Schema.NullOr(Schema.String),
+	symbol: Schema.optional(Schema.NullOr(Schema.String)),
 	quantity: Schema.Number,
 	purchasePrice: Schema.Number,
 	currentPrice: Schema.Number,
 	currency: Schema.String,
 	purchaseDate: Schema.String,
-	accountId: Schema.NullOr(Schema.String),
-	notes: Schema.NullOr(Schema.String),
+	accountId: Schema.optional(Schema.NullOr(Schema.String)),
+	notes: Schema.optional(Schema.NullOr(Schema.String)),
 })
 export type CreateInvestmentInput = typeof CreateInvestmentInput.Type
 
@@ -144,10 +145,10 @@ export const CreateGoalInput = Schema.Struct({
 	targetAmount: Schema.Number,
 	currentAmount: Schema.optional(Schema.Number),
 	currency: Schema.String,
-	targetDate: Schema.NullOr(Schema.String),
-	accountId: Schema.NullOr(Schema.String),
-	icon: Schema.NullOr(Schema.String),
-	color: Schema.NullOr(Schema.String),
+	targetDate: Schema.optional(Schema.NullOr(Schema.String)),
+	accountId: Schema.optional(Schema.NullOr(Schema.String)),
+	icon: Schema.optional(Schema.NullOr(Schema.String)),
+	color: Schema.optional(Schema.NullOr(Schema.String)),
 })
 export type CreateGoalInput = typeof CreateGoalInput.Type
 
@@ -165,7 +166,7 @@ export const UpdateGoalInput = Schema.Struct({
 export type UpdateGoalInput = typeof UpdateGoalInput.Type
 
 export const ContributeToGoalInput = Schema.Struct({
-	amount: Schema.Number,
+	amount: Schema.Number.check(Schema.isGreaterThan(0)),
 })
 export type ContributeToGoalInput = typeof ContributeToGoalInput.Type
 
