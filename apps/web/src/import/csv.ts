@@ -1,11 +1,13 @@
-import type { ImportFailure, ImportRow, ImportType } from "./types"
+import { detectSource, tableToDraft } from "./suggest"
+import { readTable } from "./table"
+import type { ImportFailure, ImportRow, ImportType, StatementDraft, StatementSource } from "./types"
 
 export const DIME_CSV_HEADER = "Date,Note,Amount,Category,Type"
 
 export type CsvParseResult = { readonly ok: true; readonly rows: ReadonlyArray<ImportRow> } | ImportFailure
 
 /** Splits CSV text into records, honouring quoted fields, doubled quotes and line breaks inside quotes. */
-export const parseCsvRecords = (text: string): string[][] => {
+export const parseCsvRecords = (text: string, delimiter = ","): string[][] => {
 	const source = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
 	const records: string[][] = []
 	let record: string[] = []
@@ -29,7 +31,7 @@ export const parseCsvRecords = (text: string): string[][] => {
 		}
 		if (char === '"' && field.length === 0) {
 			quoted = true
-		} else if (char === ",") {
+		} else if (char === delimiter) {
 			record.push(field)
 			field = ""
 		} else if (char === "\n" || char === "\r") {
@@ -87,6 +89,27 @@ export const parseCsvAmount = (raw: string): ParsedAmount | null => {
 	return { value, negative }
 }
 
+/** Picks the delimiter that splits the most lines into the same number of fields. */
+export const detectDelimiter = (text: string): string => {
+	const lines = text
+		.split(/\r?\n/)
+		.filter((line) => line.trim().length > 0)
+		.slice(0, 30)
+	let best = ","
+	let bestScore = 0
+	for (const delimiter of [",", ";", "\t", "|"]) {
+		const counts = lines.map((line) => parseCsvRecords(line, delimiter)[0]?.length ?? 1)
+		const frequency = new Map<number, number>()
+		for (const count of counts) if (count > 1) frequency.set(count, (frequency.get(count) ?? 0) + 1)
+		const score = Math.max(0, ...[...frequency.entries()].map(([count, times]) => times * count))
+		if (score > bestScore) {
+			bestScore = score
+			best = delimiter
+		}
+	}
+	return best
+}
+
 const parseType = (raw: string | undefined): ImportType | null => {
 	const value = (raw ?? "").trim().toLowerCase()
 	if (value === "income" || value === "credit") return "income"
@@ -123,10 +146,17 @@ export const parseDimeCsv = (text: string): CsvParseResult => {
 	for (const [offset, record] of records.slice(1).entries()) {
 		const line = offset + 2
 		const date = parseCsvDate(cell(record, dateIndex))
-		if (!date) return { ok: false, error: `Line ${line}: "${cell(record, dateIndex)}" is not a date we can read.` }
+		if (!date)
+			return {
+				ok: false,
+				error: `Line ${line}: "${cell(record, dateIndex)}" is not a date we can read.`,
+			}
 		const amount = parseCsvAmount(cell(record, amountIndex))
 		if (!amount) {
-			return { ok: false, error: `Line ${line}: "${cell(record, amountIndex)}" is not an amount we can read.` }
+			return {
+				ok: false,
+				error: `Line ${line}: "${cell(record, amountIndex)}" is not an amount we can read.`,
+			}
 		}
 		if (amount.value === 0) continue
 		const declared = parseType(cell(record, typeIndex))
@@ -144,6 +174,97 @@ export const parseDimeCsv = (text: string): CsvParseResult => {
 	return { ok: true, rows }
 }
 
+const emptySource = (): StatementSource => ({
+	institution: null,
+	accountNumber: null,
+	currency: null,
+	suggestedType: "checking",
+	suggestedName: null,
+})
+
+const draftFromRows = (rows: ReadonlyArray<ImportRow>, source: StatementSource = emptySource()): StatementDraft => ({
+	source,
+	openingBalance: null,
+	closingBalance: null,
+	asOf:
+		rows
+			.map((row) => row.date)
+			.sort()
+			.at(-1) ?? null,
+	rows,
+	reconciliation: null,
+	unmatched: 0,
+})
+
+export type CsvDraftResult = { readonly ok: true; readonly draft: StatementDraft } | ImportFailure
+
+/**
+ * Reads any CSV export. Files in the Dime shape keep their exact reading.
+ * Other layouts, such as bank exports with Debit and Credit columns, preamble
+ * lines, or semicolon delimiters, go through the generic table reader.
+ */
+export const parseCsv = (text: string): CsvDraftResult => {
+	const delimiter = detectDelimiter(text)
+	const records = parseCsvRecords(text, delimiter)
+	const header = records[0]?.map((name) => name.trim().toLowerCase()) ?? []
+	const dimeShape =
+		delimiter === "," && header.includes("date") && header.includes("amount") && records[0] !== undefined
+	if (dimeShape && (header.includes("category") || header.includes("type") || header.includes("note"))) {
+		const parsed = parseDimeCsv(text)
+		if (!parsed.ok) return parsed
+		const source = detectSource(text.split(/\r?\n/).slice(0, 1).join("\n"))
+		return {
+			ok: true,
+			draft: draftFromRows(parsed.rows, {
+				...source,
+				suggestedType: "checking",
+				institution: null,
+				suggestedName: null,
+			}),
+		}
+	}
+
+	let offset = 0
+	const grid = records.map((record, rowIndex) => {
+		void rowIndex
+		return record.map((field, position) => {
+			const start = offset
+			offset += field.length + 1
+			return { text: field.trim(), start, end: start + field.length, position }
+		})
+	})
+	// CSV cells map to columns by index, so give each cell the position of its column.
+	const positioned = grid.map((record) =>
+		record.map((cell) => ({
+			text: cell.text,
+			start: cell.position * 1000,
+			end: cell.position * 1000 + cell.text.length,
+		})),
+	)
+	const table = readTable(positioned, { layout: false, timeZone: "utc", keepDateOnlyUtc: true })
+	if (!table.ok) {
+		if (dimeShape) {
+			const parsed = parseDimeCsv(text)
+			if (!parsed.ok) return parsed
+		}
+		const hasHeader = records.some((record) => record.some((cell) => /^date$/i.test(cell.trim())))
+		return hasHeader
+			? { ok: false, error: "The CSV needs Date and Amount columns, like the sample file." }
+			: {
+					ok: false,
+					error:
+						table.error === "The table has no transactions."
+							? "The CSV file has no transactions."
+							: "The CSV needs Date and Amount columns, like the sample file.",
+				}
+	}
+	if (table.value.rows.length === 0) return { ok: false, error: "The CSV file has no transactions." }
+
+	// Keep the Dime timestamp rules for ISO dates that carry a time or offset.
+	const draft = tableToDraft(table.value, text)
+	return { ok: true, draft }
+}
+
 const pad = (n: number) => String(n).padStart(2, "0")
 
 /** "2023-09-26T14:42:00.000Z" -> "2023-09-26 14:42:00 +0000" */
@@ -155,8 +276,7 @@ export const toDimeDate = (iso: string): string => {
 	)
 }
 
-const csvField = (value: string): string =>
-	/[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
+const csvField = (value: string): string => (/[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value)
 
 export const toDimeCsv = (rows: ReadonlyArray<ImportRow>): string =>
 	[

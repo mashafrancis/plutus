@@ -172,13 +172,18 @@ export const data = {
 }
 
 export interface ImportDataRequest {
-	accountId: string
+	accountId?: string
+	account?: { _tag: "existing"; id: string } | { _tag: "new"; name: string; type: Account["type"]; currency: string }
+	fundingAccountId?: string | null
+	openingBalance?: number | null
+	institution?: string | null
+	holding?: { name: string; type: Investment["type"]; asOf: string } | null
 	rows: {
 		date: string
 		note: string
 		amount: number
 		category: string
-		type: "income" | "expense"
+		type: "income" | "expense" | "deposit" | "withdrawal"
 	}[]
 	subscriptions: {
 		name: string
@@ -195,6 +200,14 @@ export interface ImportDataResult {
 	subscriptionsCreated: number
 	subscriptionsMatched: number
 	subscriptionsLinked: number
+	accountId: string
+	accountName: string
+	accountCreated: boolean
+	openingBalanceApplied: boolean
+	transfersMatched: number
+	transfersCreated: number
+	holdingUpdated: boolean
+	balance: number
 }
 
 export interface ExportTransaction {

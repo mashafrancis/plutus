@@ -3,13 +3,19 @@
  * when a PDF is chosen, and the password stays on this device.
  */
 import { reconstructLines, type TextRun } from "./lines"
-import { statementTextToRows, type StatementResult } from "./statement"
+import { statementTextToRows } from "./statement"
+import { tableToDraft } from "./suggest"
+import { readLayoutTable } from "./table"
+import type { ImportFailure, StatementDraft } from "./types"
 
 export type PdfReadResult =
 	| { readonly _tag: "NeedsPassword" }
 	| { readonly _tag: "WrongPassword" }
 	| { readonly _tag: "Failed"; readonly message: string }
-	| { readonly _tag: "Parsed"; readonly result: StatementResult }
+	| {
+			readonly _tag: "Parsed"
+			readonly result: { readonly ok: true; readonly draft: StatementDraft } | ImportFailure
+	  }
 
 interface PdfTextItem {
 	readonly str: string
@@ -58,8 +64,7 @@ export const readPdfText = async (
 	let passwordState: "NeedsPassword" | "WrongPassword" | null = null
 	const passwordNeeded = new Promise<null>((resolve) => {
 		task.onPassword = (_update: unknown, reason: number) => {
-			passwordState =
-				reason === pdfjs.PasswordResponses.INCORRECT_PASSWORD ? "WrongPassword" : "NeedsPassword"
+			passwordState = reason === pdfjs.PasswordResponses.INCORRECT_PASSWORD ? "WrongPassword" : "NeedsPassword"
 			resolve(null)
 		}
 	})
@@ -98,8 +103,64 @@ export const readPdfText = async (
 	}
 }
 
+const MPESA_TABLE = /Receipt No\.?\s+Completion Time\s+Details/
+
+export const formatCentsText = (value: number): string =>
+	(value / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+/** Converts the M-PESA parser result into the draft shape shared by every import. */
+export const mpesaDraft = (text: string): { readonly ok: true; readonly draft: StatementDraft } | ImportFailure => {
+	const result = statementTextToRows(text)
+	if (!result.ok) return result
+	const { reconciliation } = result
+	return {
+		ok: true,
+		draft: {
+			source: {
+				institution: "M-PESA",
+				accountNumber: null,
+				currency: "KES",
+				suggestedType: "checking",
+				suggestedName: "MPESA",
+			},
+			openingBalance: null,
+			closingBalance: null,
+			asOf:
+				result.rows
+					.map((row) => row.date)
+					.sort()
+					.at(-1) ?? null,
+			rows: result.rows,
+			reconciliation: {
+				reconciled: reconciliation.reconciled,
+				detail: reconciliation.reconciled
+					? `Totals match the statement summary. Paid in ${formatCentsText(reconciliation.summaryPaidInCents)}, paid out ${formatCentsText(reconciliation.summaryPaidOutCents)}.`
+					: `Totals differ from the statement summary. Read paid in ${formatCentsText(reconciliation.computedPaidInCents)} of ${formatCentsText(reconciliation.summaryPaidInCents)}, paid out ${formatCentsText(reconciliation.computedPaidOutCents)} of ${formatCentsText(reconciliation.summaryPaidOutCents)}.`,
+			},
+			unmatched: result.unmatched,
+		},
+	}
+}
+
+/** Reads statement text from any PDF. M-PESA statements keep their dedicated parser. */
+export const statementTextToDraft = (
+	text: string,
+): { readonly ok: true; readonly draft: StatementDraft } | ImportFailure => {
+	if (MPESA_TABLE.test(text) && /DETAILED STATEMENT/.test(text)) return mpesaDraft(text)
+	const table = readLayoutTable(text)
+	if (!table.ok) {
+		return {
+			ok: false,
+			error: "No statement table was found in this PDF. It needs a table with dates and amounts or balances.",
+		}
+	}
+	const draft = tableToDraft(table.value, text)
+	if (draft.rows.length === 0) return { ok: false, error: "The statement has no transactions to import." }
+	return { ok: true, draft }
+}
+
 export const readStatementPdf = async (bytes: Uint8Array, password?: string): Promise<PdfReadResult> => {
 	const extracted = await readPdfText(bytes, password)
 	if (extracted._tag !== "Text") return extracted
-	return { _tag: "Parsed", result: statementTextToRows(extracted.text) }
+	return { _tag: "Parsed", result: statementTextToDraft(extracted.text) }
 }

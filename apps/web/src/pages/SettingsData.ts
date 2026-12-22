@@ -8,39 +8,70 @@ import { Effect, Schema } from "effect"
 import type { View } from "effect/ui"
 import { Command, UiSchema } from "effect/ui"
 import type { Html } from "effect/ui/html"
-import {
-	accounts,
-	data,
-	type Account,
-	type ExportTransaction,
-	type ImportDataResult,
-} from "../data/client"
-import { parseDimeCsv } from "../import/csv"
+import { accounts, categories, data, type Account, type ExportTransaction, type ImportDataResult } from "../data/client"
+import { parseCsv } from "../import/csv"
+import { matchAccount } from "../import/suggest"
+import type { ImportType, StatementDraft } from "../import/types"
 import { buildPdfReport, downloadText, exportFileName, exportToCsv } from "../import/export"
-import {
-	detectSubscriptions,
-	FREQUENCY_OPTIONS,
-	isFrequency,
-} from "../import/subscriptions"
-import { formatCents } from "../import/statement"
-import type { ImportRow } from "../import/types"
-import { Icon, type IconName } from "../kit/Icon"
+import { detectSubscriptions, isFrequency } from "../import/subscriptions"
+import { Icon } from "../kit/Icon"
 import { Button } from "../kit/primitives/Button"
-import { CheckboxView, NativeSelect } from "../kit/primitives/Controls"
 import { DialogView } from "../kit/primitives/Dialog"
 import { Alert } from "../kit/primitives/EmptyState"
 import { Input, Label } from "../kit/primitives/Input"
-import { formatCurrency } from "../kit/format"
 import { errorMessage } from "./data"
+import { importContent, importFooter, plural } from "./SettingsImport"
 
-const FILE_INPUT_ID = "plutus-import-file"
+export const FILE_INPUT_ID = "plutus-import-file"
 
 const ImportRowSchema = Schema.Struct({
 	date: Schema.String,
 	note: Schema.String,
 	amount: Schema.Number,
 	category: Schema.String,
-	type: Schema.Literals(["income", "expense"]),
+	type: Schema.Literals(["income", "expense", "deposit", "withdrawal"]),
+})
+
+export const NEW_ACCOUNT = "__new__"
+export const NO_FUNDING = "__none__"
+
+const AccountTypeSchema = Schema.Literals(["checking", "savings", "credit", "cash", "investment"])
+
+const ImportAccount = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	currency: Schema.String,
+	type: AccountTypeSchema,
+})
+
+const SourceSchema = Schema.Struct({
+	institution: Schema.NullOr(Schema.String),
+	currency: Schema.NullOr(Schema.String),
+	suggestedType: AccountTypeSchema,
+	suggestedName: Schema.NullOr(Schema.String),
+})
+
+const GroupEdit = Schema.Struct({
+	key: Schema.String,
+	category: Schema.String,
+	type: Schema.Literals(["income", "expense", "deposit", "withdrawal"]),
+})
+
+const ImportResultSchema = Schema.Struct({
+	imported: Schema.Number,
+	skipped: Schema.Number,
+	categoriesCreated: Schema.Number,
+	subscriptionsCreated: Schema.Number,
+	subscriptionsMatched: Schema.Number,
+	subscriptionsLinked: Schema.Number,
+	accountId: Schema.String,
+	accountName: Schema.String,
+	accountCreated: Schema.Boolean,
+	openingBalanceApplied: Schema.Boolean,
+	transfersMatched: Schema.Number,
+	transfersCreated: Schema.Number,
+	holdingUpdated: Schema.Boolean,
+	balance: Schema.Number,
 })
 
 const SubscriptionChoice = Schema.Struct({
@@ -54,10 +85,7 @@ type SubscriptionChoice = typeof SubscriptionChoice.Type
 
 const Reconciliation = Schema.Struct({
 	reconciled: Schema.Boolean,
-	summaryPaidInCents: Schema.Number,
-	summaryPaidOutCents: Schema.Number,
-	computedPaidInCents: Schema.Number,
-	computedPaidOutCents: Schema.Number,
+	detail: Schema.String,
 })
 
 export const DataModel = Schema.Struct({
@@ -70,19 +98,20 @@ export const DataModel = Schema.Struct({
 	subscriptions: Schema.Array(SubscriptionChoice),
 	reconciliation: Schema.NullOr(Reconciliation),
 	unmatched: Schema.Number,
+	/** An account id, or NEW_ACCOUNT to create `newAccountName`. */
 	accountId: Schema.String,
-	importAccounts: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, currency: Schema.String })),
+	importAccounts: Schema.Array(ImportAccount),
+	newAccountName: Schema.String,
+	newAccountType: AccountTypeSchema,
+	source: Schema.NullOr(SourceSchema),
+	openingBalance: Schema.NullOr(Schema.Number),
+	closingBalance: Schema.NullOr(Schema.Number),
+	asOf: Schema.NullOr(Schema.String),
+	fundingAccountId: Schema.String,
+	groupEdits: Schema.Array(GroupEdit),
+	categoryNames: Schema.Array(Schema.Struct({ name: Schema.String, type: Schema.Literals(["income", "expense"]) })),
 	error: Schema.NullOr(Schema.String),
-	result: Schema.NullOr(
-		Schema.Struct({
-			imported: Schema.Number,
-			skipped: Schema.Number,
-			categoriesCreated: Schema.Number,
-			subscriptionsCreated: Schema.Number,
-			subscriptionsMatched: Schema.Number,
-			subscriptionsLinked: Schema.Number,
-		}),
-	),
+	result: Schema.NullOr(ImportResultSchema),
 	exporting: Schema.NullOr(Schema.Literals(["csv", "pdf"])),
 	eraseConfirm: Schema.String,
 	erasing: Schema.Boolean,
@@ -102,23 +131,27 @@ export const DataMessage = UiSchema.TaggedEnum({
 		rows: Schema.Array(ImportRowSchema),
 		reconciliation: Schema.NullOr(Reconciliation),
 		unmatched: Schema.Number,
-		accounts: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, currency: Schema.String })),
+		accounts: Schema.Array(ImportAccount),
 		accountId: Schema.String,
+		newAccountName: Schema.String,
+		newAccountType: AccountTypeSchema,
+		source: Schema.NullOr(SourceSchema),
+		openingBalance: Schema.NullOr(Schema.Number),
+		closingBalance: Schema.NullOr(Schema.Number),
+		asOf: Schema.NullOr(Schema.String),
+		fundingAccountId: Schema.String,
+		categoryNames: Schema.Array(Schema.Struct({ name: Schema.String, type: Schema.Literals(["income", "expense"]) })),
 	},
 	ImportAccountChanged: { value: Schema.String },
+	NewAccountNameChanged: { value: Schema.String },
+	NewAccountTypeChanged: { value: Schema.String },
+	FundingAccountChanged: { value: Schema.String },
+	GroupCategoryChanged: { key: Schema.String, value: Schema.String },
+	GroupTypeChanged: { key: Schema.String, value: Schema.String },
 	SubscriptionToggled: { index: Schema.Number, checked: Schema.Boolean },
 	SubscriptionFrequencyChanged: { index: Schema.Number, value: Schema.String },
 	ConfirmImport: {},
-	ImportFinished: {
-		result: Schema.Struct({
-			imported: Schema.Number,
-			skipped: Schema.Number,
-			categoriesCreated: Schema.Number,
-			subscriptionsCreated: Schema.Number,
-			subscriptionsMatched: Schema.Number,
-			subscriptionsLinked: Schema.Number,
-		}),
-	},
+	ImportFinished: { result: ImportResultSchema },
 	DataFailed: { message: Schema.String },
 	ExportCsv: {},
 	ExportPdf: {},
@@ -141,6 +174,15 @@ export const initialDataModel = (): DataModel => ({
 	unmatched: 0,
 	accountId: "",
 	importAccounts: [],
+	newAccountName: "",
+	newAccountType: "checking",
+	source: null,
+	openingBalance: null,
+	closingBalance: null,
+	asOf: null,
+	fundingAccountId: NO_FUNDING,
+	groupEdits: [],
+	categoryNames: [],
 	error: null,
 	result: null,
 	exporting: null,
@@ -157,22 +199,60 @@ let pendingPdf: Uint8Array | null = null
 
 const loadAccounts = async (): Promise<ReadonlyArray<Account>> => (await accounts.list()).accounts
 
-const parsedMessage = async (
-	rows: ReadonlyArray<ImportRow>,
-	reconciliation: DataModel["reconciliation"],
-	unmatched: number,
-	defaultAccountId: string | null,
-): Promise<ParentDataMessage> => {
-	const list = await loadAccounts()
-	const preferred =
-		list.find((account) => account.id === defaultAccountId)?.id ?? list[0]?.id ?? ""
+const isAccountType = (value: string): value is DataModel["newAccountType"] =>
+	["checking", "savings", "credit", "cash", "investment"].includes(value)
+
+const parsedMessage = async (draft: StatementDraft, defaultAccountId: string | null): Promise<ParentDataMessage> => {
+	const [list, categoryList] = await Promise.all([
+		loadAccounts(),
+		categories.list().then(
+			(response) => response.categories,
+			() => [],
+		),
+	])
+	const { source } = draft
+	const matched = matchAccount(source, list)
+	const fallback = list.find((account) => account.id === defaultAccountId)?.id ?? list[0]?.id ?? NEW_ACCOUNT
+	let accountId = fallback
+	if (matched) accountId = matched.id
+	else if (source.suggestedName && source.suggestedType === "investment") accountId = NEW_ACCOUNT
+	else if (source.institution === "M-PESA") {
+		accountId = list.find((account) => /m-?pesa/i.test(account.name))?.id ?? fallback
+	}
+
+	const categoryNames = new Map<string, { name: string; type: "income" | "expense" }>()
+	for (const category of categoryList) {
+		categoryNames.set(`${category.type}:${category.name.toLowerCase()}`, {
+			name: category.name,
+			type: category.type,
+		})
+	}
+
 	return toParent(
 		DataMessage.FileParsed({
-			rows: [...rows],
-			reconciliation,
-			unmatched,
-			accounts: list.map((account) => ({ id: account.id, name: account.name, currency: account.currency })),
-			accountId: preferred,
+			rows: [...draft.rows],
+			reconciliation: draft.reconciliation,
+			unmatched: draft.unmatched,
+			accounts: list.map((account) => ({
+				id: account.id,
+				name: account.name,
+				currency: account.currency,
+				type: account.type,
+			})),
+			accountId,
+			newAccountName: source.suggestedName ?? "",
+			newAccountType: source.suggestedType,
+			source: {
+				institution: source.institution,
+				currency: source.currency,
+				suggestedType: source.suggestedType,
+				suggestedName: source.suggestedName,
+			},
+			openingBalance: draft.openingBalance,
+			closingBalance: draft.closingBalance,
+			asOf: draft.asOf,
+			fundingAccountId: NO_FUNDING,
+			categoryNames: [...categoryNames.values()],
 		}),
 	)
 }
@@ -194,12 +274,7 @@ const readPdf = async (
 		case "Parsed": {
 			if (!outcome.result.ok) return toParent(DataMessage.DataFailed({ message: outcome.result.error }))
 			pendingPdf = null
-			return parsedMessage(
-				outcome.result.rows,
-				outcome.result.reconciliation,
-				outcome.result.unmatched,
-				defaultAccountId,
-			)
+			return parsedMessage(outcome.result.draft, defaultAccountId)
 		}
 	}
 }
@@ -217,15 +292,15 @@ const ReadFile = Command.make(
 				const lower = name.toLowerCase()
 				if (lower.endsWith(".csv") || file.type === "text/csv") {
 					pendingPdf = null
-					const parsed = parseDimeCsv(await file.text())
+					const parsed = parseCsv(await file.text())
 					if (!parsed.ok) return toParent(DataMessage.DataFailed({ message: parsed.error }))
-					return await parsedMessage(parsed.rows, null, 0, defaultAccountId)
+					return await parsedMessage(parsed.draft, defaultAccountId)
 				}
 				if (lower.endsWith(".pdf") || file.type === "application/pdf") {
 					pendingPdf = new Uint8Array(await file.arrayBuffer())
 					return await readPdf(pendingPdf, undefined, defaultAccountId)
 				}
-				return toParent(DataMessage.DataFailed({ message: "Choose a CSV file or an M-PESA statement PDF." }))
+				return toParent(DataMessage.DataFailed({ message: "Choose a CSV file or a statement PDF." }))
 			} catch (error) {
 				return toParent(DataMessage.DataFailed({ message: errorMessage(error) }))
 			}
@@ -246,20 +321,71 @@ const UnlockPdf = Command.make(
 		}),
 )
 
+export const groupKey = (row: { readonly note: string; readonly type: string }): string =>
+	`${row.type}:${row.note.trim().toLowerCase()}`
+
+const isImportType = (value: string): value is ImportType =>
+	value === "income" || value === "expense" || value === "deposit" || value === "withdrawal"
+
+/** Applies the category and kind edits made per group in the preview. */
+export const applyGroupEdits = (
+	rows: ReadonlyArray<typeof ImportRowSchema.Type>,
+	edits: ReadonlyArray<typeof GroupEdit.Type>,
+): Array<typeof ImportRowSchema.Type> =>
+	rows.map((row) => {
+		const edit = edits.find((item) => item.key === groupKey(row))
+		if (!edit) return row
+		return { ...row, category: edit.category.trim() || row.category, type: edit.type }
+	})
+
+export const targetAccountType = (model: DataModel): DataModel["newAccountType"] | null =>
+	model.accountId === NEW_ACCOUNT
+		? model.newAccountType
+		: (model.importAccounts.find((account) => account.id === model.accountId)?.type ?? null)
+
 const RunImport = Command.make(
 	"RunImport",
 	{
 		args: {
-			accountId: Schema.String,
-			rows: Schema.Array(ImportRowSchema),
-			subscriptions: Schema.Array(SubscriptionChoice),
+			model: DataModel,
 		},
 	},
-	({ accountId, rows, subscriptions }) =>
+	({ model }) =>
 		Effect.promise(async () => {
 			try {
+				const rows = applyGroupEdits(model.rows, model.groupEdits)
+				const subscriptions = model.subscriptions
+				const account =
+					model.accountId === NEW_ACCOUNT
+						? ({
+								_tag: "new",
+								name: model.newAccountName.trim(),
+								type: model.newAccountType,
+								currency: model.source?.currency ?? "KES",
+							} as const)
+						: ({ _tag: "existing", id: model.accountId } as const)
+				const investment = targetAccountType(model) === "investment"
+				const fundingAccountId =
+					model.fundingAccountId === NO_FUNDING || model.fundingAccountId === model.accountId
+						? null
+						: model.fundingAccountId
+				const holdingName =
+					model.accountId === NEW_ACCOUNT
+						? model.newAccountName.trim()
+						: (model.importAccounts.find((item) => item.id === model.accountId)?.name ?? "Investment")
 				const { result } = await data.import({
-					accountId,
+					account,
+					fundingAccountId,
+					openingBalance: model.openingBalance,
+					institution: model.source?.institution ?? null,
+					holding:
+						investment && model.source?.suggestedType === "investment"
+							? {
+									name: holdingName,
+									type: /sacco/i.test(model.source?.institution ?? "") ? "other" : "mutual_fund",
+									asOf: model.asOf ?? new Date().toISOString(),
+								}
+							: null,
 					rows: [...rows],
 					subscriptions: subscriptions
 						.filter((subscription) => subscription.include)
@@ -344,10 +470,9 @@ export const updateData = (
 			pendingPdf = null
 			return next({ ...model, dialog: "none", password: "", eraseConfirm: "" })
 		case "FileChosen":
-			return next(
-				{ ...model, step: "reading", fileName: message.name, error: null, passwordError: null },
-				[ReadFile.make({ name: message.name, defaultAccountId: context.defaultAccountId })],
-			)
+			return next({ ...model, step: "reading", fileName: message.name, error: null, passwordError: null }, [
+				ReadFile.make({ name: message.name, defaultAccountId: context.defaultAccountId }),
+			])
 		case "PdfNeedsPassword":
 			return next({
 				...model,
@@ -377,9 +502,59 @@ export const updateData = (
 				unmatched: message.unmatched,
 				importAccounts: message.accounts,
 				accountId: message.accountId,
+				newAccountName: message.newAccountName,
+				newAccountType: message.newAccountType,
+				source: message.source,
+				openingBalance: message.openingBalance,
+				closingBalance: message.closingBalance,
+				asOf: message.asOf,
+				fundingAccountId: message.fundingAccountId,
+				groupEdits: [],
+				categoryNames: message.categoryNames,
 			})
 		case "ImportAccountChanged":
-			return next({ ...model, accountId: message.value })
+			return next({
+				...model,
+				accountId: message.value,
+				fundingAccountId: model.fundingAccountId === message.value ? NO_FUNDING : model.fundingAccountId,
+			})
+		case "NewAccountNameChanged":
+			return next({ ...model, newAccountName: message.value })
+		case "NewAccountTypeChanged":
+			return next({
+				...model,
+				newAccountType: isAccountType(message.value) ? message.value : model.newAccountType,
+			})
+		case "FundingAccountChanged":
+			return next({ ...model, fundingAccountId: message.value || NO_FUNDING })
+		case "GroupCategoryChanged": {
+			const group = model.rows.find((row) => groupKey(row) === message.key)
+			if (!group) return next(model)
+			const existing = model.groupEdits.find((edit) => edit.key === message.key)
+			const edit = {
+				key: message.key,
+				category: message.value,
+				type: existing?.type ?? group.type,
+			}
+			return next({
+				...model,
+				groupEdits: [...model.groupEdits.filter((item) => item.key !== message.key), edit],
+			})
+		}
+		case "GroupTypeChanged": {
+			const group = model.rows.find((row) => groupKey(row) === message.key)
+			if (!group || !isImportType(message.value)) return next(model)
+			const existing = model.groupEdits.find((edit) => edit.key === message.key)
+			const edit = {
+				key: message.key,
+				category: existing?.category ?? group.category,
+				type: message.value,
+			}
+			return next({
+				...model,
+				groupEdits: [...model.groupEdits.filter((item) => item.key !== message.key), edit],
+			})
+		}
 		case "SubscriptionToggled":
 			return next({
 				...model,
@@ -398,20 +573,22 @@ export const updateData = (
 			})
 		case "ConfirmImport":
 			if (!model.accountId) return next({ ...model, error: "Choose the account to import into." })
-			return next({ ...model, step: "importing", error: null }, [
-				RunImport.make({
-					accountId: model.accountId,
-					rows: model.rows,
-					subscriptions: model.subscriptions,
-				}),
-			])
+			if (model.accountId === NEW_ACCOUNT && model.newAccountName.trim().length === 0) {
+				return next({ ...model, error: "Enter a name for the new account." })
+			}
+			return next({ ...model, step: "importing", error: null }, [RunImport.make({ model })])
 		case "ImportFinished":
 			return next({ ...model, step: "done", result: message.result satisfies ImportDataResult })
 		case "DataFailed":
 			return next({
 				...model,
 				error: message.message,
-				step: model.step === "reading" || model.step === "importing" ? (model.step === "importing" ? "preview" : "choose") : model.step,
+				step:
+					model.step === "reading" || model.step === "importing"
+						? model.step === "importing"
+							? "preview"
+							: "choose"
+						: model.step,
 				exporting: null,
 				erasing: false,
 			})
@@ -421,7 +598,7 @@ export const updateData = (
 			// Open the window inside the click so the browser treats it as user-initiated.
 			printWindow = window.open("", "_blank")
 			if (printWindow) {
-				printWindow.document.write("<p style=\"font-family:sans-serif\">Preparing your report…</p>")
+				printWindow.document.write('<p style="font-family:sans-serif">Preparing your report…</p>')
 			}
 			return next({ ...model, exporting: "pdf", error: null }, [RunExport.make({ format: "pdf" })])
 		case "ExportFinished":
@@ -442,266 +619,6 @@ export const exportMessage = (format: "csv" | "pdf", count: number): string =>
 		? `Exported ${plural(count, "transaction")} to CSV.`
 		: "The report opened in a new tab. Choose Save as PDF in the print dialog."
 
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`
-
-const explainer = <M>(h: Html.H<M>, icon: IconName, title: string, description: string) =>
-	h.div.class("flex items-start gap-3").children(
-		h.div
-			.class(
-				"flex size-10 shrink-0 items-center justify-center rounded-xl border bg-background text-foreground shadow-xs",
-			)
-			.children(Icon(h, { name: icon, className: "size-5" })),
-		h.div.children(
-			h.p.class("font-semibold").children(title),
-			h.p.class("text-muted-foreground text-sm").children(description),
-		),
-	)
-
-const importContent = <M>(h: Html.H<M>, model: DataModel, toMessage: (message: DataMessage) => M) => {
-	switch (model.step) {
-		case "choose":
-			return [
-				h.p
-					.class("text-muted-foreground")
-					.children(
-						"Bring in your history from a spreadsheet, another app, or an M-PESA statement PDF. Plutus reads CSV files and works out the columns for you.",
-					),
-				h.div
-					.class("flex flex-col gap-4")
-					.children(
-						explainer(h, "calendar", "Date", "Any common format, with or without a time."),
-						explainer(h, "currency-dollar", "Amount", "Currency symbols, separators and negative amounts are fine."),
-						explainer(h, "squares-four", "Category", "Matched to your categories, or created for you."),
-						explainer(h, "note-pencil", "Note", "Optional."),
-					),
-				model.error ? Alert(h, { tone: "error", message: model.error }) : null,
-			]
-		case "reading":
-			return [
-				h.div
-					.class("flex items-center gap-2 text-muted-foreground")
-					.children(
-						h.div.class("animate-spin").children(Icon(h, { name: "spinner" })),
-						`Reading ${model.fileName || "file"}…`,
-					),
-			]
-		case "password":
-			return [
-				h.form
-					.class("flex flex-col gap-3")
-					.on("submit", toMessage(DataMessage.SubmitPassword()))
-					.children(
-						h.p
-							.class("text-muted-foreground")
-							.children(
-								`${model.fileName} is password protected. Enter its password to unlock it. The password and the file stay on this device.`,
-							),
-						Label(h, { for: "pdf-password" }, ["PDF password"]),
-						Input(h, {
-							name: "pdf-password",
-							id: "pdf-password",
-							type: "password",
-							value: model.password,
-							onInput: (value) => toMessage(DataMessage.PasswordChanged({ value })),
-						}).attrs({ autocomplete: "off", autocapitalize: "off", spellcheck: "false", autofocus: "" }),
-						model.passwordError ? Alert(h, { tone: "error", message: model.passwordError }) : null,
-						h.button.attrs({ type: "submit", class: "hidden", tabindex: "-1", "aria-hidden": "true" }),
-					),
-			]
-		case "preview":
-		case "importing": {
-			const income = model.rows.filter((row) => row.type === "income")
-			const expenses = model.rows.filter((row) => row.type === "expense")
-			const sum = (rows: ReadonlyArray<ImportRow>) => rows.reduce((total, row) => total + row.amount, 0)
-			const account = model.importAccounts.find((item) => item.id === model.accountId)
-			const currency = account?.currency ?? "KES"
-			const reconciliation = model.reconciliation
-			return [
-				h.div
-					.class("grid grid-cols-2 gap-3")
-					.children(
-						h.div
-							.class("rounded-lg border p-3")
-							.children(
-								h.p.class("text-muted-foreground text-xs").children(`Income · ${plural(income.length, "row")}`),
-								h.p.class("font-semibold text-success").children(formatCurrency(sum(income), currency)),
-							),
-						h.div
-							.class("rounded-lg border p-3")
-							.children(
-								h.p.class("text-muted-foreground text-xs").children(`Expenses · ${plural(expenses.length, "row")}`),
-								h.p.class("font-semibold text-destructive").children(formatCurrency(sum(expenses), currency)),
-							),
-					),
-				reconciliation
-					? Alert(h, {
-							tone: reconciliation.reconciled ? "success" : "info",
-							message: reconciliation.reconciled
-								? `Totals match the statement summary. Paid in ${formatCents(reconciliation.summaryPaidInCents)}, paid out ${formatCents(reconciliation.summaryPaidOutCents)}.`
-								: `Totals differ from the statement summary. Read paid in ${formatCents(reconciliation.computedPaidInCents)} of ${formatCents(reconciliation.summaryPaidInCents)}, paid out ${formatCents(reconciliation.computedPaidOutCents)} of ${formatCents(reconciliation.summaryPaidOutCents)}.`,
-						})
-					: null,
-				model.unmatched > 0
-					? h.p
-							.class("text-muted-foreground text-sm")
-							.children(`${plural(model.unmatched, "transaction")} matched no category rule and went to Other.`)
-					: null,
-				model.importAccounts.length > 0
-					? h.div
-							.class("flex flex-col gap-2")
-							.children(
-								Label(h, { for: "import-account" }, ["Import into account"]),
-								NativeSelect(h, {
-									name: "import-account",
-									value: model.accountId,
-									options: model.importAccounts.map((item) => ({
-										value: item.id,
-										label: `${item.name} (${item.currency})`,
-									})),
-									disabled: model.step === "importing",
-									onChange: (value) => toMessage(DataMessage.ImportAccountChanged({ value })),
-								}),
-							)
-					: Alert(h, {
-							tone: "error",
-							message: "Create an account on the Accounts page before importing.",
-						}),
-				model.subscriptions.length > 0
-					? h.div
-							.class("flex flex-col gap-2")
-							.children(
-								h.p.class("font-medium").children(`Detected subscriptions (${model.subscriptions.length})`),
-								h.p
-									.class("text-muted-foreground text-sm")
-									.children("Untick any that are not subscriptions. Ticked ones are added and linked to their charges."),
-								h.div
-									.class("flex max-h-56 flex-col gap-3 overflow-y-auto rounded-lg border p-3")
-									.children(
-										model.subscriptions.map((subscription, index) =>
-											h.div
-												.key(subscription.name)
-												.class("flex items-center justify-between gap-3")
-												.children(
-													CheckboxView(h, {
-														key: `subscription-${index}`,
-														checked: subscription.include,
-														label: subscription.name,
-														description: `${formatCurrency(subscription.amount, currency)} · ${plural(subscription.rowIndexes.length, "charge")}`,
-														onToggle: (checked) =>
-															toMessage(DataMessage.SubscriptionToggled({ index, checked })),
-													}),
-													h.div.class("w-32 shrink-0").children(
-														NativeSelect(h, {
-															name: `subscription-frequency-${index}`,
-															value: subscription.frequency,
-															options: FREQUENCY_OPTIONS,
-															disabled: !subscription.include || model.step === "importing",
-															onChange: (value) =>
-																toMessage(
-																	DataMessage.SubscriptionFrequencyChanged({ index, value }),
-																),
-														}),
-													),
-												),
-										),
-									),
-							)
-					: null,
-				h.p
-					.class("text-muted-foreground text-xs")
-					.children("Transactions already in the account with the same date, amount and note are skipped."),
-				model.error ? Alert(h, { tone: "error", message: model.error }) : null,
-			]
-		}
-		case "done": {
-			const result = model.result
-			if (!result) return []
-			const subscriptionCount = result.subscriptionsCreated + result.subscriptionsMatched
-			return [
-				Alert(h, {
-					tone: "success",
-					message: `Imported ${plural(result.imported, "transaction")}.`,
-				}),
-				h.ul
-					.class("flex list-disc flex-col gap-1 pl-5 text-muted-foreground text-sm")
-					.children(
-						h.li.children(`${plural(result.skipped, "duplicate")} skipped`),
-						h.li.children(
-							`${result.categoriesCreated} ${result.categoriesCreated === 1 ? "category" : "categories"} created`,
-						),
-						subscriptionCount > 0
-							? h.li.children(
-									`${plural(result.subscriptionsCreated, "subscription")} added, ${result.subscriptionsMatched} matched to existing ones, ${plural(result.subscriptionsLinked, "charge")} linked`,
-								)
-							: null,
-					),
-			]
-		}
-	}
-}
-
-const importFooter = <M>(h: Html.H<M>, model: DataModel, toMessage: (message: DataMessage) => M) => {
-	const close = Button(h, { variant: "outline" }, [model.step === "done" ? "Done" : "Cancel"]).on(
-		"click",
-		toMessage(DataMessage.CloseDataDialog()),
-	)
-	switch (model.step) {
-		case "choose":
-			return [
-				h.a
-					.attrs({
-						href: "/sample-import.csv",
-						download: "sample-import.csv",
-						class:
-							"inline-flex h-8 items-center justify-center rounded-lg bg-muted px-3 font-medium text-sm hover:bg-muted/80",
-					})
-					.children("Get a Sample File"),
-				h.label
-					.attrs({
-						for: FILE_INPUT_ID,
-						class:
-							"inline-flex h-8 cursor-pointer items-center justify-center rounded-lg bg-primary px-3 font-medium text-primary-foreground text-sm hover:bg-primary/80",
-					})
-					.children("Choose CSV or PDF File"),
-				h.input
-					.attrs({
-						id: FILE_INPUT_ID,
-						type: "file",
-						accept: ".csv,.pdf,text/csv,application/pdf",
-						class: "sr-only",
-						tabindex: "-1",
-					})
-					.on("change", ((event: { readonly target?: EventTarget | null }) => {
-						const target = event.target ?? document.getElementById(FILE_INPUT_ID)
-						const name = target instanceof HTMLInputElement ? (target.files?.[0]?.name ?? "") : ""
-						return toMessage(DataMessage.FileChosen({ name }))
-					}) as never),
-				close,
-			]
-		case "password":
-			return [
-				close,
-				Button(h, { disabled: model.password.length === 0 }, ["Unlock"]).on(
-					"click",
-					toMessage(DataMessage.SubmitPassword()),
-				),
-			]
-		case "preview":
-		case "importing":
-			return [
-				close,
-				Button(
-					h,
-					{ disabled: model.step === "importing" || !model.accountId || model.rows.length === 0 },
-					[model.step === "importing" ? "Importing…" : `Import ${plural(model.rows.length, "transaction")}`],
-				).on("click", toMessage(DataMessage.ConfirmImport())),
-			]
-		case "reading":
-		case "done":
-			return [close]
-	}
-}
-
 export const dataDialogs = <M>(
 	h: Html.H<M>,
 	model: DataModel,
@@ -711,7 +628,7 @@ export const dataDialogs = <M>(
 		key: "import-data",
 		open: model.dialog === "import",
 		title: "Import Transactions",
-		className: "sm:max-w-lg",
+		className: "sm:max-w-2xl",
 		onClose: toMessage(DataMessage.CloseDataDialog()),
 		content: h.div.class("flex flex-col gap-4").children(...importContent(h, model, toMessage)),
 		footer: importFooter(h, model, toMessage),
@@ -748,19 +665,17 @@ export const dataDialogs = <M>(
 		description:
 			"This permanently deletes your transactions, subscriptions, accounts, categories, goals, investments, notifications and activity. Your login stays. This cannot be undone.",
 		onClose: toMessage(DataMessage.CloseDataDialog()),
-		content: h.div
-			.class("flex flex-col gap-2")
-			.children(
-				Label(h, { for: "erase-confirm" }, ["Type ERASE to confirm"]),
-				Input(h, {
-					name: "erase-confirm",
-					id: "erase-confirm",
-					value: model.eraseConfirm,
-					placeholder: "ERASE",
-					onInput: (value) => toMessage(DataMessage.EraseConfirmChanged({ value })),
-				}).attrs({ autocomplete: "off" }),
-				model.error ? Alert(h, { tone: "error", message: model.error }) : null,
-			),
+		content: h.div.class("flex flex-col gap-2").children(
+			Label(h, { for: "erase-confirm" }, ["Type ERASE to confirm"]),
+			Input(h, {
+				name: "erase-confirm",
+				id: "erase-confirm",
+				value: model.eraseConfirm,
+				placeholder: "ERASE",
+				onInput: (value) => toMessage(DataMessage.EraseConfirmChanged({ value })),
+			}).attrs({ autocomplete: "off" }),
+			model.error ? Alert(h, { tone: "error", message: model.error }) : null,
+		),
 		footer: [
 			Button(h, { variant: "outline" }, ["Cancel"]).on("click", toMessage(DataMessage.CloseDataDialog())),
 			Button(h, { variant: "destructive", disabled: model.eraseConfirm !== "ERASE" || model.erasing }, [
@@ -779,7 +694,7 @@ export const dataActions = <M>(h: Html.H<M>, toMessage: (message: DataMessage) =
 				.children(
 					h.div.children(
 						h.p.class("font-medium text-sm").children("Import transactions"),
-						h.p.class("text-muted-foreground text-sm").children("From a CSV file or an M-PESA statement PDF"),
+						h.p.class("text-muted-foreground text-sm").children("From a CSV file or a statement PDF"),
 					),
 					Button(h, { variant: "outline" }, [Icon(h, { name: "arrow-down-right" }), "Import"]).on(
 						"click",

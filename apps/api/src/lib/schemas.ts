@@ -1,6 +1,6 @@
 /**
  * API Request/Response Schemas
- * 
+ *
  * Effect Schema definitions for all API payloads.
  * Using basic Schema types to ensure Effect v4 compatibility.
  */
@@ -187,15 +187,43 @@ export const UpdateUserSettingsInput = Schema.Struct({
 })
 export type UpdateUserSettingsInput = typeof UpdateUserSettingsInput.Type
 
+export const ImportAccountTarget = Schema.Union([
+	Schema.Struct({ _tag: Schema.Literal("existing"), id: Schema.String }),
+	Schema.Struct({
+		_tag: Schema.Literal("new"),
+		name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(255)),
+		type: AccountType,
+		currency: Schema.String.check(Schema.isMinLength(3), Schema.isMaxLength(3)),
+	}),
+])
+
 export const ImportDataInput = Schema.Struct({
-	accountId: Schema.String,
+	/** Legacy target. `account` takes precedence when both are present. */
+	accountId: Schema.optional(Schema.String),
+	account: Schema.optional(ImportAccountTarget),
+	/** Account that deposits come from and withdrawals go to. Deposit and withdrawal rows become transfers with it. */
+	fundingAccountId: Schema.optional(Schema.NullOr(Schema.String)),
+	/** Balance before the first imported row. Applied only when the target account has no transactions. */
+	openingBalance: Schema.optional(Schema.NullOr(Schema.Number.check(Schema.isFinite()))),
+	/** Name used to prefer funding-account rows that mention the statement source. */
+	institution: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(255)))),
+	/** Creates or updates the investment holding linked to an investment account. */
+	holding: Schema.optional(
+		Schema.NullOr(
+			Schema.Struct({
+				name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(255)),
+				type: InvestmentType,
+				asOf: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/)),
+			}),
+		),
+	),
 	rows: Schema.Array(
 		Schema.Struct({
 			date: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/)),
 			note: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500)),
 			amount: Schema.Number.check(Schema.isGreaterThan(0), Schema.isFinite()),
 			category: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(255)),
-			type: Schema.Literals(["expense", "income"]),
+			type: Schema.Literals(["expense", "income", "deposit", "withdrawal"]),
 		}),
 	).check(Schema.isMinLength(1), Schema.isMaxLength(5000)),
 	subscriptions: Schema.Array(

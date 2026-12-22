@@ -1,0 +1,58 @@
+       Dec. 22, 2026
+      Mr. Sample Member
+      Account Number: 10000X
+       Dear Mr. Member,
+      RE: EMMF - KES STATEMENT
+       Kindly see below your EMMF - KES statement showing account status as at Dec. 22, 2026.
+       Date               Narration              Inflow            Withdrawal        Net Interest      Running Balance
+         Dec. 1, 2026       Opening Balance           1,725,051.62                                              1,725,051.62
+         Dec. 1, 2026         Interest                                                           400.96          1,725,452.58
+         Dec. 1, 2026       Mpesa Fees                                          (30.00)                            1,725,422.58
+         Dec. 1, 2026        Withdrawal                                    (200,000.00)                            1,525,422.58
+         Dec. 2, 2026         Interest                                                           350.54          1,525,773.12
+         Dec. 2, 2026       Mpesa Fees                                          (30.00)                            1,525,743.12
+         Dec. 2, 2026        Withdrawal                                      (90,000.00)                            1,435,743.12
+         Dec. 3, 2026         Interest                                                           329.54          1,436,072.67
+         Dec. 4, 2026         Interest                                                           334.68          1,436,407.34
+         Dec. 5, 2026         Interest                                                           334.55          1,436,741.89
+         Dec. 5, 2026       Mpesa Fees                                          (30.00)                             1,436,711.89
+         Dec. 5, 2026        Withdrawal                                      (50,000.00)                             1,386,711.89
+         Dec. 6, 2026         Interest                                                           325.36          1,387,037.25
+         Dec. 7, 2026         Interest                                                           318.99          1,387,356.24
+         Dec. 8, 2026         Interest                                                           314.88           1,387,671.11
+         Dec. 8, 2026       Mpesa Fees                                          (30.00)                             1,387,641.11
+         Dec. 8, 2026        Withdrawal                                      (30,000.00)                             1,357,641.11
+         Dec. 8, 2026       Mpesa Fees                                          (30.00)                              1,357,611.11
+         Dec. 8, 2026        Withdrawal                                      (30,000.00)                              1,327,611.11
+         Dec. 9, 2026         Interest                                                           299.00          1,327,910.12
+         Dec. 10, 2026        Interest                                                           298.94          1,328,209.06
+         Dec. 11, 2026        Interest                                                           298.88          1,328,507.94
+         Dec. 12, 2026        Interest                                                           299.66          1,328,807.60       Date               Narration              Inflow            Withdrawal        Net Interest      Running Balance
+         Dec. 13, 2026        Interest                                                           301.59          1,329,109.18
+         Dec. 14, 2026        Interest                                                            303.11          1,329,412.29
+         Dec. 14, 2026      Mpesa Fees                                          (25.00)                            1,329,387.29
+         Dec. 14, 2026      Withdrawal                                      (20,000.00)                            1,309,387.29
+         Dec. 15, 2026        Interest                                                           294.64          1,309,681.94
+         Dec. 15, 2026      Mpesa Fees                                          (30.00)                            1,309,651.94
+         Dec. 15, 2026      Withdrawal                                    (100,000.00)                            1,209,651.94
+         Dec. 16, 2026        Interest                                                           276.07          1,209,928.00
+         Dec. 16, 2026      Mpesa Fees                                          (25.00)                            1,209,903.00
+         Dec. 16, 2026      Withdrawal                                      (20,000.00)                            1,189,903.00
+         Dec. 17, 2026        Interest                                                           270.39          1,190,173.39
+         Dec. 17, 2026      Mpesa Fees                                          (30.00)                            1,190,143.39
+         Dec. 17, 2026      Withdrawal                                    (250,000.00)                             940,143.39
+         Dec. 18, 2026        Interest                                                           210.71            940,354.10
+         Dec. 19, 2026        Interest                                                           210.68            940,564.77
+         Dec. 20, 2026        Interest                                                           212.14            940,776.91
+         Dec. 21, 2026        Interest                                                           213.20            940,990.11
+         Dec. 21, 2026      Investment                    70,000.00                                               1,010,990.11
+         Dec. 22, 2026        Interest                                                           233.84           1,011,223.96
+         Dec. 22, 2026      Investment                  150,000.00                                              1,161,223.96
+        Dec. 22, 2026      Total (KES)                 1,945,051.62      (790,260.00)         6,432.34          1,161,223.96
+       Thank you for investing with us.
+        Yours Faithfully,
+      For: Etica Money Market Fund
+       Etica Capital.
+           Etica Capital                                                                                                                 fundops@eticacap.com
+           Suite 4A and 4E, Allamano Centre, Consolata Shrine, Westlands, Nairobi.                                                                   www.eticacap.com
+          P.O. Box 3245, 00621, Nairobi. Telephone +254 769 999 666
