@@ -8,6 +8,41 @@
  * - GET /v1/shape - Proxied shape subscription with auth enforcement
  */
 
+import { Effect, Metric, Option } from "effect"
+import * as HttpHeaders from "effect/http/Headers"
+import * as HttpTraceContext from "effect/http/HttpTraceContext"
+import * as MapleCloudflareSDK from "@maple-dev/effect-sdk/cloudflare"
+
+const telemetry = MapleCloudflareSDK.make({
+	serviceName: "plutus-electric-sync",
+	serviceVersion: "0.0.0",
+	endpoint: "https://ingest.maple.dev",
+	ingestKey: "maple_pk_Fm-4vxgt-mPWv39JOBA4jg2oX9_9qiUV",
+	repositoryUrl: "https://github.com/mashafrancis/plutus",
+})
+
+const shapeRequests = Metric.counter("plutus.shape.requests", { incremental: true })
+
+const knownTables = new Set([
+	"exchange_rates",
+	"categories",
+	"accounts",
+	"transactions",
+	"subscriptions",
+	"investments",
+	"investment_snapshots",
+	"goals",
+	"notifications",
+	"activities",
+	"user_profiles",
+	"user_settings",
+])
+
+const telemetryEnv = (env: Env): Record<string, unknown> => ({
+	...env,
+	MAPLE_ENVIRONMENT: env.ENVIRONMENT,
+})
+
 interface Env {
 	ELECTRIC_URL: string
 	API_URL: string
@@ -84,7 +119,7 @@ function corsHeaders(request: Request, env: Env): Record<string, string> {
 	const allowed = env.APP_ORIGIN?.trim()
 	const headers: Record<string, string> = {
 		"Access-Control-Allow-Methods": "GET, OPTIONS",
-		"Access-Control-Allow-Headers": "Content-Type",
+		"Access-Control-Allow-Headers": "Content-Type, traceparent",
 		Vary: "Origin",
 	}
 	if (origin && allowed && origin === allowed) {
@@ -190,8 +225,8 @@ async function handleShapeRequest(
 	})
 }
 
-export default {
-	async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
+const handleFetch = (request: Request, env: Env): Effect.Effect<Response, unknown> =>
+	Effect.gen(function* () {
 		const url = new URL(request.url)
 
 		if (request.method === "OPTIONS") {
@@ -202,12 +237,75 @@ export default {
 			return jsonError(404, "Not found", request, env)
 		}
 
-		const user = await validateSession(request, env)
+		const user = yield* Effect.tryPromise(() => validateSession(request, env)).pipe(
+			Effect.withSpan("session.validate"),
+		)
 
 		if (!user) {
 			return jsonError(401, "Unauthorized", request, env)
 		}
 
-		return handleShapeRequest(request, env, user)
+		return yield* Effect.tryPromise(() => handleShapeRequest(request, env, user))
+	})
+
+export default {
+	async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+		const url = new URL(request.url)
+		const requestedTable = url.searchParams.get("table") ?? ""
+		const table = knownTables.has(requestedTable) ? requestedTable : "invalid"
+		const parent = Option.getOrUndefined(
+			HttpTraceContext.fromHeaders(HttpHeaders.fromInput(request.headers)),
+		)
+
+		try {
+			return await Effect.runPromise(
+				handleFetch(request, env).pipe(
+					Effect.tap((response) =>
+						Effect.gen(function* () {
+							const outcome =
+								response.status < 400
+									? "success"
+									: response.status === 401
+										? "unauthorized"
+										: "rejected"
+							yield* Effect.annotateCurrentSpan({
+								"http.response.status_code": response.status,
+								"shape.outcome": outcome,
+							})
+							yield* Metric.update(Metric.withAttributes(shapeRequests, { table, outcome }), 1)
+						}),
+					),
+					Effect.flatMap((response) =>
+						Effect.currentSpan.pipe(
+							Effect.option,
+							Effect.map((span) => {
+								if (Option.isNone(span)) return response
+								const headers = new Headers(response.headers)
+								headers.set("traceparent", `00-${span.value.traceId}-${span.value.spanId}-01`)
+								headers.append("Access-Control-Expose-Headers", "traceparent")
+								return new Response(response.body, {
+									status: response.status,
+									statusText: response.statusText,
+									headers,
+								})
+							}),
+						),
+					),
+					Effect.withSpan("shape.proxy", {
+						kind: "server",
+						parent,
+						attributes: {
+							"http.request.method": request.method,
+							"url.path": url.pathname,
+							"shape.table": table,
+							"shape.public": requestedTable === "exchange_rates",
+						},
+					}),
+					Effect.provide(telemetry.layer),
+				),
+			)
+		} finally {
+			ctx.waitUntil(telemetry.flush(telemetryEnv(env)))
+		}
 	},
 }

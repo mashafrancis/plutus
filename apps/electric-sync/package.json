@@ -10,6 +10,7 @@
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
+		"@maple-dev/effect-sdk": "0.19.1",
 		"effect": "catalog:effect"
 	},
 	"devDependencies": {

@@ -63,7 +63,7 @@ export const handleGoogleCallback = (
 
 		const tokensExit = yield* Effect.exit(exchangeCodeForTokens(config, code))
 		if (Exit.isFailure(tokensExit)) {
-			console.error(`Token exchange failed: ${tokensExit.cause}`)
+			yield* Effect.logError(`Token exchange failed: ${tokensExit.cause}`)
 			return new Response(null, {
 				status: 302,
 				headers: { Location: `${origin}/login?error=token_exchange_failed` },
@@ -73,7 +73,7 @@ export const handleGoogleCallback = (
 
 		const userInfoExit = yield* Effect.exit(getUserInfo(tokens.access_token))
 		if (Exit.isFailure(userInfoExit)) {
-			console.error(`User info fetch failed: ${userInfoExit.cause}`)
+			yield* Effect.logError(`User info fetch failed: ${userInfoExit.cause}`)
 			return new Response(null, {
 				status: 302,
 				headers: { Location: `${origin}/login?error=user_info_failed` },

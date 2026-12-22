@@ -22,8 +22,11 @@
  * - Activities: /api/activities/*
  * - Dashboard: /api/dashboard/*
  */
-import { Effect, Option, Redacted, Exit, Cause, pipe } from "effect";
+import { Effect, Option, Redacted, Exit, Cause, pipe, Metric } from "effect";
 import * as PgClient from "@effect/sql-pg/PgClient";
+import * as HttpHeaders from "effect/http/Headers";
+import * as HttpTraceContext from "effect/http/HttpTraceContext";
+import * as MapleCloudflareSDK from "@maple-dev/effect-sdk/cloudflare";
 import { googleRedirectUri, isGoogleCallbackPath, type GoogleAuthConfig } from "./auth/google.js";
 import { getSessionFromCookie, validateSession } from "./auth/session.js";
 import type { UserId, SessionId } from "@plutus/db/schema";
@@ -55,6 +58,46 @@ import {
   DatabaseError,
 } from "./lib/errors.js";
 import { withCorsHeaders } from "./lib/http.js";
+
+const telemetry = MapleCloudflareSDK.make({
+  serviceName: "plutus-api",
+  serviceVersion: "0.0.0",
+  endpoint: "https://ingest.maple.dev",
+  ingestKey: "maple_pk_Fm-4vxgt-mPWv39JOBA4jg2oX9_9qiUV",
+  repositoryUrl: "https://github.com/mashafrancis/plutus",
+});
+
+const authLogins = Metric.counter("plutus.auth.logins", { incremental: true });
+const transactionMutations = Metric.counter("plutus.transactions.mutations", {
+  incremental: true,
+});
+
+const telemetryEnv = (env: Env): Record<string, unknown> => ({
+  ...env,
+  MAPLE_ENVIRONMENT:
+    typeof (env as Env & { MAPLE_ENVIRONMENT?: unknown }).MAPLE_ENVIRONMENT === "string"
+      ? (env as Env & { MAPLE_ENVIRONMENT?: string }).MAPLE_ENVIRONMENT
+      : env.ENVIRONMENT,
+});
+
+const parentFrom = (request: Request) =>
+  Option.getOrUndefined(HttpTraceContext.fromHeaders(HttpHeaders.fromInput(request.headers)));
+
+const withTraceparent = (response: Response): Effect.Effect<Response> =>
+  Effect.currentSpan.pipe(
+    Effect.option,
+    Effect.map((span) => {
+      if (Option.isNone(span)) return response;
+      const headers = new Headers(response.headers);
+      headers.set("traceparent", `00-${span.value.traceId}-${span.value.spanId}-01`);
+      headers.append("Access-Control-Expose-Headers", "traceparent");
+      return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+      });
+    }),
+  );
 
 interface Env {
   HYPERDRIVE: Hyperdrive;
@@ -109,66 +152,121 @@ function causeToError(cause: Cause.Cause<unknown>): unknown {
   return Cause.squash(cause);
 }
 
-function errorResponse(cause: Cause.Cause<unknown>): Response {
-  const error = causeToError(cause);
+function errorResponse(cause: Cause.Cause<unknown>): Effect.Effect<Response> {
+  return Effect.gen(function* () {
+    const error = causeToError(cause);
 
-  if (error instanceof UnauthorizedError) {
-    return new Response(JSON.stringify({ error: error.message }), {
-      status: 401,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
-  if (error instanceof NotFoundError) {
-    return new Response(JSON.stringify({ error: `${error.resource} not found`, id: error.id }), {
-      status: 404,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
-  if (error instanceof ValidationError) {
-    return new Response(JSON.stringify({ error: error.message, field: error.field }), {
-      status: 400,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
-  if (error instanceof ForbiddenError) {
-    return new Response(JSON.stringify({ error: error.message }), {
-      status: 403,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
-  if (error instanceof DatabaseError) {
-    console.error(`Database error in ${error.operation}:`, error.message);
-    return new Response(JSON.stringify({ error: "Database error" }), {
+    if (error instanceof UnauthorizedError) {
+      return new Response(JSON.stringify({ error: error.message }), {
+        status: 401,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    if (error instanceof NotFoundError) {
+      return new Response(JSON.stringify({ error: `${error.resource} not found`, id: error.id }), {
+        status: 404,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    if (error instanceof ValidationError) {
+      return new Response(JSON.stringify({ error: error.message, field: error.field }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    if (error instanceof ForbiddenError) {
+      return new Response(JSON.stringify({ error: error.message }), {
+        status: 403,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    if (error instanceof DatabaseError) {
+      yield* Effect.logError(`Database error in ${error.operation}:`, error.message);
+      yield* Effect.annotateCurrentSpan({
+        "error.type": "DatabaseError",
+        "db.operation": error.operation,
+      });
+      return new Response(JSON.stringify({ error: "Database error" }), {
+        status: 500,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    yield* Effect.logError("Unhandled error:", error);
+    return new Response(JSON.stringify({ error: "Internal server error" }), {
       status: 500,
       headers: { "Content-Type": "application/json" },
     });
-  }
-  console.error("Unhandled error:", error);
-  return new Response(JSON.stringify({ error: "Internal server error" }), {
-    status: 500,
-    headers: { "Content-Type": "application/json" },
   });
 }
+
+const recordTransactionMutation = <A, E, R>(
+  operation: "create" | "update" | "delete",
+  effect: Effect.Effect<A, E, R>,
+) =>
+  effect.pipe(
+    Effect.tap(() =>
+      Metric.update(
+        Metric.withAttributes(transactionMutations, { operation, outcome: "success" }),
+        1,
+      ),
+    ),
+    Effect.tapError(() =>
+      Metric.update(
+        Metric.withAttributes(transactionMutations, { operation, outcome: "failure" }),
+        1,
+      ),
+    ),
+  );
 
 async function handleRequest(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
+  const parent = parentFrom(request);
+  const requestSpan = {
+    kind: "server" as const,
+    parent,
+    attributes: {
+      "http.request.method": method,
+      "url.path": path,
+    },
+  };
 
   if (method === "GET" && (path === "/api/health" || path === "/health")) {
-    const result = await Effect.runPromise(handleHealth);
-    return new Response(JSON.stringify(result), {
-      headers: { "Content-Type": "application/json" },
-    });
+    return Effect.runPromise(
+      handleHealth.pipe(
+        Effect.map(
+          (result) =>
+            new Response(JSON.stringify(result), {
+              headers: { "Content-Type": "application/json" },
+            }),
+        ),
+        Effect.tap((response) =>
+          Effect.annotateCurrentSpan("http.response.status_code", response.status),
+        ),
+        Effect.flatMap(withTraceparent),
+        Effect.withSpan("http.request", requestSpan),
+        Effect.provide(telemetry.layer),
+      ),
+    );
   }
 
   const connectionString = env.HYPERDRIVE?.connectionString ?? env.DATABASE_URL;
 
   if (!connectionString) {
-    return new Response(JSON.stringify({ error: "Database not configured" }), {
-      status: 500,
-      headers: { "Content-Type": "application/json" },
-    });
+    return Effect.runPromise(
+      Effect.logError("Database not configured").pipe(
+        Effect.as(
+          new Response(JSON.stringify({ error: "Database not configured" }), {
+            status: 500,
+            headers: { "Content-Type": "application/json" },
+          }),
+        ),
+        Effect.flatMap(withTraceparent),
+        Effect.withSpan("http.request", requestSpan),
+        Effect.provide(telemetry.layer),
+      ),
+    );
   }
 
   const origin = getOrigin(request, env);
@@ -190,6 +288,9 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       onNone: () => Effect.succeed(Option.none()),
       onSome: (id) => validateSession(id),
     });
+    if (Option.isSome(currentUser)) {
+      yield* Effect.annotateCurrentSpan("user.id", currentUser.value.user.id);
+    }
 
     if (method === "GET" && path === "/api/health") {
       const result = yield* handleHealth;
@@ -206,7 +307,18 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       const code = url.searchParams.get("code");
       const state = url.searchParams.get("state");
       const storedState = getCookie(request, "oauth_state");
-      return yield* handleGoogleCallback(googleConfig, code, state, storedState, origin);
+      const response = yield* handleGoogleCallback(
+        googleConfig,
+        code,
+        state,
+        storedState,
+        origin,
+      ).pipe(Effect.withSpan("auth.login"));
+      const location = response.headers.get("Location") ?? "";
+      const outcome = location.includes("/dashboard") ? "success" : "failure";
+      yield* Effect.annotateCurrentSpan("auth.outcome", outcome);
+      yield* Metric.update(Metric.withAttributes(authLogins, { outcome }), 1);
+      return response;
     }
 
     if (method === "GET" && path === "/api/auth/me") {
@@ -244,10 +356,21 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         return yield* AccountsRoutes.handleGetAccountsSummary(userId);
       if (method === "GET" && id) return yield* AccountsRoutes.handleGetAccount(userId, id);
       if (method === "POST" && !id)
-        return yield* AccountsRoutes.handleCreateAccount(userId, request);
+        return yield* AccountsRoutes.handleCreateAccount(userId, request).pipe(
+          Effect.withSpan("account.create", { attributes: { "user.id": userId } }),
+        );
       if (method === "PUT" && id)
-        return yield* AccountsRoutes.handleUpdateAccount(userId, id, request);
-      if (method === "DELETE" && id) return yield* AccountsRoutes.handleDeleteAccount(userId, id);
+        return yield* AccountsRoutes.handleUpdateAccount(userId, id, request).pipe(
+          Effect.withSpan("account.update", {
+            attributes: { "user.id": userId, "account.id": id },
+          }),
+        );
+      if (method === "DELETE" && id)
+        return yield* AccountsRoutes.handleDeleteAccount(userId, id).pipe(
+          Effect.withSpan("account.delete", {
+            attributes: { "user.id": userId, "account.id": id },
+          }),
+        );
     }
 
     if (resource === "transactions") {
@@ -262,11 +385,28 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         return yield* TransactionsRoutes.handleGetCashflow(userId, url);
       if (method === "GET" && id) return yield* TransactionsRoutes.handleGetTransaction(userId, id);
       if (method === "POST" && !id)
-        return yield* TransactionsRoutes.handleCreateTransaction(userId, request);
+        return yield* recordTransactionMutation(
+          "create",
+          TransactionsRoutes.handleCreateTransaction(userId, request),
+        ).pipe(Effect.withSpan("transaction.create", { attributes: { "user.id": userId } }));
       if (method === "PUT" && id)
-        return yield* TransactionsRoutes.handleUpdateTransaction(userId, id, request);
+        return yield* recordTransactionMutation(
+          "update",
+          TransactionsRoutes.handleUpdateTransaction(userId, id, request),
+        ).pipe(
+          Effect.withSpan("transaction.update", {
+            attributes: { "user.id": userId, "transaction.id": id },
+          }),
+        );
       if (method === "DELETE" && id)
-        return yield* TransactionsRoutes.handleDeleteTransaction(userId, id);
+        return yield* recordTransactionMutation(
+          "delete",
+          TransactionsRoutes.handleDeleteTransaction(userId, id),
+        ).pipe(
+          Effect.withSpan("transaction.delete", {
+            attributes: { "user.id": userId, "transaction.id": id },
+          }),
+        );
     }
 
     if (resource === "subscriptions") {
@@ -280,11 +420,21 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       if (method === "GET" && id)
         return yield* SubscriptionsRoutes.handleGetSubscription(userId, id);
       if (method === "POST" && !id)
-        return yield* SubscriptionsRoutes.handleCreateSubscription(userId, request);
+        return yield* SubscriptionsRoutes.handleCreateSubscription(userId, request).pipe(
+          Effect.withSpan("subscription.create", { attributes: { "user.id": userId } }),
+        );
       if (method === "PUT" && id)
-        return yield* SubscriptionsRoutes.handleUpdateSubscription(userId, id, request);
+        return yield* SubscriptionsRoutes.handleUpdateSubscription(userId, id, request).pipe(
+          Effect.withSpan("subscription.update", {
+            attributes: { "user.id": userId, "subscription.id": id },
+          }),
+        );
       if (method === "DELETE" && id)
-        return yield* SubscriptionsRoutes.handleDeleteSubscription(userId, id);
+        return yield* SubscriptionsRoutes.handleDeleteSubscription(userId, id).pipe(
+          Effect.withSpan("subscription.delete", {
+            attributes: { "user.id": userId, "subscription.id": id },
+          }),
+        );
     }
 
     if (resource === "investments") {
@@ -298,11 +448,21 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         return yield* InvestmentsRoutes.handleGetInvestmentSnapshots(userId, id, url);
       if (method === "GET" && id) return yield* InvestmentsRoutes.handleGetInvestment(userId, id);
       if (method === "POST" && !id)
-        return yield* InvestmentsRoutes.handleCreateInvestment(userId, request);
+        return yield* InvestmentsRoutes.handleCreateInvestment(userId, request).pipe(
+          Effect.withSpan("investment.create", { attributes: { "user.id": userId } }),
+        );
       if (method === "PUT" && id)
-        return yield* InvestmentsRoutes.handleUpdateInvestment(userId, id, request);
+        return yield* InvestmentsRoutes.handleUpdateInvestment(userId, id, request).pipe(
+          Effect.withSpan("investment.update", {
+            attributes: { "user.id": userId, "investment.id": id },
+          }),
+        );
       if (method === "DELETE" && id)
-        return yield* InvestmentsRoutes.handleDeleteInvestment(userId, id);
+        return yield* InvestmentsRoutes.handleDeleteInvestment(userId, id).pipe(
+          Effect.withSpan("investment.delete", {
+            attributes: { "user.id": userId, "investment.id": id },
+          }),
+        );
     }
 
     if (resource === "goals") {
@@ -311,11 +471,28 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       if (method === "GET" && id === "summary")
         return yield* GoalsRoutes.handleGetGoalsSummary(userId);
       if (method === "GET" && id) return yield* GoalsRoutes.handleGetGoal(userId, id);
-      if (method === "POST" && !id) return yield* GoalsRoutes.handleCreateGoal(userId, request);
+      if (method === "POST" && !id)
+        return yield* GoalsRoutes.handleCreateGoal(userId, request).pipe(
+          Effect.withSpan("goal.create", { attributes: { "user.id": userId } }),
+        );
       if (method === "POST" && id && action === "contribute")
-        return yield* GoalsRoutes.handleContributeToGoal(userId, id, request);
-      if (method === "PUT" && id) return yield* GoalsRoutes.handleUpdateGoal(userId, id, request);
-      if (method === "DELETE" && id) return yield* GoalsRoutes.handleDeleteGoal(userId, id);
+        return yield* GoalsRoutes.handleContributeToGoal(userId, id, request).pipe(
+          Effect.withSpan("goal.contribute", {
+            attributes: { "user.id": userId, "goal.id": id },
+          }),
+        );
+      if (method === "PUT" && id)
+        return yield* GoalsRoutes.handleUpdateGoal(userId, id, request).pipe(
+          Effect.withSpan("goal.update", {
+            attributes: { "user.id": userId, "goal.id": id },
+          }),
+        );
+      if (method === "DELETE" && id)
+        return yield* GoalsRoutes.handleDeleteGoal(userId, id).pipe(
+          Effect.withSpan("goal.delete", {
+            attributes: { "user.id": userId, "goal.id": id },
+          }),
+        );
     }
 
     if (resource === "user") {
@@ -382,13 +559,21 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     Response,
     Error
   >;
-  const exit = await Effect.runPromiseExit(runnable);
 
-  if (Exit.isFailure(exit)) {
-    return errorResponse(exit.cause);
-  }
-
-  return exit.value;
+  return Effect.runPromise(
+    runnable.pipe(
+      Effect.exit,
+      Effect.flatMap((exit) =>
+        Exit.isFailure(exit) ? errorResponse(exit.cause) : Effect.succeed(exit.value),
+      ),
+      Effect.tap((response) =>
+        Effect.annotateCurrentSpan("http.response.status_code", response.status),
+      ),
+      Effect.flatMap(withTraceparent),
+      Effect.withSpan("http.request", requestSpan),
+      Effect.provide(telemetry.layer),
+    ),
+  );
 }
 
 const isShapeRoute = (pathname: string): boolean =>
@@ -404,6 +589,27 @@ function isApiRoute(pathname: string): boolean {
 }
 
 async function forwardShapeRequest(request: Request, env: Env): Promise<Response> {
+  return Effect.runPromise(
+    Effect.tryPromise(() => forwardShape(request, env)).pipe(
+      Effect.tap((response) =>
+        Effect.annotateCurrentSpan("http.response.status_code", response.status),
+      ),
+      Effect.flatMap(withTraceparent),
+      Effect.withSpan("shape.forward", {
+        kind: "server",
+        parent: parentFrom(request),
+        attributes: {
+          "http.request.method": request.method,
+          "url.path": new URL(request.url).pathname,
+          "shape.table": new URL(request.url).searchParams.get("table") ?? "",
+        },
+      }),
+      Effect.provide(telemetry.layer),
+    ),
+  );
+}
+
+async function forwardShape(request: Request, env: Env): Promise<Response> {
   if (request.method !== "GET" && request.method !== "OPTIONS") {
     return new Response(JSON.stringify({ error: "Method not allowed" }), {
       status: 405,
@@ -433,45 +639,60 @@ async function forwardShapeRequest(request: Request, env: Env): Promise<Response
 }
 
 export default {
-  async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
-    const url = new URL(request.url);
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    try {
+      const url = new URL(request.url);
 
-    if (request.method === "OPTIONS") {
-      return new Response(null, {
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-          "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-          "Access-Control-Allow-Headers": "Content-Type, Authorization",
-          "Access-Control-Max-Age": "86400",
-        },
-      });
+      if (request.method === "OPTIONS") {
+        return new Response(null, {
+          headers: {
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type, Authorization, traceparent",
+            "Access-Control-Max-Age": "86400",
+          },
+        });
+      }
+
+      if (isShapeRoute(url.pathname)) {
+        return await forwardShapeRequest(request, env);
+      }
+
+      if (!isApiRoute(url.pathname) && env.ASSETS) {
+        return await env.ASSETS.fetch(request);
+      }
+
+      const response = await handleRequest(request, env);
+
+      return withCorsHeaders(response);
+    } finally {
+      ctx.waitUntil(telemetry.flush(telemetryEnv(env)));
     }
-
-    if (isShapeRoute(url.pathname)) {
-      return forwardShapeRequest(request, env);
-    }
-
-    if (!isApiRoute(url.pathname) && env.ASSETS) {
-      return env.ASSETS.fetch(request);
-    }
-
-    const response = await handleRequest(request, env);
-
-    return withCorsHeaders(response);
   },
 
-  async scheduled(event: ScheduledEvent, env: Env, _ctx: ExecutionContext): Promise<void> {
+  async scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext): Promise<void> {
     const connectionString = env.HYPERDRIVE?.connectionString ?? env.DATABASE_URL;
 
-    if (!connectionString) {
-      console.error("[Cron] Database not configured");
-      return;
+    try {
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          if (!connectionString) {
+            yield* Effect.logError("[Cron] Database not configured");
+            return;
+          }
+
+          const result = yield* dispatchCronJob(event.scheduledTime, event.cron, connectionString);
+
+          yield* Effect.log("[Cron] Job result:", JSON.stringify(result));
+        }).pipe(
+          Effect.withSpan("cron.run", {
+            attributes: { "cron.schedule": event.cron },
+          }),
+          Effect.provide(telemetry.layer),
+        ),
+      );
+    } finally {
+      ctx.waitUntil(telemetry.flush(telemetryEnv(env)));
     }
-
-    const result = await Effect.runPromise(
-      dispatchCronJob(event.scheduledTime, event.cron, connectionString),
-    );
-
-    console.log("[Cron] Job result:", JSON.stringify(result));
   },
 };

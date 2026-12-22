@@ -1,7 +1,7 @@
 /**
  * Cron Job Dispatcher
  */
-import { Effect, Redacted, pipe } from "effect";
+import { Effect, Redacted, pipe, Metric } from "effect";
 import * as PgClient from "@effect/sql-pg/PgClient";
 import { processSubscriptionRenewals } from "./subscription-renewals.js";
 import { processExchangeRatesRefresh } from "./exchange-rates.js";
@@ -22,6 +22,8 @@ export const getCronType = (cron: string): CronType | null => {
   return null;
 };
 
+const cronRuns = Metric.counter("plutus.cron.runs", { incremental: true });
+
 interface CronResult {
   success: boolean;
   cronType: CronType;
@@ -39,11 +41,15 @@ export const dispatchCronJob = (
     const cronType = getCronType(cron);
 
     if (!cronType) {
-      console.warn(`Unknown cron schedule: ${cron}`);
+      yield* Effect.logWarning(`Unknown cron schedule: ${cron}`);
+      yield* Metric.update(
+        Metric.withAttributes(cronRuns, { "cron.type": "unknown", outcome: "failure" }),
+        1,
+      );
       return { error: "Unknown cron schedule", cron };
     }
 
-    console.log(`[Cron] Running ${cronType} at ${new Date(scheduledTime).toISOString()}`);
+    yield* Effect.log(`[Cron] Running ${cronType} at ${new Date(scheduledTime).toISOString()}`);
 
     const PgLive = PgClient.layer({ url: Redacted.make(connectionString) });
 
@@ -54,6 +60,21 @@ export const dispatchCronJob = (
         job,
         Effect.provide(PgLive),
         Effect.catch((error: unknown) => Effect.succeed({ _error: String(error) })),
+        Effect.tap((result) => {
+          if (result && typeof result === "object") {
+            const counts = Object.fromEntries(
+              Object.entries(result)
+                .filter(([, value]) => typeof value === "number")
+                .map(([key, value]) => [`job.${key}`, value]),
+            );
+            if ("errors" in result && Array.isArray(result.errors)) {
+              counts["job.errors"] = result.errors.length;
+            }
+            return Effect.annotateCurrentSpan(counts);
+          }
+          return Effect.void;
+        }),
+        Effect.withSpan(`job.${cronType}`, { attributes: { "cron.type": cronType } }),
       );
 
     const result = yield* (() => {
@@ -70,10 +91,20 @@ export const dispatchCronJob = (
     })();
 
     if (result && typeof result === "object" && "_error" in result) {
-      console.error(`[Cron] ${cronType} failed:`, result._error);
+      yield* Effect.logError(`[Cron] ${cronType} failed:`, result._error);
+      yield* Effect.annotateCurrentSpan({ "cron.type": cronType, "cron.outcome": "failure" });
+      yield* Metric.update(
+        Metric.withAttributes(cronRuns, { "cron.type": cronType, outcome: "failure" }),
+        1,
+      );
       return { success: false, cronType, error: result._error as string, scheduledTime };
     }
 
-    console.log(`[Cron] ${cronType} completed:`, result);
+    yield* Effect.log(`[Cron] ${cronType} completed:`, result);
+    yield* Effect.annotateCurrentSpan({ "cron.type": cronType, "cron.outcome": "success" });
+    yield* Metric.update(
+      Metric.withAttributes(cronRuns, { "cron.type": cronType, outcome: "success" }),
+      1,
+    );
     return { success: true, cronType, result, scheduledTime };
   });
