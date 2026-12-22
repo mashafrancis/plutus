@@ -1,12 +1,9 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "plutus",
-  "main": "./apps/api/dist/worker.js",
+  "main": "./worker-stub.js",
   "compatibility_date": "2025-06-01",
   "compatibility_flags": ["nodejs_compat_v2"],
-  "vars": {
-    "ENVIRONMENT": "production"
-  },
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,
@@ -23,10 +20,7 @@
     }
   },
   // Workers Builds runs from the repository root by default.
-  // This config deploys the API worker. The web app is deployed to Vercel as a static SPA.
-  "build": {
-    "command": "npm install -g bun && bun install && bun run --filter=@plutus/api build",
-    "cwd": ".",
-    "watch_dir": "apps/api/src"
-  }
+  // This is a placeholder worker. The actual API is deployed separately via apps/api.
+  // Phase 1 focuses on foundation setup; full Workers deployment is configured in Phase 2.
+  "previews": {}
 }
