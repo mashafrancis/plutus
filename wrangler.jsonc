@@ -1,20 +1,37 @@
 {
-  "$schema": "./apps/web/node_modules/wrangler/config-schema.json",
+  "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "plutus",
-  "main": "./apps/web/.output/server/index.mjs",
-  "compatibility_date": "2026-03-31",
-  "compatibility_flags": ["nodejs_compat"],
-  "no_bundle": true,
-  "rules": [
+  "main": "./apps/api/dist/worker.js",
+  "compatibility_date": "2025-06-01",
+  "compatibility_flags": ["nodejs_compat_v2"],
+
+  // Static assets for the Effect UI SPA
+  "assets": {
+    "directory": "./apps/web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/health"]
+  },
+
+  // Hyperdrive binding for Neon Postgres
+  "hyperdrive": [
     {
-      "type": "ESModule",
-      "globs": ["**/*.mjs", "**/*.js"]
+      "binding": "HYPERDRIVE",
+      "id": "7d1c346be9d0495a97e48b226806f77b"
     }
   ],
-  "assets": {
-    "binding": "ASSETS",
-    "directory": "./apps/web/.output/public"
+
+  // Cron triggers for scheduled jobs
+  "triggers": {
+    "crons": [
+      "0 6 * * *",
+      "0 */6 * * *",
+      "0 0 * * *",
+      "0 3 * * 0"
+    ]
   },
+
+  // Observability
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,
@@ -30,7 +47,12 @@
       "head_sampling_rate": 1
     }
   },
-  // Workers Builds runs from the repository root by default. Keep this aligned
-  // with apps/web/wrangler.jsonc so `wrangler preview` can find the built Worker.
+
+  // Build command runs before deploy
+  "build": {
+    "command": "bun run build"
+  },
+
+  // Preview configuration for Workers Builds
   "previews": {}
 }

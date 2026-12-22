@@ -1,0 +1,242 @@
+/**
+ * API Request/Response Schemas
+ * 
+ * Effect Schema definitions for all API payloads.
+ * Using basic Schema types to ensure Effect v4 compatibility.
+ */
+import { Schema } from "effect"
+import {
+	AccountType,
+	TransactionType,
+	CategoryType,
+	SubscriptionFrequency,
+	SubscriptionStatus,
+	InvestmentType,
+} from "@plutus/db/schema"
+
+export const CreateCategoryInput = Schema.Struct({
+	name: Schema.String,
+	icon: Schema.String,
+	color: Schema.String,
+	type: CategoryType,
+	isDefault: Schema.optional(Schema.Boolean),
+})
+export type CreateCategoryInput = typeof CreateCategoryInput.Type
+
+export const UpdateCategoryInput = Schema.Struct({
+	name: Schema.optional(Schema.String),
+	icon: Schema.optional(Schema.String),
+	color: Schema.optional(Schema.String),
+	type: Schema.optional(CategoryType),
+	isDefault: Schema.optional(Schema.Boolean),
+})
+export type UpdateCategoryInput = typeof UpdateCategoryInput.Type
+
+export const CreateAccountInput = Schema.Struct({
+	name: Schema.String,
+	type: AccountType,
+	currency: Schema.String,
+	balance: Schema.optional(Schema.Number),
+	icon: Schema.NullOr(Schema.String),
+	color: Schema.NullOr(Schema.String),
+})
+export type CreateAccountInput = typeof CreateAccountInput.Type
+
+export const UpdateAccountInput = Schema.Struct({
+	name: Schema.optional(Schema.String),
+	type: Schema.optional(AccountType),
+	currency: Schema.optional(Schema.String),
+	balance: Schema.optional(Schema.Number),
+	icon: Schema.optional(Schema.NullOr(Schema.String)),
+	color: Schema.optional(Schema.NullOr(Schema.String)),
+	isArchived: Schema.optional(Schema.Boolean),
+})
+export type UpdateAccountInput = typeof UpdateAccountInput.Type
+
+export const CreateTransactionInput = Schema.Struct({
+	accountId: Schema.String,
+	categoryId: Schema.String,
+	type: TransactionType,
+	amount: Schema.Number,
+	currency: Schema.String,
+	convertedAmount: Schema.Number,
+	description: Schema.String,
+	date: Schema.String,
+	subscriptionId: Schema.NullOr(Schema.String),
+	toAccountId: Schema.NullOr(Schema.String),
+	notes: Schema.NullOr(Schema.String),
+})
+export type CreateTransactionInput = typeof CreateTransactionInput.Type
+
+export const UpdateTransactionInput = Schema.Struct({
+	accountId: Schema.optional(Schema.String),
+	categoryId: Schema.optional(Schema.String),
+	type: Schema.optional(TransactionType),
+	amount: Schema.optional(Schema.Number),
+	currency: Schema.optional(Schema.String),
+	convertedAmount: Schema.optional(Schema.Number),
+	description: Schema.optional(Schema.String),
+	date: Schema.optional(Schema.String),
+	notes: Schema.optional(Schema.NullOr(Schema.String)),
+})
+export type UpdateTransactionInput = typeof UpdateTransactionInput.Type
+
+export const CreateSubscriptionInput = Schema.Struct({
+	name: Schema.String,
+	accountId: Schema.String,
+	categoryId: Schema.String,
+	amount: Schema.Number,
+	currency: Schema.String,
+	frequency: SubscriptionFrequency,
+	startDate: Schema.String,
+	nextRenewalDate: Schema.String,
+	status: Schema.optional(SubscriptionStatus),
+	description: Schema.NullOr(Schema.String),
+	notifyDaysBefore: Schema.optional(Schema.Number),
+	autoRenew: Schema.optional(Schema.Boolean),
+})
+export type CreateSubscriptionInput = typeof CreateSubscriptionInput.Type
+
+export const UpdateSubscriptionInput = Schema.Struct({
+	name: Schema.optional(Schema.String),
+	accountId: Schema.optional(Schema.String),
+	categoryId: Schema.optional(Schema.String),
+	amount: Schema.optional(Schema.Number),
+	currency: Schema.optional(Schema.String),
+	frequency: Schema.optional(SubscriptionFrequency),
+	nextRenewalDate: Schema.optional(Schema.String),
+	status: Schema.optional(SubscriptionStatus),
+	description: Schema.optional(Schema.NullOr(Schema.String)),
+	notifyDaysBefore: Schema.optional(Schema.Number),
+	autoRenew: Schema.optional(Schema.Boolean),
+})
+export type UpdateSubscriptionInput = typeof UpdateSubscriptionInput.Type
+
+export const CreateInvestmentInput = Schema.Struct({
+	name: Schema.String,
+	type: InvestmentType,
+	symbol: Schema.NullOr(Schema.String),
+	quantity: Schema.Number,
+	purchasePrice: Schema.Number,
+	currentPrice: Schema.Number,
+	currency: Schema.String,
+	purchaseDate: Schema.String,
+	accountId: Schema.NullOr(Schema.String),
+	notes: Schema.NullOr(Schema.String),
+})
+export type CreateInvestmentInput = typeof CreateInvestmentInput.Type
+
+export const UpdateInvestmentInput = Schema.Struct({
+	name: Schema.optional(Schema.String),
+	type: Schema.optional(InvestmentType),
+	symbol: Schema.optional(Schema.NullOr(Schema.String)),
+	quantity: Schema.optional(Schema.Number),
+	purchasePrice: Schema.optional(Schema.Number),
+	currentPrice: Schema.optional(Schema.Number),
+	currency: Schema.optional(Schema.String),
+	accountId: Schema.optional(Schema.NullOr(Schema.String)),
+	notes: Schema.optional(Schema.NullOr(Schema.String)),
+})
+export type UpdateInvestmentInput = typeof UpdateInvestmentInput.Type
+
+export const CreateGoalInput = Schema.Struct({
+	name: Schema.String,
+	targetAmount: Schema.Number,
+	currentAmount: Schema.optional(Schema.Number),
+	currency: Schema.String,
+	targetDate: Schema.NullOr(Schema.String),
+	accountId: Schema.NullOr(Schema.String),
+	icon: Schema.NullOr(Schema.String),
+	color: Schema.NullOr(Schema.String),
+})
+export type CreateGoalInput = typeof CreateGoalInput.Type
+
+export const UpdateGoalInput = Schema.Struct({
+	name: Schema.optional(Schema.String),
+	targetAmount: Schema.optional(Schema.Number),
+	currentAmount: Schema.optional(Schema.Number),
+	currency: Schema.optional(Schema.String),
+	targetDate: Schema.optional(Schema.NullOr(Schema.String)),
+	accountId: Schema.optional(Schema.NullOr(Schema.String)),
+	icon: Schema.optional(Schema.NullOr(Schema.String)),
+	color: Schema.optional(Schema.NullOr(Schema.String)),
+	isCompleted: Schema.optional(Schema.Boolean),
+})
+export type UpdateGoalInput = typeof UpdateGoalInput.Type
+
+export const ContributeToGoalInput = Schema.Struct({
+	amount: Schema.Number,
+})
+export type ContributeToGoalInput = typeof ContributeToGoalInput.Type
+
+export const UpdateUserProfileInput = Schema.Struct({
+	name: Schema.optional(Schema.NullOr(Schema.String)),
+	avatar: Schema.optional(Schema.NullOr(Schema.String)),
+})
+export type UpdateUserProfileInput = typeof UpdateUserProfileInput.Type
+
+export const UpdateUserSettingsInput = Schema.Struct({
+	baseCurrency: Schema.optional(Schema.String),
+	defaultAccountId: Schema.optional(Schema.NullOr(Schema.String)),
+	notificationsEnabled: Schema.optional(Schema.Boolean),
+	emailNotifications: Schema.optional(Schema.Boolean),
+	dashboardDateRange: Schema.optional(Schema.Number),
+	onboardingCompleted: Schema.optional(Schema.Boolean),
+	onboardingStep: Schema.optional(Schema.Number),
+})
+export type UpdateUserSettingsInput = typeof UpdateUserSettingsInput.Type
+
+export const MarkNotificationReadInput = Schema.Struct({
+	notificationIds: Schema.Array(Schema.String),
+})
+export type MarkNotificationReadInput = typeof MarkNotificationReadInput.Type
+
+export const ListQueryParams = Schema.Struct({
+	limit: Schema.optional(Schema.Number),
+	offset: Schema.optional(Schema.Number),
+})
+export type ListQueryParams = typeof ListQueryParams.Type
+
+export const TransactionFilters = Schema.Struct({
+	accountId: Schema.optional(Schema.String),
+	categoryId: Schema.optional(Schema.String),
+	type: Schema.optional(TransactionType),
+	startDate: Schema.optional(Schema.String),
+	endDate: Schema.optional(Schema.String),
+	minAmount: Schema.optional(Schema.Number),
+	maxAmount: Schema.optional(Schema.Number),
+	search: Schema.optional(Schema.String),
+})
+export type TransactionFilters = typeof TransactionFilters.Type
+
+export const DashboardSummary = Schema.Struct({
+	netWorth: Schema.Number,
+	netWorthChange: Schema.Number,
+	netWorthChangePercent: Schema.Number,
+	totalIncome: Schema.Number,
+	totalExpenses: Schema.Number,
+	totalSavings: Schema.Number,
+	totalInvestments: Schema.Number,
+	upcomingSubscriptions: Schema.Number,
+	activeGoals: Schema.Number,
+	accountsCount: Schema.Number,
+})
+export type DashboardSummary = typeof DashboardSummary.Type
+
+export const CashflowSummary = Schema.Struct({
+	period: Schema.String,
+	income: Schema.Number,
+	expenses: Schema.Number,
+	net: Schema.Number,
+})
+export type CashflowSummary = typeof CashflowSummary.Type
+
+export const SpendingByCategory = Schema.Struct({
+	categoryId: Schema.String,
+	categoryName: Schema.String,
+	categoryColor: Schema.String,
+	amount: Schema.Number,
+	percentage: Schema.Number,
+	transactionCount: Schema.Number,
+})
+export type SpendingByCategory = typeof SpendingByCategory.Type

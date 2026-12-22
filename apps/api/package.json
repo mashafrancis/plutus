@@ -1,0 +1,26 @@
+{
+	"name": "@plutus/api",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "wrangler dev --port 8787",
+		"build": "esbuild src/index.ts --bundle --outfile=dist/worker.js --format=esm --target=esnext --platform=node --conditions=workerd,worker,browser --external:cloudflare:* --external:node:*",
+		"deploy": "wrangler deploy",
+		"typecheck": "tsc --noEmit",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@effect/sql-pg": "catalog:effect",
+		"@plutus/db": "workspace:*",
+		"effect": "catalog:effect"
+	},
+	"devDependencies": {
+		"@cloudflare/workers-types": "catalog:alchemy",
+		"@types/node": "catalog:tooling",
+		"esbuild": "^0.25.5",
+		"typescript": "catalog:tooling",
+		"vitest": "catalog:",
+		"wrangler": "^4.21.1"
+	}
+}

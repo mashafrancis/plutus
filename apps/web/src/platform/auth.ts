@@ -1,0 +1,42 @@
+/**
+ * Auth Platform Service
+ * 
+ * Client-side auth operations against the API.
+ */
+import type { User } from "../root/model"
+
+const API_BASE = ""
+
+interface FetchUserResult {
+	user: User | null
+}
+
+export const fetchCurrentUser = async (): Promise<User | null> => {
+	try {
+		const response = await fetch(`${API_BASE}/api/auth/me`, {
+			credentials: "include",
+		})
+
+		if (!response.ok) {
+			return null
+		}
+
+		const data: FetchUserResult = await response.json()
+		return data.user
+	} catch {
+		return null
+	}
+}
+
+export const signOut = async (): Promise<void> => {
+	try {
+		await fetch(`${API_BASE}/api/auth/logout`, {
+			method: "POST",
+			credentials: "include",
+		})
+	} catch {
+		// Ignore errors
+	}
+}
+
+export const getGoogleAuthUrl = (): string => `${API_BASE}/api/auth/google`

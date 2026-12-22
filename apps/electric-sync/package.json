@@ -1,0 +1,22 @@
+{
+	"name": "@plutus/electric-sync",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "wrangler dev --port 8788",
+		"build": "esbuild src/index.ts --bundle --outfile=dist/worker.js --format=esm --target=esnext --platform=browser --conditions=workerd,worker,browser --external:cloudflare:*",
+		"deploy": "wrangler deploy",
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"effect": "catalog:effect"
+	},
+	"devDependencies": {
+		"@cloudflare/workers-types": "catalog:alchemy",
+		"@types/node": "catalog:tooling",
+		"esbuild": "^0.25.5",
+		"typescript": "catalog:tooling",
+		"wrangler": "^4.21.1"
+	}
+}

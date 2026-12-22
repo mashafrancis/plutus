@@ -1,10 +1,38 @@
 {
-  "version": 1,
   "skills": {
+    "bklit-ui": {
+      "commit": "2dbc18a08e57d273603d05591f86029f5e445078",
+      "computedHash": "ea54c1069dce0497e0ed7ea14f26a4e1760e5f57fed499aaa88e8a729d300e1c",
+      "skillPath": "skills/bklit-ui/SKILL.md",
+      "source": "bklit/bklit-ui",
+      "sourceType": "github"
+    },
+    "bklit-ui-design": {
+      "commit": "2dbc18a08e57d273603d05591f86029f5e445078",
+      "computedHash": "a0304f43db2ea353cfd359899b9eccce8b591be495e61a4cb154098a193f3236",
+      "skillPath": "skills/bklit-ui-design/SKILL.md",
+      "source": "bklit/bklit-ui",
+      "sourceType": "github"
+    },
+    "bklit-ui-migrate": {
+      "commit": "2dbc18a08e57d273603d05591f86029f5e445078",
+      "computedHash": "96803172d1b4af9f8a62f995db954ac2cba450892f4129bf9cacdced17886a91",
+      "skillPath": "skills/bklit-ui-migrate/SKILL.md",
+      "source": "bklit/bklit-ui",
+      "sourceType": "github"
+    },
+    "bklit-ui-vocabulary": {
+      "commit": "2dbc18a08e57d273603d05591f86029f5e445078",
+      "computedHash": "05c5c6322594f53a6adad76d424b414029b74d6f32430cc1b289c3249251fa65",
+      "skillPath": "skills/bklit-ui-vocabulary/SKILL.md",
+      "source": "bklit/bklit-ui",
+      "sourceType": "github"
+    },
     "deploy-to-vercel": {
+      "computedHash": "",
       "source": "vercel-labs/agent-skills",
-      "sourceType": "github",
-      "computedHash": "d2b5bcc7c09fdb649129ffc7dd7b647ec1b155736974b974292675afd588cb39"
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

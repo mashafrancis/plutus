@@ -1,0 +1,15 @@
+name = "plutus-electric-sync"
+main = "dist/worker.js"
+compatibility_date = "2025-06-01"
+compatibility_flags = ["nodejs_compat_v2"]
+
+[vars]
+ENVIRONMENT = "development"
+ELECTRIC_URL = "http://localhost:3000"
+API_URL = "http://localhost:8787"
+
+[env.production]
+vars = { ENVIRONMENT = "production", ELECTRIC_URL = "https://electric.plutus.francismasha.dev", API_URL = "https://plutus.francismasha.dev" }
+
+[env.preview]
+vars = { ENVIRONMENT = "preview" }
