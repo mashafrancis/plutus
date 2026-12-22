@@ -43,6 +43,12 @@
 			"rules": {
 				"typescript/no-non-null-assertion": "off"
 			}
+		},
+		{
+			"files": ["apps/web/src/pages/**"],
+			"rules": {
+				"no-alert": "off"
+			}
 		}
 	],
 	"ignorePatterns": [

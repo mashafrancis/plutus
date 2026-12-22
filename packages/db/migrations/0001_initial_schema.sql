@@ -304,9 +304,17 @@ CREATE TRIGGER update_goals_updated_at BEFORE UPDATE ON goals
 -- ============ PUBLICATION FOR ELECTRIC ============
 -- Create publication for ElectricSQL replication
 -- Only include tables that should be synced to clients
-ALTER SYSTEM SET wal_level = logical;
+-- Note: Logical replication (wal_level = logical) is enabled at the Neon project level.
+-- ALTER SYSTEM is not supported by Neon; configure via Neon console or API.
 
--- Note: Run this after PostgreSQL restart:
--- CREATE PUBLICATION electric_publication FOR TABLE 
---     categories, accounts, transactions, subscriptions, investments, 
---     investment_snapshots, goals, notifications, activities;
+-- Create publication idempotently for ElectricSQL
+-- Includes all tables allowed in apps/electric-sync: user-scoped + exchange_rates
+DO $$ 
+BEGIN 
+    IF NOT EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'electric_publication') THEN
+        CREATE PUBLICATION electric_publication FOR TABLE 
+            categories, accounts, transactions, subscriptions, investments, 
+            investment_snapshots, goals, notifications, activities,
+            user_profiles, user_settings, exchange_rates;
+    END IF;
+END $$;

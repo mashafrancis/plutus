@@ -5,12 +5,19 @@
  * - apps/api: Effect HttpApi Worker with Postgres via Hyperdrive
  * - apps/web: Pure effect/ui Vite SPA
  * - apps/electric-sync: Auth-gated ElectricSQL shape proxy
+ * 
+ * Provisioned Infrastructure:
+ * - Neon Project: late-night-33604430
+ * - Cloudflare Hyperdrive ID: 7d1c346be9d0495a97e48b226806f77b
  */
 import * as Alchemy from "alchemy"
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import * as Neon from "@alchemy.run/neon"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
+
+const NEON_PROJECT_ID = process.env.NEON_PROJECT_ID ?? "late-night-33604430"
+const _PRODUCTION_HYPERDRIVE_ID = "7d1c346be9d0495a97e48b226806f77b"
 
 type PlutusStage = "prd" | "dev" | `pr-${number}`
 
@@ -48,7 +55,7 @@ export default Alchemy.Stack(
 	Effect.gen(function* () {
 		const rawStage = yield* Alchemy.Stage
 		const stage = parsePlutusStage(rawStage)
-		const baseDomain = process.env.PLUTUS_BASE_DOMAIN ?? "plutus.finance"
+		const baseDomain = process.env.PLUTUS_BASE_DOMAIN ?? "plutus.francismasha.dev"
 
 		const domains = {
 			api: resolveDomain("api", stage, baseDomain),
@@ -60,7 +67,7 @@ export default Alchemy.Stack(
 
 		if (stage !== "prd" && process.env.NEON_API_KEY) {
 			const branch = yield* Neon.Branch("plutus-db-preview", {
-				project: { projectId: process.env.NEON_PROJECT_ID! },
+				project: { projectId: NEON_PROJECT_ID },
 				name: stage,
 				migrations: "packages/db/migrations",
 			})
@@ -70,6 +77,9 @@ export default Alchemy.Stack(
 				caching: { disabled: true },
 			})
 		}
+
+		// Production uses the provisioned Hyperdrive binding directly
+		// Hyperdrive ID configured in apps/api/wrangler.toml: PRODUCTION_HYPERDRIVE_ID
 
 		const summary = {
 			stage,
