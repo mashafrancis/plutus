@@ -1,0 +1,272 @@
+#!/usr/bin/env bash
+# Drive a disposable Plutus verification instance.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"
+STATE_ROOT="${PLUTUS_VERIFY_ROOT:-/tmp/plutus-verify}"
+CURRENT="$STATE_ROOT/current"
+TOOLS="$STATE_ROOT/tools"
+WEB_PORT="${PLUTUS_VERIFY_WEB_PORT:-3000}"
+API_PORT="${PLUTUS_VERIFY_API_PORT:-8787}"
+PGHOST="${PLUTUS_VERIFY_PGHOST:-127.0.0.1}"
+PGPORT="${PLUTUS_VERIFY_PGPORT:-5432}"
+PGUSER="${PLUTUS_VERIFY_PGUSER:-plutus}"
+PGPASSWORD="${PLUTUS_VERIFY_PGPASSWORD:-plutus}"
+export PGPASSWORD
+CHROME="${PLUTUS_VERIFY_CHROME:-/usr/local/bin/chrome}"
+
+die() { echo "control-plutus: $*" >&2; exit 1; }
+
+need() { command -v "$1" >/dev/null 2>&1 || die "missing command: $1"; }
+
+port_busy() {
+	local port="$1"
+	if command -v ss >/dev/null 2>&1; then
+		ss -ltn | awk '{print $4}' | grep -Eq "[:.]${port}$"
+	else
+		curl -sS -m 1 "http://127.0.0.1:${port}/" >/dev/null 2>&1
+	fi
+}
+
+load_state() {
+	[[ -f "$CURRENT" ]] || die "no verification run is active; run control-plutus launch"
+	# shellcheck disable=SC1090
+	source "$CURRENT"
+	[[ -d "$STATE" ]] || die "verification state directory is missing: $STATE"
+}
+
+wait_http() {
+	local url="$1"
+	local label="$2"
+	local i
+	for i in $(seq 1 60); do
+		if curl -sS -m 2 "$url" >/dev/null 2>&1; then
+			return 0
+		fi
+		sleep 0.5
+	done
+	die "$label did not become ready at $url"
+}
+
+cmd_launch() {
+	need bun
+	need psql
+	need curl
+	need node
+	[[ -x "$CHROME" ]] || die "Chrome not found at $CHROME; set PLUTUS_VERIFY_CHROME"
+	export PATH="$HOME/.bun/bin:$PATH"
+
+	if [[ -f "$CURRENT" ]]; then
+		# shellcheck disable=SC1090
+		source "$CURRENT"
+		if [[ -n "${API_PID:-}" ]] && kill -0 "$API_PID" 2>/dev/null; then
+			die "a verification run is already active in $STATE; run control-plutus cleanup first"
+		fi
+	fi
+	if port_busy "$API_PORT" || port_busy "$WEB_PORT"; then
+		die "port $API_PORT or $WEB_PORT is already in use; refusing to double-drive a shared instance"
+	fi
+
+	local run_id db state
+	run_id="$(date +%Y%m%d%H%M%S)-$$"
+	db="plutus_verify_${run_id//[^a-zA-Z0-9]/_}"
+	state="$STATE_ROOT/runs/$run_id"
+	mkdir -p "$state/logs" "$STATE_ROOT/evidence/$run_id" "$TOOLS"
+
+	if ! psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d postgres -Atqc "SELECT 1" >/dev/null; then
+		die "cannot connect to Postgres as $PGUSER@$PGHOST:$PGPORT; create that role with a password before launch"
+	fi
+
+	# Record the run before provisioning so a failed launch can still be cleaned up.
+	cat >"$CURRENT" <<EOF
+RUN_ID=$run_id
+STATE=$state
+DB=$db
+API_PID=
+WEB_PID=
+API_PORT=$API_PORT
+WEB_PORT=$WEB_PORT
+CREATED_DEV_VARS=0
+EVIDENCE=$STATE_ROOT/evidence/$run_id
+WEB_URL=http://127.0.0.1:$WEB_PORT
+API_URL=http://127.0.0.1:$API_PORT
+EOF
+	trap 'status=$?; if [[ $status -ne 0 ]]; then cmd_cleanup; fi' EXIT
+
+	psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE \"$db\" OWNER \"$PGUSER\"" >/dev/null
+	psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$db" -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS \"uuid-ossp\"" >/dev/null
+	# packages/db/package.json points db:migrate at src/migrate.ts, and that file is absent on this commit.
+	# Apply the committed schema directly so an empty database can reach a usable state.
+	psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$db" -v ON_ERROR_STOP=1 -f "$ROOT/packages/db/migrations/0001_initial_schema.sql" >"$state/logs/migrate.log"
+
+	if [[ ! -f "$TOOLS/node_modules/playwright-core/package.json" ]]; then
+		(cd "$TOOLS" && bun add playwright-core@1.49.1 >/dev/null)
+	fi
+
+	local created_dev_vars=0
+	if [[ ! -f "$ROOT/apps/api/.dev.vars" ]]; then
+		printf "GOOGLE_CLIENT_ID=local-verify\nGOOGLE_CLIENT_SECRET=local-verify\n" >"$ROOT/apps/api/.dev.vars"
+		created_dev_vars=1
+		sed -i "s/^CREATED_DEV_VARS=.*/CREATED_DEV_VARS=1/" "$CURRENT"
+	fi
+
+	(cd "$ROOT/apps/api" && bun run build) >"$state/logs/api-build.log" 2>&1 || die "API build failed; see $state/logs/api-build.log"
+
+	local conn="postgres://${PGUSER}:${PGPASSWORD}@${PGHOST}:${PGPORT}/${db}"
+	setsid bash -c "
+		cd \"$ROOT/apps/api\"
+		export PATH=\"$HOME/.bun/bin:\$PATH\"
+		export CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=\"$conn\"
+		exec bunx wrangler dev --config wrangler.toml --port \"$API_PORT\" --ip 127.0.0.1
+	" >"$state/logs/api.log" 2>&1 &
+	local api_pid=$!
+
+	setsid bash -c "
+		cd \"$ROOT/apps/web\"
+		export PATH=\"$HOME/.bun/bin:\$PATH\"
+		export PORT=\"$WEB_PORT\"
+		export HOST=\"127.0.0.1\"
+		exec bun run dev
+	" >"$state/logs/web.log" 2>&1 &
+	local web_pid=$!
+
+	cat >"$CURRENT" <<EOF
+RUN_ID=$run_id
+STATE=$state
+DB=$db
+API_PID=$api_pid
+WEB_PID=$web_pid
+API_PORT=$API_PORT
+WEB_PORT=$WEB_PORT
+CREATED_DEV_VARS=$created_dev_vars
+EVIDENCE=$STATE_ROOT/evidence/$run_id
+WEB_URL=http://127.0.0.1:$WEB_PORT
+API_URL=http://127.0.0.1:$API_PORT
+EOF
+	# shellcheck disable=SC1090
+	source "$CURRENT"
+
+	wait_http "$API_URL/api/health" "API"
+	wait_http "$WEB_URL/" "web"
+	local i
+	for i in $(seq 1 20); do
+		grep -q "Ready on http://127.0.0.1:${API_PORT}" "$state/logs/api.log" && break
+		sleep 0.25
+	done
+	grep -q "Ready on http://127.0.0.1:${API_PORT}" "$state/logs/api.log" || die "API log never showed Ready on http://127.0.0.1:${API_PORT}"
+	grep -q "Local:" "$state/logs/web.log" || die "web log never showed the Vite Local URL"
+
+	echo "run_id=$RUN_ID"
+	echo "web=$WEB_URL"
+	echo "api=$API_URL"
+	echo "db=$DB"
+	echo "evidence=$EVIDENCE"
+	echo "ready"
+	trap - EXIT
+}
+
+cmd_doctor() {
+	load_state
+	local ok=1
+	kill -0 "$API_PID" 2>/dev/null || { echo "api process $API_PID is not running"; ok=0; }
+	kill -0 "$WEB_PID" 2>/dev/null || { echo "web process $WEB_PID is not running"; ok=0; }
+	local health me home db_ok
+	health="$(curl -sS -m 5 "$API_URL/api/health" || true)"
+	me="$(curl -sS -m 5 "$API_URL/api/auth/me" || true)"
+	home="$(curl -sS -m 5 "$WEB_URL/" || true)"
+	db_ok="$(psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$DB" -Atqc "SELECT COUNT(*) FROM users" || true)"
+	echo "run_id=$RUN_ID"
+	echo "web=$WEB_URL"
+	echo "api=$API_URL"
+	echo "db=$DB"
+	echo "health=$health"
+	echo "me=$me"
+	echo "users=$db_ok"
+	[[ "$health" == *'"status":"ok"'* ]] || { echo "health check failed"; ok=0; }
+	[[ "$me" == *'"user"'* ]] || { echo "/api/auth/me did not reach Postgres"; ok=0; }
+	[[ "$home" == *"<title>Plutus</title>"* ]] || { echo "web homepage is not Plutus"; ok=0; }
+	[[ "$db_ok" =~ ^[0-9]+$ ]] || { echo "database $DB is not queryable"; ok=0; }
+	if [[ "$ok" -ne 1 ]]; then
+		echo "doctor=fail"
+		exit 1
+	fi
+	echo "doctor=ok"
+}
+
+browser() {
+	load_state
+	export PLUTUS_VERIFY_STATE="$STATE"
+	export PLUTUS_VERIFY_TOOLS="$TOOLS"
+	export PLUTUS_VERIFY_WEB_URL="$WEB_URL"
+	export PLUTUS_VERIFY_CHROME="$CHROME"
+	node "$ROOT/.cursor/skills/verify-plutus/scripts/browser.mjs" "$@"
+}
+
+cmd_seed_session() {
+	load_state
+	local email="${1:-verify@plutus.local}"
+	local user_id session_id
+	user_id="$(psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$DB" -Atqc "INSERT INTO users (email, google_id, name) VALUES ('$email', 'google-$email', 'Verify User') ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name RETURNING id")"
+	session_id="$(psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$DB" -Atqc "INSERT INTO sessions (user_id, expires_at) VALUES ('$user_id', NOW() + interval '1 day') RETURNING id")"
+	printf "%s" "$session_id" >"$STATE/cookie"
+	echo "user_id=$user_id"
+	echo "session_id=$session_id"
+	echo "cookie=plutus_session"
+}
+
+cmd_cleanup() {
+	trap - EXIT
+	if [[ ! -f "$CURRENT" ]]; then
+		echo "nothing to clean"
+		return 0
+	fi
+	# shellcheck disable=SC1090
+	source "$CURRENT"
+	if [[ -n "${API_PID:-}" ]] && kill -0 "$API_PID" 2>/dev/null; then
+		kill -- "-$API_PID" 2>/dev/null || kill "$API_PID" 2>/dev/null || true
+		sleep 0.5
+		kill -9 -- "-$API_PID" 2>/dev/null || kill -9 "$API_PID" 2>/dev/null || true
+	fi
+	if [[ -n "${WEB_PID:-}" ]] && kill -0 "$WEB_PID" 2>/dev/null; then
+		kill -- "-$WEB_PID" 2>/dev/null || kill "$WEB_PID" 2>/dev/null || true
+		sleep 0.5
+		kill -9 -- "-$WEB_PID" 2>/dev/null || kill -9 "$WEB_PID" 2>/dev/null || true
+	fi
+	if [[ -n "${DB:-}" ]]; then
+		psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d postgres -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$DB' AND pid <> pg_backend_pid()" >/dev/null || true
+		psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d postgres -c "DROP DATABASE IF EXISTS \"$DB\"" >/dev/null || true
+	fi
+	if [[ "${CREATED_DEV_VARS:-0}" == "1" ]]; then
+		rm -f "$ROOT/apps/api/.dev.vars"
+	fi
+	rm -f "$CURRENT"
+	echo "cleaned run ${RUN_ID:-unknown}"
+	echo "evidence retained at ${EVIDENCE:-$STATE_ROOT/evidence}"
+}
+
+usage() {
+	cat <<'EOF'
+control-plutus launch
+control-plutus doctor
+control-plutus seed-session [email]
+control-plutus browser goto <path>
+control-plutus browser click --role <role> --name <name>
+control-plutus browser click --selector <css>
+control-plutus browser fill --selector <css> --value <text>
+control-plutus browser screenshot --path <file>
+control-plutus browser snapshot --path <file>
+control-plutus browser failures
+control-plutus cleanup
+EOF
+}
+
+cmd="${1:-}"
+shift || true
+case "$cmd" in
+	launch) cmd_launch ;;
+	doctor) cmd_doctor ;;
+	seed-session) cmd_seed_session "$@" ;;
+	browser) browser "$@" ;;
+	cleanup) cmd_cleanup ;;
+	*) usage; exit 1 ;;
+esac
