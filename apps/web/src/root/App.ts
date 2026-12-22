@@ -10,6 +10,7 @@ import {
 import { cn } from "../kit/cn"
 import { formatRelativeDate, initialsOf } from "../kit/format"
 import { Icon, type IconName } from "../kit/Icon"
+import { Logo } from "../kit/Logo"
 import { Button, buttonClass } from "../kit/primitives/Button"
 import { Avatar } from "../kit/primitives/Controls"
 import { MenuView } from "../kit/primitives/Menu"
@@ -471,7 +472,7 @@ const AppComponent = Html.component({
 									h.a
 										.attrs({ href: href.home, class: "flex items-center gap-2 font-semibold" })
 										.children(
-											Icon(h, { name: "wallet", className: "size-6 text-primary" }),
+											Logo(h),
 											h.span.class("text-lg").children("Plutus"),
 										),
 								),
@@ -507,7 +508,7 @@ const AppComponent = Html.component({
 									h.a
 										.attrs({ href: href.home, class: "flex h-14 items-center gap-2 px-4" })
 										.children(
-											Icon(h, { name: "wallet", className: "size-6 text-primary" }),
+											Logo(h),
 											h.span.class("font-bold text-lg").children("Plutus"),
 										),
 									Separator(h),

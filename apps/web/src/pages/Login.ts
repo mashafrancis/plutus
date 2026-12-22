@@ -1,5 +1,5 @@
 import type { Html } from "effect/ui/html"
-import { Icon } from "../kit/Icon"
+import { Logo } from "../kit/Logo"
 import { LinkButton } from "../kit/primitives/Button"
 import { getGoogleAuthUrl } from "../platform/auth"
 
@@ -40,7 +40,7 @@ export const LoginPage = <M>(h: Html.H<M>) =>
 					h.div.children(
 						h.a
 							.attrs({ href: "/", class: "flex items-center gap-2 font-bold text-xl" })
-							.children(Icon(h, { name: "wallet", className: "size-6" }), h.span.children("Plutus")),
+							.children(Logo(h, { bowlClassName: "text-[#8F96D6] dark:text-[#3A4276]" }), h.span.children("Plutus")),
 					),
 					h.div
 						.class("flex flex-col gap-4")

@@ -19,6 +19,7 @@ import {
 import { cn } from "../kit/cn";
 import { formatCurrency, formatDate, formatPercent, todayInput } from "../kit/format";
 import { Icon } from "../kit/Icon";
+import { Logo } from "../kit/Logo";
 import { BarChart } from "../kit/charts/BarChart";
 import { DonutChart } from "../kit/charts/DonutChart";
 import { Button } from "../kit/primitives/Button";
@@ -387,11 +388,7 @@ export const DashboardPage = Html.component({
         return h.div
           .class("flex flex-col items-center justify-center gap-6 py-8 text-center")
           .children(
-            h.div
-              .class("flex h-20 w-20 items-center justify-center rounded-full bg-primary/10")
-              .children(
-                Icon(h, { name: "coins", weight: "fill", className: "size-10 text-primary" }),
-              ),
+            Logo(h, { className: "h-16", label: "Plutus" }),
             h.div
               .class("flex flex-col gap-2")
               .children(
