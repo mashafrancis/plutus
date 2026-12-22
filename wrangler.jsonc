@@ -25,7 +25,7 @@
   // Workers Builds runs from the repository root by default.
   // This config deploys the API worker. The web app is deployed to Vercel as a static SPA.
   "build": {
-    "command": "cd apps/api && bun run build",
+    "command": "npm install --prefix apps/api && npm run build --prefix apps/api",
     "cwd": ".",
     "watch_dir": "apps/api/src"
   }
