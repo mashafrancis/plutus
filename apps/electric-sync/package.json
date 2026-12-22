@@ -4,9 +4,9 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"dev": "wrangler dev --port 8788",
+		"dev": "wrangler dev --config wrangler.toml --port 8788 --inspector-port 9230",
 		"build": "esbuild src/index.ts --bundle --outfile=dist/worker.js --format=esm --target=esnext --platform=browser --conditions=workerd,worker,browser --external:cloudflare:*",
-		"deploy": "wrangler deploy",
+		"deploy": "wrangler deploy --config wrangler.toml",
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {

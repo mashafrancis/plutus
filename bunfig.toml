@@ -2,4 +2,5 @@
 auto = "disable"
 
 [run]
-bun = true
+# Wrangler dev returns 503 for every request when its CLI runs under Bun.
+bun = false

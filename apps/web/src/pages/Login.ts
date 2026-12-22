@@ -79,7 +79,7 @@ export const LoginPage = <M>(h: Html.H<M>) =>
 										),
 									LinkButton(
 										h,
-										{ href: getGoogleAuthUrl(), variant: "outline", className: "w-full" },
+										{ href: getGoogleAuthUrl(), rel: "external", variant: "outline", className: "w-full" },
 										[googleLogo(h), "Continue with Google"],
 									),
 								),

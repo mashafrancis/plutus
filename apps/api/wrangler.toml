@@ -5,6 +5,7 @@ compatibility_flags = ["nodejs_compat_v2"]
 
 [vars]
 ENVIRONMENT = "development"
+ELECTRIC_SYNC_URL = "http://localhost:8788"
 
 # Hyperdrive bindings - configured per environment
 # Local development connects to the local database instead of production.

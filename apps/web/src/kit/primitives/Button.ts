@@ -61,12 +61,13 @@ export const Button = <M, const C extends View.Children<M>>(
 
 export const LinkButton = <M, const C extends View.Children<M>>(
 	h: Html.H<M>,
-	options: ButtonOptions & { readonly href: string },
+	options: ButtonOptions & { readonly href: string; readonly rel?: string },
 	children: C,
 ) =>
 	h.a
 		.attrs({
 			href: options.href,
+			rel: options.rel,
 			class: buttonClass(options),
 			"aria-label": options.label,
 			"data-slot": "button",

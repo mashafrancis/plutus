@@ -29,7 +29,26 @@ export default defineConfig(({ mode }) => {
 				"@plutus/db": path.resolve(import.meta.dirname, "../../packages/db/src"),
 			},
 		},
-		plugins: [tailwindcss()],
+		plugins: [
+			tailwindcss(),
+			{
+				// Google only accepts the localhost callback for local development.
+				name: "redirect-loopback-ip-to-localhost",
+				configureServer(server) {
+					server.middlewares.use((req, res, next) => {
+						const host = req.headers.host ?? ""
+						if (host !== "127.0.0.1" && !host.startsWith("127.0.0.1:")) {
+							next()
+							return
+						}
+						const port = host.slice("127.0.0.1".length)
+						res.statusCode = 307
+						res.setHeader("Location", `http://localhost${port}${req.url ?? "/"}`)
+						res.end()
+					})
+				},
+			},
+		],
 		build: {
 			manifest: true,
 			target: "esnext",
@@ -39,7 +58,7 @@ export default defineConfig(({ mode }) => {
 			proxy: {
 				"/api": {
 					target: apiTarget,
-					changeOrigin: true,
+					changeOrigin: false,
 				},
 				"/v1/shape": {
 					target: electricTarget,

@@ -5,7 +5,7 @@ compatibility_flags = ["nodejs_compat_v2"]
 
 [vars]
 ENVIRONMENT = "development"
-ELECTRIC_URL = "http://localhost:3000"
+ELECTRIC_URL = "http://localhost:3001"
 API_URL = "http://localhost:8787"
 
 [env.production]

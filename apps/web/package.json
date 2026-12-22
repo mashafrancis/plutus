@@ -12,6 +12,8 @@
 	"dependencies": {
 		"@effect/platform-browser": "catalog:effect",
 		"@electric-sql/client": "^1.0.3",
+		"@fontsource-variable/geist": "^5.3.1",
+		"@fontsource-variable/geist-mono": "^5.3.1",
 		"@maple-dev/effect-sdk": "0.19.1",
 		"@plutus/db": "workspace:*",
 		"@sentry/browser": "^9.33.0",
