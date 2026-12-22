@@ -49,7 +49,7 @@ export function CreateAccountDialog({ children }: { children?: React.ReactNode }
       balance: "",
     },
     validators: {
-      onSubmit: Schema.standardSchemaV1(AccountFormSchema),
+      onSubmit: Schema.toStandardSchemaV1(AccountFormSchema),
     },
     onSubmit: async ({ value }) => {
       try {

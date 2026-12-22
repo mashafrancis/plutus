@@ -15,4 +15,4 @@ export const fetchCurrentSession = Effect.fn("fetchCurrentSession")(function* (
   return identityResult;
 });
 
-export class CurrentSession extends Context.Tag("CurrentSession")<CurrentSession, UserSession>() {}
+export class CurrentSession extends Context.Service<CurrentSession, UserSession>()("CurrentSession") {}

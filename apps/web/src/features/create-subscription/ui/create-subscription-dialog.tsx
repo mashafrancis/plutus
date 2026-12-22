@@ -77,7 +77,7 @@ export function CreateSubscriptionDialog({
       }
     },
     validators: {
-      onSubmit: Schema.standardSchemaV1(SubscriptionFormSchema),
+      onSubmit: Schema.toStandardSchemaV1(SubscriptionFormSchema),
     },
   });
 
