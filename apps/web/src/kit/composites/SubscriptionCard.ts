@@ -4,12 +4,11 @@
  * Quick-action cards with progress bars and tabbed catalog with health rating,
  * following ReUI Pro's solution-billing-3 pattern.
  */
-import { cx, html, formatCurrency, formatNumber } from "../primitives/html"
+import { cx, html, formatCurrency } from "../primitives/html"
 import { Badge } from "../primitives/Badge"
 import { Button } from "../primitives/Button"
 import { Frame, FrameHeader, FrameTitle, FrameDescription, FramePanel, FrameFooter } from "../primitives/Frame"
 import { Progress } from "../primitives/Progress"
-import { Separator } from "../primitives/Separator"
 import { Avatar } from "../primitives/Avatar"
 import { Tabs, type Tab } from "../primitives/Tabs"
 

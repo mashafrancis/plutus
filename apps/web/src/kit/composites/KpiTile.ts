@@ -5,7 +5,7 @@
  * and data-grid-advanced-2 patterns.
  */
 import { cx, html, formatNumber, formatCurrency, formatCompact } from "../primitives/html"
-import { Badge, DeltaBadge } from "../primitives/Badge"
+import { DeltaBadge } from "../primitives/Badge"
 import { Frame, FramePanel } from "../primitives/Frame"
 
 /** KPI Tile Props */

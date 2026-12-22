@@ -12,7 +12,6 @@ import {
 	renderYAxis,
 	renderCategoryXAxis,
 	renderGrid,
-	createGradient,
 	createPattern,
 	chartWrapper,
 	CHART_COLORS,
@@ -98,12 +97,12 @@ export const BarChart = <T extends BarDataPoint = BarDataPoint>(
 	// Calculate max value
 	let maxValue = 0
 	for (const d of data) {
-		if (hasSeries) {
+		if (hasSeries && series && seriesValueAccessor) {
 			if (stacked) {
-				maxValue = Math.max(maxValue, series!.reduce((sum, s) => sum + seriesValueAccessor!(d, s.id), 0))
+				maxValue = Math.max(maxValue, series.reduce((sum, s) => sum + seriesValueAccessor(d, s.id), 0))
 			} else {
-				for (const s of series!) {
-					maxValue = Math.max(maxValue, seriesValueAccessor!(d, s.id))
+				for (const s of series) {
+					maxValue = Math.max(maxValue, seriesValueAccessor(d, s.id))
 				}
 			}
 		} else {
@@ -125,8 +124,8 @@ export const BarChart = <T extends BarDataPoint = BarDataPoint>(
 
 	// Create defs (patterns for series)
 	let defs = ""
-	if (hasSeries) {
-		for (const s of series!) {
+	if (hasSeries && series) {
+		for (const s of series) {
 			if (s.pattern) {
 				defs += createPattern(`${chartId}-pattern-${s.id}`, s.pattern, s.color)
 			}
@@ -137,8 +136,8 @@ export const BarChart = <T extends BarDataPoint = BarDataPoint>(
 	let bars = ""
 	const bandWidth = categoryScale.bandwidth()
 
-	if (hasSeries) {
-		const seriesCount = series!.length
+	if (hasSeries && series && seriesValueAccessor) {
+		const seriesCount = series.length
 		const barWidth = stacked ? bandWidth : (bandWidth - groupGap * (seriesCount - 1)) / seriesCount
 
 		for (let i = 0; i < data.length; i++) {
@@ -149,8 +148,8 @@ export const BarChart = <T extends BarDataPoint = BarDataPoint>(
 			if (stacked) {
 				// Stacked bars
 				let currentBase = 0
-				for (const s of series!) {
-					const value = seriesValueAccessor!(d, s.id)
+				for (const s of series) {
+					const value = seriesValueAccessor(d, s.id)
 					const barHeight = isHorizontal
 						? valueScale(value)
 						: dims.innerHeight - valueScale(value + currentBase) - (dims.innerHeight - valueScale(currentBase))
@@ -167,9 +166,9 @@ export const BarChart = <T extends BarDataPoint = BarDataPoint>(
 				}
 			} else {
 				// Grouped bars
-				for (let j = 0; j < series!.length; j++) {
-					const s = series![j]
-					const value = seriesValueAccessor!(d, s.id)
+				for (let j = 0; j < series.length; j++) {
+					const s = series[j]
+					const value = seriesValueAccessor(d, s.id)
 					const offset = j * (barWidth + groupGap)
 					const fill = s.pattern ? `url(#${chartId}-pattern-${s.id})` : s.color
 

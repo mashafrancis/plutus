@@ -6,7 +6,7 @@
  */
 import * as d3Scale from "d3-scale"
 import * as d3Array from "d3-array"
-import { html, svg, uid, formatNumber, formatCurrency, formatCompact } from "../primitives/html"
+import { svg, uid, formatNumber, formatCurrency, formatCompact } from "../primitives/html"
 
 /** Chart margin type */
 export interface ChartMargin {

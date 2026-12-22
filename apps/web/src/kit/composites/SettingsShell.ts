@@ -9,7 +9,6 @@ import { cx, html } from "../primitives/html"
 import { Button } from "../primitives/Button"
 import { Frame, FrameHeader, FrameTitle, FrameDescription, FramePanel, FrameFooter } from "../primitives/Frame"
 import { Separator } from "../primitives/Separator"
-import { Alert, AlertTitle, AlertDescription, AlertActions, AlertIcons } from "../primitives/Alert"
 
 /** Settings Navigation Item */
 export interface SettingsNavItem {
@@ -301,7 +300,7 @@ export const ImportStepCard = (props: ImportStepCardProps): string => {
 	const {
 		title = "Import from other services",
 		services,
-		maxSelections = 2,
+		maxSelections: _maxSelections = 2,
 		class: className,
 	} = props
 
