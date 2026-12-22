@@ -78,7 +78,7 @@
     "vite-tsconfig-paths": "catalog:"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^2.2.0",
+    "@cloudflare/vite-plugin": "catalog:",
     "@effect/tsgo": "catalog:",
     "@tanstack-effect-convex/config": "workspace:*",
     "@tanstack/react-router-devtools": "catalog:",
@@ -87,7 +87,6 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
-    "cf": "^1.2.0",
     "jsdom": "catalog:",
     "nitro": "catalog:",
     "typescript": "catalog:",

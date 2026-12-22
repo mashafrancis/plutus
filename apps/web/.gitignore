@@ -56,6 +56,5 @@ dev-dist
 
 .wrangler
 .dev.vars*
-.cloudflare
 
 .open-next

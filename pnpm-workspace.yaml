@@ -11,7 +11,7 @@ allowBuilds:
 catalog:
   "@base-ui/react": ^1.10.0
   "@biomejs/biome": 2.6.11
-  "@cloudflare/vite-plugin": ^2.2.0
+  "@cloudflare/vite-plugin": ^1.72.3
   "@convex-dev/better-auth": ^0.13.1
   "@convex-dev/react-query": ^0.1.0
   "@databuddy/sdk": ^3.12.14
