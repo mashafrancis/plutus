@@ -91,7 +91,7 @@ export function CreateTransactionDialog({
       }
     },
     validators: {
-      onSubmit: Schema.standardSchemaV1(TransactionFormSchema),
+      onSubmit: Schema.toStandardSchemaV1(TransactionFormSchema),
     },
   });
 

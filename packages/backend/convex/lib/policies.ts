@@ -1,5 +1,5 @@
 import type { UserIdentity } from "convex/server";
-import { Effect, Either } from "effect";
+import { Effect, Result } from "effect";
 
 import type { UserSession } from "../schemas/auth";
 import { ForbiddenError } from "../schemas/errors";
@@ -7,30 +7,30 @@ import { CurrentSession } from "./currentSession";
 
 /**
  * Represents an access policy that can be evaluated against the current user.
- * Returns Either<O, ForbiddenError> - Right(data) if allowed, Left(error) if forbidden.
+ * Returns Result<O, ForbiddenError> - Success(data) if allowed, Failure(error) if forbidden.
  * This allows policies to be used both as throwing operations (via orFail) and
- * as safe conditional checks (via Either.isRight).
+ * as safe conditional checks (via Result.isSuccess).
  */
 type Policy<O = UserSession, E = ForbiddenError, R = never> = Effect.Effect<
-  Either.Either<O, ForbiddenError>,
+  Result.Result<O, ForbiddenError>,
   E,
   CurrentSession | R
 >;
 
 /**
  * Creates a policy from a predicate function that evaluates the current user.
- * The predicate can return Either directly or an Effect that yields Either.
+ * The predicate can return Result directly or an Effect that yields Result.
  */
 const policy = <O, E = never, R = never>(
   predicate: (
-    session: CurrentSession["Type"],
-  ) => Either.Either<O, ForbiddenError> | Effect.Effect<Either.Either<O, ForbiddenError>, E, R>,
+    session: UserSession,
+  ) => Result.Result<O, ForbiddenError> | Effect.Effect<Result.Result<O, ForbiddenError>, E, R>,
 ): Policy<O, E, R> =>
   Effect.flatMap(CurrentSession, (session) => {
     const result = predicate(session);
 
-    // If it's an Either, wrap it in Effect.succeed
-    if (Either.isEither(result)) {
+    // If it's a Result, wrap it in Effect.succeed
+    if (Result.isResult(result)) {
       return Effect.succeed(result);
     }
 
@@ -38,13 +38,13 @@ const policy = <O, E = never, R = never>(
       // Never throw if `ForbiddenError` is raised inside a policy.
       // This happens often when policies use `orFail` inside them,
       // but only the top-level usage of `orFail()` should in fact fail
-      Effect.catchAll((error) => {
+      Effect.catch((error: unknown) => {
         if (error instanceof ForbiddenError) {
-          return Effect.succeed(Either.left(error));
+          return Effect.succeed(Result.fail(error));
         }
-        return Effect.fail(error);
+        return Effect.fail(error as E);
       }),
-      Effect.map((either) => either),
+      Effect.map((result) => result),
     );
   });
 
@@ -61,7 +61,7 @@ const policy = <O, E = never, R = never>(
  *   return allow(obj)
  * }
  */
-const allow = <T>(value: T) => Either.right(value);
+const allow = <T>(value: T) => Result.succeed(value);
 
 /**
  * Explicitly deny access with an optional reason.
@@ -76,10 +76,10 @@ const allow = <T>(value: T) => Either.right(value);
  *   return deny('Calendar not found')
  * }
  */
-const deny = (reason?: string) => Either.left(new ForbiddenError({ message: reason }));
+const deny = (reason?: string) => Result.fail(new ForbiddenError({ message: reason }));
 
 /**
- * Converts a policy Either into a throwing Effect.
+ * Converts a policy Result into a throwing Effect.
  * Use this in mutations/actions where you want to fail the operation on forbidden access.
  *
  * @example
@@ -91,9 +91,9 @@ const orFail = <O, E, R>(
 ): Effect.Effect<O, ForbiddenError | E, CurrentSession | R> =>
   Effect.flatMap(
     policy,
-    Either.match({
-      onLeft: (error) => Effect.fail(error),
-      onRight: (value) => Effect.succeed(value),
+    Result.match({
+      onFailure: (error) => Effect.fail(error),
+      onSuccess: (value) => Effect.succeed(value),
     }),
   );
 

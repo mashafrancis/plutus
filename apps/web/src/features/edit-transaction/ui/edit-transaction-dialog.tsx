@@ -75,7 +75,7 @@ export function EditTransactionDialog({
       }
     },
     validators: {
-      onSubmit: Schema.standardSchemaV1(EditTransactionFormSchema),
+      onSubmit: Schema.toStandardSchemaV1(EditTransactionFormSchema),
     },
   });
 

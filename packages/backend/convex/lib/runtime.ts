@@ -1,6 +1,7 @@
 import type { GenericMutationCtx, GenericQueryCtx } from "convex/server";
 import { ConvexError } from "convex/values";
-import { Effect, Layer, Logger, LogLevel, ManagedRuntime } from "effect";
+import { Effect, Layer, ManagedRuntime, References } from "effect";
+import type { LogLevel } from "effect/LogLevel";
 
 import type { DataModel } from "../_generated/dataModel";
 import type { ForbiddenError, NotFoundError } from "../schemas/errors";
@@ -8,18 +9,18 @@ import { parseCurrentConvexEnvironment } from "./constants";
 import { CurrentSession, fetchCurrentSession } from "./currentSession";
 import { recordLog, withSpan } from "./telemetry";
 
-const MINIMUM_LOG_LEVEL = (() => {
+const MINIMUM_LOG_LEVEL: LogLevel = (() => {
   const environment = parseCurrentConvexEnvironment();
 
   if (environment === "test") {
-    return LogLevel.None;
+    return "None";
   }
 
   if (process.env.LOG_LEVEL === "DEBUG") {
-    return LogLevel.Debug;
+    return "Debug";
   }
 
-  return LogLevel.Info;
+  return "Info";
 })();
 
 const RuntimeServer = (ctx: GenericQueryCtx<DataModel> | GenericMutationCtx<DataModel>) =>
@@ -45,7 +46,7 @@ export const runWithEffect = <A, E>(
         ),
         // Log unknown error for visibility
         Effect.tapError((error) => Effect.logError(error)),
-        Logger.withMinimumLogLevel(MINIMUM_LOG_LEVEL),
+        Effect.provideService(References.MinimumLogLevel, MINIMUM_LOG_LEVEL),
       ),
     );
   });

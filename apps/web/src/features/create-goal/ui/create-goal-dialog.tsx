@@ -58,7 +58,7 @@ export function CreateGoalDialog({ children }: { children?: React.ReactNode }) {
       }
     },
     validators: {
-      onSubmit: Schema.standardSchemaV1(GoalFormSchema),
+      onSubmit: Schema.toStandardSchemaV1(GoalFormSchema),
     },
   });
 

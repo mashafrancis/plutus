@@ -81,7 +81,7 @@ export function CreateInvestmentDialog({ children }: { children?: React.ReactNod
       }
     },
     validators: {
-      onSubmit: Schema.standardSchemaV1(InvestmentFormSchema),
+      onSubmit: Schema.toStandardSchemaV1(InvestmentFormSchema),
     },
   });
 
