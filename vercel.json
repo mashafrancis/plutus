@@ -1,7 +1,7 @@
 {
 	"$schema": "https://openapi.vercel.sh/vercel.json",
-	"buildCommand": "bun run build --filter=@plutus/web",
+	"buildCommand": "cd apps/web && bun run build",
 	"installCommand": "bun install",
-	"framework": null,
+	"framework": "vite",
 	"outputDirectory": "apps/web/dist"
 }
