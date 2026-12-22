@@ -9,7 +9,7 @@
  * 
  * Routes:
  * - GET /api/health
- * - Auth: /api/auth/*
+ * - Auth: /api/auth/google, /api/auth/callback/google
  * - Categories: /api/categories/*
  * - Accounts: /api/accounts/*
  * - Transactions: /api/transactions/*
@@ -24,7 +24,7 @@
  */
 import { Effect, Option, Redacted, Exit, Cause, pipe } from "effect"
 import * as PgClient from "@effect/sql-pg/PgClient"
-import type { GoogleAuthConfig } from "./auth/google.js"
+import { googleRedirectUri, isGoogleCallbackPath, type GoogleAuthConfig } from "./auth/google.js"
 import { getSessionFromCookie, validateSession } from "./auth/session.js"
 import type { UserId, SessionId } from "@plutus/db/schema"
 
@@ -43,6 +43,7 @@ import * as ActivitiesRoutes from "./routes/activities.js"
 import * as DashboardRoutes from "./routes/dashboard.js"
 import { dispatchCronJob } from "./cron/index.js"
 import { UnauthorizedError, NotFoundError, ValidationError, ForbiddenError, DatabaseError } from "./lib/errors.js"
+import { withCorsHeaders } from "./lib/http.js"
 
 interface Env {
 	HYPERDRIVE: Hyperdrive
@@ -141,7 +142,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
 	}
 
 	const origin = getOrigin(request, env)
-	const redirectUri = `${origin}/api/auth/google/callback`
+	const redirectUri = googleRedirectUri(origin)
 
 	const googleConfig: GoogleAuthConfig = {
 		clientId: env.GOOGLE_CLIENT_ID,
@@ -171,7 +172,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
 			return yield* handleGoogleLogin(googleConfig)
 		}
 
-		if (method === "GET" && path === "/api/auth/google/callback") {
+		if (method === "GET" && isGoogleCallbackPath(path)) {
 			const code = url.searchParams.get("code")
 			const state = url.searchParams.get("state")
 			const storedState = getCookie(request, "oauth_state")
@@ -343,15 +344,7 @@ export default {
 
 		const response = await handleRequest(request, env)
 
-		return new Response(response.body, {
-			status: response.status,
-			headers: {
-				...Object.fromEntries(response.headers.entries()),
-				"Access-Control-Allow-Origin": "*",
-				"Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-				"Access-Control-Allow-Headers": "Content-Type, Authorization",
-			},
-		})
+		return withCorsHeaders(response)
 	},
 
 	async scheduled(event: ScheduledEvent, env: Env, _ctx: ExecutionContext): Promise<void> {
