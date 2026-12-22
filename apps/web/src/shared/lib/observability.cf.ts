@@ -1,24 +1,37 @@
 import { instrument, type ResolveConfigFn } from "@microlabs/otel-cf-workers";
 
-import {
-  SUPERLOG_ENDPOINT,
-  SUPERLOG_PUBLIC_TOKEN,
-  buildResourceAttributes,
-  superlogHeaders,
-} from "./observability";
+import { MAPLE_ENDPOINT_DEFAULT, buildResourceAttributes, mapleHeaders } from "./observability";
 
-export const cloudflareTelemetryConfig: ResolveConfigFn = () => {
-  const resourceAttrs = buildResourceAttributes("plutus-web-cf");
+export const createCloudflareTelemetryConfig = (
+  ingestKey: string | undefined,
+  endpoint?: string,
+): ResolveConfigFn => {
+  return () => {
+    const resourceAttrs = buildResourceAttributes("plutus-web-cf");
 
-  return {
-    exporter: {
-      url: `${SUPERLOG_ENDPOINT}/v1/traces`,
-      headers: superlogHeaders(SUPERLOG_PUBLIC_TOKEN),
-    },
-    service: {
-      name: resourceAttrs["service.name"],
-      version: resourceAttrs["vcs.ref.head.revision"],
-    },
+    if (!ingestKey) {
+      return {
+        exporter: {
+          url: `${MAPLE_ENDPOINT_DEFAULT}/v1/traces`,
+          headers: {},
+        },
+        service: {
+          name: resourceAttrs["service.name"],
+          version: resourceAttrs["service.version"],
+        },
+      };
+    }
+
+    return {
+      exporter: {
+        url: `${endpoint || MAPLE_ENDPOINT_DEFAULT}/v1/traces`,
+        headers: mapleHeaders(ingestKey),
+      },
+      service: {
+        name: resourceAttrs["service.name"],
+        version: resourceAttrs["service.version"],
+      },
+    };
   };
 };
 
@@ -31,5 +44,10 @@ type CloudflareHandler = {
 };
 
 export function instrumentCloudflareHandler(handler: CloudflareHandler): CloudflareHandler {
-  return instrument(handler, cloudflareTelemetryConfig);
+  const ingestKey =
+    typeof process !== "undefined" ? process.env.MAPLE_INGEST_KEY : undefined;
+  const endpoint =
+    typeof process !== "undefined" ? process.env.MAPLE_ENDPOINT : undefined;
+
+  return instrument(handler, createCloudflareTelemetryConfig(ingestKey, endpoint));
 }

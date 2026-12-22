@@ -41,7 +41,6 @@
     "@opentelemetry/semantic-conventions": "1.43.0",
     "@phosphor-icons/react": "catalog:",
     "@sentry/tanstackstart-react": "catalog:",
-    "@superlog/otel-helpers": "^0.1.1",
     "@tailwindcss/vite": "catalog:",
     "@tanstack-effect-convex/backend": "workspace:*",
     "@tanstack-effect-convex/env": "workspace:*",

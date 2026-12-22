@@ -8,13 +8,11 @@ import { PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
 import { NodeSDK } from "@opentelemetry/sdk-node";
 import { logs } from "@opentelemetry/api-logs";
 
-const SUPERLOG_ENDPOINT = "https://intake.superlog.sh";
-const SUPERLOG_PUBLIC_TOKEN =
-  "sl_public_uNk-VyQWrcw5A__1Ea3Yo0N5rk_8eU3Whm8Sh-jK02s";
+const MAPLE_ENDPOINT_DEFAULT = "https://ingest.maple.dev";
 const VCS_REPOSITORY_URL = "https://github.com/mashafrancis/plutus";
 
-function superlogHeaders(token) {
-  return { "x-api-key": token };
+function mapleHeaders(token) {
+  return { Authorization: `Bearer ${token}` };
 }
 
 function getDeploymentEnvironment() {
@@ -53,6 +51,7 @@ function buildResourceAttributes(serviceName) {
 
   const revision = getVcsRevision();
   if (revision) {
+    attributes["service.version"] = revision;
     attributes["vcs.ref.head.revision"] = revision;
   }
 
@@ -66,23 +65,30 @@ export function initNodeObservability() {
     return sdk;
   }
 
-  const headers = superlogHeaders(SUPERLOG_PUBLIC_TOKEN);
+  const ingestKey = process.env.MAPLE_INGEST_KEY;
+  if (!ingestKey) {
+    console.info("[Maple] No MAPLE_INGEST_KEY set, skipping Node telemetry");
+    return null;
+  }
+
+  const endpoint = process.env.MAPLE_ENDPOINT || MAPLE_ENDPOINT_DEFAULT;
+  const headers = mapleHeaders(ingestKey);
   const resource = resourceFromAttributes(
     buildResourceAttributes("plutus-web-server"),
   );
 
   const traceExporter = new OTLPTraceExporter({
-    url: `${SUPERLOG_ENDPOINT}/v1/traces`,
+    url: `${endpoint}/v1/traces`,
     headers,
   });
 
   const logExporter = new OTLPLogExporter({
-    url: `${SUPERLOG_ENDPOINT}/v1/logs`,
+    url: `${endpoint}/v1/logs`,
     headers,
   });
 
   const metricExporter = new OTLPMetricExporter({
-    url: `${SUPERLOG_ENDPOINT}/v1/metrics`,
+    url: `${endpoint}/v1/metrics`,
     headers,
   });
 

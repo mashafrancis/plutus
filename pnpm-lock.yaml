@@ -478,9 +478,6 @@ importers:
       '@sentry/tanstackstart-react':
         specifier: 'catalog:'
         version: 11.28.0(react@19.3.1)
-      '@superlog/otel-helpers':
-        specifier: ^0.1.1
-        version: 0.1.1(@opentelemetry/api@1.10.0)
       '@tailwindcss/vite':
         specifier: 'catalog:'
         version: 4.3.5(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))
@@ -3235,12 +3232,6 @@ packages:
 
   '@standard-schema/utils@0.3.0':
     resolution: {integrity: sha512-e7Mew686owMaPJVNNLs55PUvgz371nKgwsc4vxE49zsODpJEnxgxRo2y/OKrqueavXgZNMDVj3DdHFlaSAeU8g==}
-
-  '@superlog/otel-helpers@0.1.1':
-    resolution: {integrity: sha512-NMTo7T017NcUl64di9TEDpNBm7Q+gci0EvxwET8ihewoc3Xao8d588ZNboFyyxjSzIT6Kq56wkDqA+qMALVFlA==}
-    engines: {node: '>=18'}
-    peerDependencies:
-      '@opentelemetry/api': ^1.9.0
 
   '@t3-oss/env-core@0.13.11':
     resolution: {integrity: sha512-sM7GYY+KL7H/Hl0BE0inWfk3nRHZOLhmVn7sHGxaZt9FAR6KqREXAE+6TqKfiavfXmpRxO/OZ2QgKRd+oiBYRQ==}
@@ -9149,10 +9140,6 @@ snapshots:
   '@standard-schema/spec@1.1.0': {}
 
   '@standard-schema/utils@0.3.0': {}
-
-  '@superlog/otel-helpers@0.1.1(@opentelemetry/api@1.10.0)':
-    dependencies:
-      '@opentelemetry/api': 1.10.0
 
   '@t3-oss/env-core@0.13.11(typescript@7.1.2)(zod@4.6.7)':
     optionalDependencies:
