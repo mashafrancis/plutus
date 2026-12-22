@@ -47,9 +47,6 @@ export function getRouter() {
     initBrowserObservability();
     Sentry.init({
       dsn: "https://cffb9ca2b0b24bb1bef9ca6d4a038571@o319034.ingest.us.sentry.io/1807584",
-      // Adds request headers and IP for users, for more info visit:
-      // https://docs.sentry.io/platforms/javascript/guides/tanstackstart-react/configuration/options/#sendDefaultPii
-      sendDefaultPii: true,
       integrations: [
         Sentry.tanstackRouterBrowserTracingIntegration(router),
         Sentry.replayIntegration(),
@@ -58,8 +55,6 @@ export function getRouter() {
           colorScheme: "system",
         }),
       ],
-      // Enable logs to be sent to Sentry
-      enableLogs: true,
       // Set tracesSampleRate to 1.0 to capture 100%
       // of transactions for tracing.
       // We recommend adjusting this value in production.

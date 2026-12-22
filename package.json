@@ -41,8 +41,8 @@
   "devDependencies": {
     "@biomejs/biome": "catalog:",
     "@tanstack-effect-convex/config": "workspace:*",
-    "@tanstack/eslint-plugin-query": "^5.103.0",
-    "@tanstack/eslint-plugin-router": "^1.162.0",
+    "@tanstack/eslint-plugin-query": "^5.108.9",
+    "@tanstack/eslint-plugin-router": "^1.163.0",
     "@types/node": "catalog:",
     "eslint-plugin-react-hooks": "^7.1.1",
     "typescript": "catalog:",
@@ -50,5 +50,5 @@
     "vite": "catalog:",
     "vite-plus": "catalog:"
   },
-  "packageManager": "pnpm@12.4.2"
+  "packageManager": "pnpm@12.30.1"
 }
