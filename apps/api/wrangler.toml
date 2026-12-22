@@ -15,10 +15,10 @@ id = "7d1c346be9d0495a97e48b226806f77b"
 # Cron Triggers - 4 scheduled jobs
 [triggers]
 crons = [
-	"0 6 * * *",     # Subscription renewals (6 AM daily)
-	"0 */6 * * *",   # Exchange rates refresh (every 6 hours)
-	"0 0 * * *",     # Investment snapshots (midnight daily)
-	"0 3 * * 0"      # Notification cleanup (3 AM Sundays)
+  "0 6 * * *", # Subscription renewals (6 AM daily)
+  "0 */6 * * *", # Exchange rates refresh (every 6 hours)
+  "0 0 * * *", # Investment snapshots (midnight daily)
+  "0 3 * * SUN", # Notification cleanup (3 AM Sundays)
 ]
 
 [env.production]
