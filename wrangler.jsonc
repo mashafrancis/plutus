@@ -22,5 +22,8 @@
   // Workers Builds runs from the repository root by default.
   // This is a placeholder worker. The actual API is deployed separately via apps/api.
   // Phase 1 focuses on foundation setup; full Workers deployment is configured in Phase 2.
+  "build": {
+    "command": "echo 'Using stub worker, no build needed'"
+  },
   "previews": {}
 }
