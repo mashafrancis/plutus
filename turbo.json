@@ -1,0 +1,35 @@
+{
+	"$schema": "https://turborepo.com/schema.json",
+	"ui": "tui",
+	"agentGuidance": false,
+	"globalPassThroughEnv": ["*"],
+	"concurrency": "15",
+	"tasks": {
+		"build": {
+			"dependsOn": ["^build"],
+			"env": ["VITE_*", "PUBLIC_*"],
+			"outputs": ["dist/**", ".output/**"]
+		},
+		"@plutus/web#build": {
+			"dependsOn": ["^build"],
+			"inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.env", "$TURBO_ROOT$/.env.*"],
+			"env": ["VITE_*", "PUBLIC_*"],
+			"outputs": ["dist/**", ".output/**"]
+		},
+		"typecheck": {
+			"dependsOn": ["^build"]
+		},
+		"test": {
+			"dependsOn": ["^build"],
+			"outputs": []
+		},
+		"lint": {
+			"dependsOn": ["^build"],
+			"outputs": []
+		},
+		"dev": {
+			"cache": false,
+			"persistent": true
+		}
+	}
+}

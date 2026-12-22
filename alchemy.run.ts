@@ -1,0 +1,84 @@
+/**
+ * Plutus Infrastructure Stack
+ * 
+ * Cloudflare Workers deployment using Alchemy, following Maple's architecture:
+ * - apps/api: Effect HttpApi Worker with Postgres via Hyperdrive
+ * - apps/web: Pure effect/ui Vite SPA
+ * - apps/electric-sync: Auth-gated ElectricSQL shape proxy
+ */
+import * as Alchemy from "alchemy"
+import * as Cloudflare from "@alchemy.run/cloudflare"
+import * as Neon from "@alchemy.run/neon"
+import * as Effect from "effect/Effect"
+import * as Layer from "effect/Layer"
+
+type PlutusStage = "prd" | "dev" | `pr-${number}`
+
+const parsePlutusStage = (stage: string): PlutusStage => {
+	if (stage === "prd" || stage === "dev") return stage
+	const prMatch = stage.match(/^pr-(\d+)$/)
+	if (prMatch) return `pr-${Number.parseInt(prMatch[1], 10)}` as PlutusStage
+	return "dev"
+}
+
+const resolveWorkerName = (app: string, stage: PlutusStage): string => {
+	if (stage === "prd") return `plutus-${app}`
+	return `plutus-${app}-${stage}`
+}
+
+const resolveDomain = (app: string, stage: PlutusStage, baseDomain: string): string | undefined => {
+	if (stage === "prd") return `${app}.${baseDomain}`
+	if (stage === "dev") return `${app}-dev.${baseDomain}`
+	return undefined
+}
+
+
+const providers = Cloudflare.providers().pipe(
+	Layer.provideMerge(
+		process.env.NEON_API_KEY ? Neon.providers() : Layer.empty,
+	),
+)
+
+export default Alchemy.Stack(
+	"plutus",
+	{
+		providers,
+		state: process.env.ALCHEMY_LOCAL_STATE ? Alchemy.localState() : Cloudflare.state(),
+	},
+	Effect.gen(function* () {
+		const rawStage = yield* Alchemy.Stage
+		const stage = parsePlutusStage(rawStage)
+		const baseDomain = process.env.PLUTUS_BASE_DOMAIN ?? "plutus.finance"
+
+		const domains = {
+			api: resolveDomain("api", stage, baseDomain),
+			web: resolveDomain("app", stage, baseDomain),
+			sync: resolveDomain("sync", stage, baseDomain),
+		}
+
+		let hyperdrive: Cloudflare.Hyperdrive.Connection | undefined
+
+		if (stage !== "prd" && process.env.NEON_API_KEY) {
+			const branch = yield* Neon.Branch("plutus-db-preview", {
+				project: { projectId: process.env.NEON_PROJECT_ID! },
+				name: stage,
+				migrations: "packages/db/migrations",
+			})
+			hyperdrive = yield* Cloudflare.Hyperdrive.Connection("db-preview", {
+				name: resolveWorkerName("db", stage),
+				origin: branch.origin,
+				caching: { disabled: true },
+			})
+		}
+
+		const summary = {
+			stage,
+			apiUrl: domains.api ? `https://${domains.api}` : "",
+			webUrl: domains.web ? `https://${domains.web}` : "",
+			syncUrl: domains.sync ? `https://${domains.sync}` : "",
+			hyperdrive: hyperdrive?.name,
+		}
+
+		return summary
+	}),
+)

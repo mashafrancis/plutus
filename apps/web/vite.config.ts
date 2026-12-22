@@ -1,103 +1,41 @@
-import fs from "node:fs";
-import path from "node:path";
+/**
+ * Plutus Web Vite Configuration
+ * 
+ * Pure effect/ui SPA with Tailwind v4.
+ */
+import path from "node:path"
+import tailwindcss from "@tailwindcss/vite"
+import { defineConfig, loadEnv } from "vite"
 
-import { cloudflare } from "@cloudflare/vite-plugin";
-import { sentryTanstackStart } from "@sentry/tanstackstart-react/vite";
-import tailwindcss from "@tailwindcss/vite";
-import { tanstackStart } from "@tanstack/react-start/plugin/vite";
-import viteReact from "@vitejs/plugin-react";
-import { config as loadEnvFile } from "dotenv";
-import { nitro } from "nitro/vite";
-import { defineConfig } from "vite-plus";
+const envDir = path.resolve(import.meta.dirname, "../..")
 
-const isCloudflareRuntime = Boolean(
-  process.env.DEPLOY_CLOUDFLARE === "1" ||
-    process.env.CLOUDFLARE_ENV ||
-  process.env.CF_PAGES ||
-  process.env.CF_ACCOUNT_ID ||
-  process.env.WORKERS_CI,
-);
-const nitroPreset = isCloudflareRuntime
-  ? "cloudflare_module"
-  : process.env.VERCEL
-    ? "vercel"
-    : "node-server";
-const backendEnvPath = path.resolve(__dirname, "../../packages/backend/.env.local");
+export default defineConfig(({ mode }) => {
+	const env = loadEnv(mode, envDir, "")
 
-function isLocalhostUrl(value: string | undefined): boolean {
-  if (!value) {
-    return false;
-  }
+	process.env.VITE_API_URL ||= env.API_URL?.trim() || "http://localhost:8787"
+	process.env.VITE_ELECTRIC_SYNC_URL ||= env.ELECTRIC_SYNC_URL?.trim() || "http://localhost:8788"
 
-  try {
-    const url = new URL(value);
-    return url.hostname === "localhost" || url.hostname === "127.0.0.1";
-  } catch {
-    return false;
-  }
-}
-
-function syncConvexEnvFromBackend() {
-  if (!fs.existsSync(backendEnvPath)) {
-    return;
-  }
-
-  const parsed = loadEnvFile({ path: backendEnvPath, quiet: true }).parsed;
-  if (!parsed) {
-    return;
-  }
-
-  if (
-    parsed.CONVEX_URL &&
-    (!process.env.VITE_CONVEX_URL || isLocalhostUrl(process.env.VITE_CONVEX_URL))
-  ) {
-    process.env.VITE_CONVEX_URL = parsed.CONVEX_URL;
-  }
-
-  if (
-    parsed.CONVEX_SITE_URL &&
-    (!process.env.VITE_CONVEX_SITE_URL || isLocalhostUrl(process.env.VITE_CONVEX_SITE_URL))
-  ) {
-    process.env.VITE_CONVEX_SITE_URL = parsed.CONVEX_SITE_URL;
-  }
-}
-
-syncConvexEnvFromBackend();
-
-export default defineConfig({
-  plugins: [
-    tailwindcss(),
-    cloudflare({ viteEnvironment: { name: "ssr" } }),
-    nitro({ preset: nitroPreset }),
-    tanstackStart(),
-    viteReact(),
-    !isCloudflareRuntime &&
-      sentryTanstackStart({
-        org: "plutus-finance",
-        project: "plutus-finance",
-        authToken: process.env.SENTRY_AUTH_TOKEN,
-      }),
-  ].filter(Boolean),
-  resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
-    },
-  },
-  server: {
-    port: 3000,
-    strictPort: true,
-  },
-  ssr: {
-    noExternal: ["@convex-dev/better-auth"],
-    external: isCloudflareRuntime
-      ? []
-      : ["cloudflare:workers", "@microlabs/otel-cf-workers"],
-  },
-  build: {
-    rolldownOptions: {
-      external: isCloudflareRuntime
-        ? []
-        : ["cloudflare:workers", "@microlabs/otel-cf-workers"],
-    },
-  },
-});
+	return {
+		envDir,
+		resolve: {
+			alias: {
+				"@": path.resolve(import.meta.dirname, "src"),
+				"@plutus/db": path.resolve(import.meta.dirname, "../../packages/db/src"),
+			},
+		},
+		plugins: [tailwindcss()],
+		build: {
+			manifest: true,
+			target: "esnext",
+			modulePreload: { polyfill: false },
+		},
+		server: {
+			proxy: {
+				"/api": {
+					target: process.env.VITE_API_URL,
+					changeOrigin: true,
+				},
+			},
+		},
+	}
+})

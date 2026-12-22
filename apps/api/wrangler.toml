@@ -1,0 +1,26 @@
+name = "plutus-api"
+main = "dist/worker.js"
+compatibility_date = "2025-06-01"
+compatibility_flags = ["nodejs_compat_v2"]
+
+[vars]
+ENVIRONMENT = "development"
+
+# Hyperdrive bindings - configured per environment
+[[hyperdrive]]
+binding = "HYPERDRIVE"
+id = "placeholder_hyperdrive_id"
+
+[env.production]
+vars = { ENVIRONMENT = "production" }
+
+[[env.production.hyperdrive]]
+binding = "HYPERDRIVE"
+id = "${HYPERDRIVE_ID}"
+
+[env.preview]
+vars = { ENVIRONMENT = "preview" }
+
+[[env.preview.hyperdrive]]
+binding = "HYPERDRIVE"
+id = "${HYPERDRIVE_ID}"

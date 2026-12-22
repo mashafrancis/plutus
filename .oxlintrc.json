@@ -1,0 +1,55 @@
+{
+	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	"plugins": ["eslint", "unicorn", "typescript", "oxc"],
+	"options": {
+		"reportUnusedDisableDirectives": "deny",
+		"respectEslintDisableDirectives": false
+	},
+	"categories": { "correctness": "error" },
+	"rules": {
+		"no-restricted-imports": ["error", { "paths": [{ "name": "zod", "message": "Use Effect Schema." }] }],
+		"typescript/no-explicit-any": "error",
+		"typescript/no-non-null-assertion": "error",
+		"no-alert": "error",
+		"no-loss-of-precision": "error",
+		"no-unused-vars": [
+			"error",
+			{ "argsIgnorePattern": "^_", "varsIgnorePattern": "^_", "caughtErrorsIgnorePattern": "^_" }
+		],
+		"no-extra-boolean-cast": "error",
+		"no-unsafe-optional-chaining": "error",
+		"no-unused-expressions": "error",
+		"no-useless-escape": "error",
+		"oxc/double-comparisons": "error",
+		"typescript/no-non-null-asserted-optional-chain": "error",
+		"typescript/prefer-as-const": "error",
+		"unicorn/no-new-array": "error",
+		"unicorn/no-thenable": "error",
+		"unicorn/no-useless-fallback-in-spread": "error",
+		"unicorn/prefer-string-starts-ends-with": "error",
+		"oxc/approx-constant": "error",
+		"no-plusplus": "off",
+		"require-yield": "off"
+	},
+	"overrides": [
+		{
+			"files": ["**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx", "**/test/**", "**/tests/**"],
+			"rules": {
+				"typescript/no-non-null-assertion": "off"
+			}
+		},
+		{
+			"files": ["alchemy.run.ts", "scripts/**", "**/scripts/**"],
+			"rules": {
+				"typescript/no-non-null-assertion": "off"
+			}
+		}
+	],
+	"ignorePatterns": [
+		"node_modules/**",
+		"dist/**",
+		".output/**",
+		"generated/**",
+		".agents/**"
+	]
+}

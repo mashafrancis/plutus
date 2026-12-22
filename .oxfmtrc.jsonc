@@ -1,0 +1,31 @@
+{
+	"$schema": "./node_modules/oxfmt/configuration_schema.json",
+
+	// Formatter options
+	"formatter": {
+		"indentStyle": "tab",
+		"indentWidth": 2,
+		"lineWidth": 100
+	},
+
+	// JavaScript/TypeScript specific
+	"javascript": {
+		"quoteStyle": "double",
+		"trailingCommas": "all"
+	},
+
+	// Files to include
+	"include": [
+		"apps/**/*.{ts,tsx,js,jsx}",
+		"packages/**/*.{ts,tsx,js,jsx}",
+		"*.ts"
+	],
+
+	// Files to exclude
+	"exclude": [
+		"**/node_modules/**",
+		"**/dist/**",
+		"**/.output/**",
+		"**/generated/**"
+	]
+}

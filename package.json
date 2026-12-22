@@ -1,55 +1,81 @@
 {
-  "name": "tanstack-effect-convex",
-  "private": true,
-  "workspaces": [
-    "apps/*",
-    "packages/*"
-  ],
-  "type": "module",
-  "scripts": {
-    "check-types": "vp run --filter=./apps/* --filter=./packages/* check-types",
-    "dev:server": "vp run --filter=@tanstack-effect-convex/backend dev",
-    "dev:setup": "vp run --filter=@tanstack-effect-convex/backend dev:setup",
-    "update": "vpx taze@latest -r -I patch",
-    "cached-build": "vp run --cache --filter=./apps/* --filter=./packages/* build",
-    "build": "vp run --filter=./apps/* --filter=./packages/* build",
-    "build:web": "vp run --filter=web build",
-    "start": "vp run --filter=web start",
-    "dev": "vp run --filter=./apps/* --filter=./packages/* dev",
-    "dev:web": "vp run --filter=web dev",
-    "lint": "vp lint --type-aware --type-check",
-    "lint:fix": "vp lint --type-aware --type-check --fix",
-    "format": "vp fmt",
-    "format:check": "vp fmt --check",
-    "check": "vp check",
-    "check:fix": "vp check --fix",
-    "prepare": "vp config",
-    "deps": "vpx taze@latest -Ilwr",
-    "deps:major": "vpx taze@latest major -Ilwr",
-    "tanstack": "vpx @tanstack/cli@latest",
-    "build:cloudflare": "vp run --filter=web build:cf",
-    "deploy:cloudflare": "vp run --filter=web deploy:cf",
-    "preview:cloudflare": "vp run --filter=web preview:cf",
-    "auth:secret": "vpx auth@latest secret",
-    "skills": "vpx skills@latest",
-    "intent": "vpx @tanstack/intent@latest"
-  },
-  "dependencies": {
-    "@tanstack-effect-convex/env": "workspace:*",
-    "dotenv": "catalog:"
-  },
-  "devDependencies": {
-    "@biomejs/biome": "catalog:",
-    "@tanstack-effect-convex/config": "workspace:*",
-    "@tanstack/eslint-plugin-query": "^5.108.9",
-    "@tanstack/eslint-plugin-router": "^1.163.0",
-    "@types/node": "catalog:",
-    "eslint-plugin-react-hooks": "^7.1.1",
-    "typescript": "catalog:",
-    "ultracite": "catalog:",
-    "vite": "catalog:",
-    "vite-plus": "catalog:",
-    "wrangler": "catalog:"
-  },
-  "packageManager": "pnpm@12.30.1"
+	"name": "plutus",
+	"private": true,
+	"workspaces": [
+		"apps/*",
+		"packages/*"
+	],
+	"type": "module",
+	"scripts": {
+		"build": "turbo build",
+		"dev": "turbo dev",
+		"dev:api": "turbo dev --filter=@plutus/api",
+		"dev:web": "turbo dev --filter=@plutus/web",
+		"test": "turbo test",
+		"typecheck": "turbo typecheck",
+		"lint": "oxlint -c .oxlintrc.json .",
+		"lint:fix": "oxlint -c .oxlintrc.json --fix .",
+		"format": "oxfmt .",
+		"format:check": "oxfmt --check .",
+		"db:migrate": "bun run --cwd packages/db db:migrate",
+		"db:generate": "bun run --cwd packages/db db:generate",
+		"alchemy:deploy": "bun run alchemy.run.ts deploy",
+		"alchemy:dev": "bun run alchemy.run.ts dev",
+		"prepare": "effect-tsgo patch --no-typescript --oxlint --tsrs || true",
+		"skills": "bunx skills@latest"
+	},
+	"dependencies": {
+		"@plutus/db": "workspace:*",
+		"dotenv": "^18.0.10"
+	},
+	"devDependencies": {
+		"@cloudflare/workers-types": "^5.20261217.1",
+		"@effect/platform-node": "^4.2.1",
+		"@effect/sql-pg": "^4.2.1",
+		"@effect/tsgo": "^0.78.0",
+		"@effect/vitest": "^4.2.1",
+		"@types/bun": "^1.4.5",
+		"@types/node": "^24.19.5",
+		"alchemy": "^2.0.0-beta.88",
+		"@alchemy.run/cloudflare": "^2.0.0-beta.88",
+		"@alchemy.run/neon": "^2.0.0-beta.88",
+		"effect": "^4.2.1",
+		"oxfmt": "^0.83.0",
+		"oxlint": "1.98.0",
+		"tsrs": "7.1.0-rc.5",
+		"turbo": "^2.11.17",
+		"typescript": "^7.1.2",
+		"vitest": "^5.1.2"
+	},
+	"packageManager": "bun@1.5.0",
+	"catalog": {
+		"vite": "^8.4.4",
+		"vitest": "^5.1.2"
+	},
+	"catalogs": {
+		"alchemy": {
+			"@cloudflare/workers-types": "5.20261217.1",
+			"alchemy": "2.0.0-beta.88",
+			"@alchemy.run/cloudflare": "2.0.0-beta.88",
+			"@alchemy.run/neon": "2.0.0-beta.88"
+		},
+		"effect": {
+			"@effect/platform-node": "4.2.1",
+			"@effect/platform-browser": "4.2.1",
+			"@effect/platform-cloudflare": "4.2.1",
+			"@effect/sql-pg": "4.2.1",
+			"@effect/vitest": "4.2.1",
+			"effect": "4.2.1"
+		},
+		"tailwind": {
+			"@tailwindcss/vite": "^4.3.5",
+			"tailwind-merge": "3.7.1",
+			"tailwindcss": "^4.3.5",
+			"tw-animate-css": "^1.5.0"
+		},
+		"tooling": {
+			"@types/node": "^24.19.5",
+			"typescript": "^7.1.2"
+		}
+	}
 }
