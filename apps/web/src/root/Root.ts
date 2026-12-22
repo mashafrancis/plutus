@@ -13,6 +13,7 @@ import { RootModel, RootMessage, Session, initialModel } from "./model"
 import { checkSession, signOut, listenToPopState } from "./commands"
 import { initTelemetry } from "../platform/telemetry"
 import { getGoogleAuthUrl } from "../platform/auth"
+import { renderKitShowcase } from "../kit/showcase"
 
 type Dispatch = (message: RootMessage) => void
 
@@ -125,6 +126,7 @@ const renderPage = (model: RootModel, dispatch: Dispatch): HTMLElement => {
 			Investments: () => renderPlaceholderPage("Investments", "📈"),
 			Goals: () => renderPlaceholderPage("Goals", "🎯"),
 			Settings: () => renderPlaceholderPage("Settings", "⚙️"),
+			Kit: () => renderKitPage(),
 			NotFound: ({ path }) => renderNotFoundPage(path, dispatch),
 		}),
 		Match.exhaustive,
@@ -224,6 +226,12 @@ const renderPlaceholderPage = (title: string, icon: string): HTMLElement => {
 			<div class="text-slate-400">This page will be implemented in Phase 2 & 3.</div>
 		</div>
 	`
+	return div
+}
+
+const renderKitPage = (): HTMLElement => {
+	const div = document.createElement("div")
+	div.innerHTML = renderKitShowcase()
 	return div
 }
 

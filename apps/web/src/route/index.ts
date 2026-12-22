@@ -17,6 +17,7 @@ export type AppRoute = Data.TaggedEnum<{
 	Investments: {}
 	Goals: {}
 	Settings: {}
+	Kit: {}
 	NotFound: { path: string }
 }>
 
@@ -38,6 +39,7 @@ export const urlToAppRoute = (url: URL): AppRoute => {
 	if (path === "/investments") return AppRoute.Investments()
 	if (path === "/goals") return AppRoute.Goals()
 	if (path === "/settings") return AppRoute.Settings()
+	if (path === "/kit") return AppRoute.Kit()
 
 	return AppRoute.NotFound({ path })
 }
@@ -57,6 +59,7 @@ export const routeToUrl = (route: AppRoute): string =>
 			Investments: () => "/investments",
 			Goals: () => "/goals",
 			Settings: () => "/settings",
+			Kit: () => "/kit",
 			NotFound: ({ path }) => path,
 		}),
 		Match.exhaustive,
@@ -77,6 +80,7 @@ export const routeTitle = (route: AppRoute): string =>
 			Investments: () => "Investments",
 			Goals: () => "Goals",
 			Settings: () => "Settings",
+			Kit: () => "UI Kit",
 			NotFound: () => "Not Found",
 		}),
 		Match.exhaustive,
@@ -90,6 +94,7 @@ export const isAuthRequired = (route: AppRoute): boolean =>
 			Home: () => false,
 			SignIn: () => false,
 			NotFound: () => false,
+			Kit: () => false,
 			Dashboard: () => true,
 			Accounts: () => true,
 			AccountDetail: () => true,
