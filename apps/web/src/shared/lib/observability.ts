@@ -2,7 +2,12 @@ export const SUPERLOG_ENDPOINT = "https://intake.superlog.sh";
 export const SUPERLOG_PUBLIC_TOKEN =
   "sl_public_uNk-VyQWrcw5A__1Ea3Yo0N5rk_8eU3Whm8Sh-jK02s";
 
+export const MAPLE_ENDPOINT_DEFAULT = "https://ingest.maple.dev";
 export const VCS_REPOSITORY_URL = "https://github.com/mashafrancis/plutus";
+
+export function mapleHeaders(token: string): Record<string, string> {
+  return { Authorization: `Bearer ${token}` };
+}
 
 export function superlogHeaders(token: string): Record<string, string> {
   return { "x-api-key": token };

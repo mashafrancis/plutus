@@ -1,6 +1,7 @@
 const SUPERLOG_ENDPOINT = "https://intake.superlog.sh";
 const SUPERLOG_PUBLIC_TOKEN =
   "sl_public_uNk-VyQWrcw5A__1Ea3Yo0N5rk_8eU3Whm8Sh-jK02s";
+const MAPLE_ENDPOINT_DEFAULT = "https://ingest.maple.dev";
 const VCS_REPOSITORY_URL = "https://github.com/mashafrancis/plutus";
 const SERVICE_NAME = "plutus-convex";
 
@@ -50,6 +51,19 @@ function superlogHeaders(): Record<string, string> {
   return { "x-api-key": SUPERLOG_PUBLIC_TOKEN };
 }
 
+function mapleHeaders(token: string): Record<string, string> {
+  return { Authorization: `Bearer ${token}` };
+}
+
+function getMapleConfig(): { endpoint: string; ingestKey: string } | null {
+  const ingestKey = process.env.MAPLE_INGEST_KEY;
+  if (!ingestKey) {
+    return null;
+  }
+  const endpoint = process.env.MAPLE_ENDPOINT || MAPLE_ENDPOINT_DEFAULT;
+  return { endpoint, ingestKey };
+}
+
 function randomHex(bytes: number): string {
   const buffer = new Uint8Array(bytes);
   crypto.getRandomValues(buffer);
@@ -87,6 +101,10 @@ function resourceAttributes(): Array<{ key: string; value: { stringValue: string
 
   if (revision) {
     attributes.push({
+      key: "service.version",
+      value: { stringValue: revision },
+    });
+    attributes.push({
       key: "vcs.ref.head.revision",
       value: { stringValue: revision },
     });
@@ -109,17 +127,25 @@ function toOtelAttributes(
   });
 }
 
-async function postOtlp(path: string, body: unknown): Promise<number> {
-  const response = await fetch(`${SUPERLOG_ENDPOINT}${path}`, {
-    method: "POST",
-    headers: {
-      ...superlogHeaders(),
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(body),
-  });
-
-  return response.status;
+async function postOtlp(
+  endpoint: string,
+  path: string,
+  body: unknown,
+  headers: Record<string, string>,
+): Promise<number> {
+  try {
+    const response = await fetch(`${endpoint}${path}`, {
+      method: "POST",
+      headers: {
+        ...headers,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+    return response.status;
+  } catch {
+    return 0;
+  }
 }
 
 function enqueueSpan(span: ActiveSpan): void {
@@ -239,13 +265,16 @@ export async function flush(): Promise<{
   metrics: number;
 }> {
   const results = { traces: 0, logs: 0, metrics: 0 };
+  const mapleConfig = getMapleConfig();
+
+  const resourceAttrs = resourceAttributes();
 
   if (spanBuffer.length > 0) {
     const spans = spanBuffer.splice(0, spanBuffer.length);
-    results.traces = await postOtlp("/v1/traces", {
+    const tracesPayload = {
       resourceSpans: [
         {
-          resource: { attributes: resourceAttributes() },
+          resource: { attributes: resourceAttrs },
           scopeSpans: [
             {
               scope: { name: SERVICE_NAME },
@@ -271,15 +300,34 @@ export async function flush(): Promise<{
           ],
         },
       ],
-    });
+    };
+
+    const superlogPromise = postOtlp(
+      SUPERLOG_ENDPOINT,
+      "/v1/traces",
+      tracesPayload,
+      superlogHeaders(),
+    );
+
+    const maplePromise = mapleConfig
+      ? postOtlp(
+          mapleConfig.endpoint,
+          "/v1/traces",
+          tracesPayload,
+          mapleHeaders(mapleConfig.ingestKey),
+        )
+      : Promise.resolve(0);
+
+    const [superlogStatus] = await Promise.all([superlogPromise, maplePromise]);
+    results.traces = superlogStatus;
   }
 
   if (logBuffer.length > 0) {
     const logs = logBuffer.splice(0, logBuffer.length);
-    results.logs = await postOtlp("/v1/logs", {
+    const logsPayload = {
       resourceLogs: [
         {
-          resource: { attributes: resourceAttributes() },
+          resource: { attributes: resourceAttrs },
           scopeLogs: [
             {
               scope: { name: SERVICE_NAME },
@@ -295,15 +343,34 @@ export async function flush(): Promise<{
           ],
         },
       ],
-    });
+    };
+
+    const superlogPromise = postOtlp(
+      SUPERLOG_ENDPOINT,
+      "/v1/logs",
+      logsPayload,
+      superlogHeaders(),
+    );
+
+    const maplePromise = mapleConfig
+      ? postOtlp(
+          mapleConfig.endpoint,
+          "/v1/logs",
+          logsPayload,
+          mapleHeaders(mapleConfig.ingestKey),
+        )
+      : Promise.resolve(0);
+
+    const [superlogStatus] = await Promise.all([superlogPromise, maplePromise]);
+    results.logs = superlogStatus;
   }
 
   if (metricBuffer.length > 0) {
     const metrics = metricBuffer.splice(0, metricBuffer.length);
-    results.metrics = await postOtlp("/v1/metrics", {
+    const metricsPayload = {
       resourceMetrics: [
         {
-          resource: { attributes: resourceAttributes() },
+          resource: { attributes: resourceAttrs },
           scopeMetrics: [
             {
               scope: { name: SERVICE_NAME },
@@ -345,7 +412,26 @@ export async function flush(): Promise<{
           ],
         },
       ],
-    });
+    };
+
+    const superlogPromise = postOtlp(
+      SUPERLOG_ENDPOINT,
+      "/v1/metrics",
+      metricsPayload,
+      superlogHeaders(),
+    );
+
+    const maplePromise = mapleConfig
+      ? postOtlp(
+          mapleConfig.endpoint,
+          "/v1/metrics",
+          metricsPayload,
+          mapleHeaders(mapleConfig.ingestKey),
+        )
+      : Promise.resolve(0);
+
+    const [superlogStatus] = await Promise.all([superlogPromise, maplePromise]);
+    results.metrics = superlogStatus;
   }
 
   return results;
