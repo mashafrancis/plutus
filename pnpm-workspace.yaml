@@ -91,6 +91,7 @@ minimumReleaseAgeExclude:
   - wrangler@4.133.0
 overrides:
   vite@*: "catalog:"
+  "@opentelemetry/semantic-conventions": "1.43.0"
 peerDependencyRules:
   allowAny:
     - vite
