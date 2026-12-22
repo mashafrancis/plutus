@@ -1,7 +1,7 @@
 {
 	"$schema": "https://openapi.vercel.sh/vercel.json",
-	"buildCommand": "export PATH=\"$HOME/.local/share/vite-plus/bin:$PATH\" && vp build",
-	"installCommand": "curl -fsSL https://vite.plus | bash && export PATH=\"$HOME/.local/share/vite-plus/bin:$PATH\" && vp install --frozen-lockfile",
+	"buildCommand": "$HOME/.local/share/vite-plus/bin/vp build",
+	"installCommand": "curl -fsSL https://vite.plus | bash && $HOME/.local/share/vite-plus/bin/vp install --frozen-lockfile",
 	"framework": null,
 	"outputDirectory": "apps/web/dist"
 }
