@@ -12,7 +12,7 @@
     "dev:setup": "vp run --filter=@tanstack-effect-convex/backend dev:setup",
     "update": "vpx taze@latest -r -I patch",
     "cached-build": "vp run --cache --filter=./apps/* --filter=./packages/* build",
-    "build": "vp run --cache --filter=./apps/* --filter=./packages/* build",
+    "build": "vp run --filter=./apps/* --filter=./packages/* build",
     "build:web": "vp run --filter=web build",
     "start": "vp run --filter=web start",
     "dev": "vp run --filter=./apps/* --filter=./packages/* dev",
