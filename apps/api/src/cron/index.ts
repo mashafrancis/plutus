@@ -14,7 +14,7 @@ const getCronType = (cron: string): CronType | null => {
 	if (cron === "0 6 * * *") return "subscription-renewals"
 	if (cron === "0 */6 * * *") return "exchange-rates"
 	if (cron === "0 0 * * *") return "investment-snapshots"
-	if (cron === "0 3 * * 0") return "notification-cleanup"
+	if (cron === "0 3 * * SUN") return "notification-cleanup"
 	return null
 }
 

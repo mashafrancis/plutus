@@ -118,7 +118,7 @@ bun run alchemy:dev
 | `0 6 * * *` | Subscription renewals |
 | `0 */6 * * *` | Exchange rates refresh |
 | `0 0 * * *` | Investment snapshots |
-| `0 3 * * 0` | Notification cleanup |
+| `0 3 * * SUN` | Notification cleanup |
 
 ## Observability
 

@@ -1,7 +1,7 @@
 /**
  * Notification Cleanup Cron Job
  * 
- * Runs at 0 3 * * 0 (3 AM every Sunday)
+ * Runs at 0 3 * * SUN (3 AM every Sunday)
  * Prunes old read notifications (> 30 days).
  */
 import { Effect } from "effect"
