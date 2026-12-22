@@ -397,6 +397,9 @@ importers:
       vite-plus:
         specifier: 'catalog:'
         version: 1.11.1(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/ui@5.1.2)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@31.3.0(@noble/hashes@2.4.0))(typescript@7.1.2)(yaml@2.9.1)
+      wrangler:
+        specifier: 'catalog:'
+        version: 4.176.0(@types/node@26.6.12)(vitest@5.1.2)
 
   apps/web:
     dependencies:
@@ -9624,7 +9627,7 @@ snapshots:
 
   '@types/node-fetch@2.6.13':
     dependencies:
-      '@types/node': 18.19.130
+      '@types/node': 26.6.12
       form-data: 4.0.7
 
   '@types/node@18.19.130':
@@ -9663,7 +9666,7 @@ snapshots:
 
   '@types/ws@8.5.10':
     dependencies:
-      '@types/node': 25.9.7
+      '@types/node': 26.6.12
 
   '@types/yargs-parser@21.0.3': {}
 

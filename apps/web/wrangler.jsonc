@@ -17,5 +17,8 @@
       "persist": true,
       "head_sampling_rate": 1
     }
-  }
+  },
+  // Workers Builds runs `wrangler preview` for pull requests. That command
+  // requires a previews block; it can stay empty when Preview settings match production.
+  "previews": {}
 }

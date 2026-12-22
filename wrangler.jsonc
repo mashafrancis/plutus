@@ -1,0 +1,36 @@
+{
+  "$schema": "./apps/web/node_modules/wrangler/config-schema.json",
+  "name": "plutus",
+  "main": "./apps/web/.output/server/index.mjs",
+  "compatibility_date": "2026-03-31",
+  "compatibility_flags": ["nodejs_compat"],
+  "no_bundle": true,
+  "rules": [
+    {
+      "type": "ESModule",
+      "globs": ["**/*.mjs", "**/*.js"]
+    }
+  ],
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "./apps/web/.output/public"
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "persist": true,
+      "invocation_logs": true
+    },
+    "traces": {
+      "enabled": true,
+      "persist": true,
+      "head_sampling_rate": 1
+    }
+  },
+  // Workers Builds runs from the repository root by default. Keep this aligned
+  // with apps/web/wrangler.jsonc so `wrangler preview` can find the built Worker.
+  "previews": {}
+}
