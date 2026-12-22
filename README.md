@@ -99,7 +99,7 @@ bun run alchemy:dev
 | Route                   | Description                  |
 | ----------------------- | ---------------------------- |
 | `GET /api/health`       | Health check                 |
-| `/api/auth/*`           | Google OAuth flow            |
+| `/api/auth/*`           | Google OAuth (`/api/auth/google`, callback `/api/auth/callback/google`) |
 | `/api/categories/*`     | Category CRUD                |
 | `/api/accounts/*`       | Account CRUD + summary       |
 | `/api/transactions/*`   | Transaction CRUD + analytics |

@@ -2,7 +2,8 @@
  * Auth Routes
  * 
  * GET /api/auth/google - Redirect to Google OAuth
- * GET /api/auth/google/callback - Handle OAuth callback
+ * GET /api/auth/callback/google - Handle OAuth callback
+ * GET /api/auth/google/callback - Alias for the OAuth callback
  * GET /api/auth/me - Get current user
  * POST /api/auth/logout - Log out
  */
@@ -24,17 +25,23 @@ import type { User, Session, SessionId } from "@plutus/db/schema"
 
 const STATE_COOKIE_NAME = "oauth_state"
 
+export const createOAuthStateCookie = (state: string): string =>
+	`${STATE_COOKIE_NAME}=${state}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600`
+
+export const clearOAuthStateCookie = (): string =>
+	`${STATE_COOKIE_NAME}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`
+
 export const handleGoogleLogin = (config: GoogleAuthConfig) =>
 	Effect.sync(() => {
 		const state = crypto.randomUUID()
 		const authUrl = getAuthorizationUrl(config, state)
 
+		const headers = new Headers({ Location: authUrl })
+		headers.append("Set-Cookie", createOAuthStateCookie(state))
+
 		return new Response(null, {
 			status: 302,
-			headers: {
-				Location: authUrl,
-				"Set-Cookie": `${STATE_COOKIE_NAME}=${state}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600`,
-			},
+			headers,
 		})
 	})
 
@@ -77,16 +84,13 @@ export const handleGoogleCallback = (
 		const user = yield* findOrCreateUser(userInfo)
 		const session = yield* createSession(user.id)
 		const sessionCookie = createSessionCookie(session)
+		const headers = new Headers({ Location: `${origin}/dashboard` })
+		headers.append("Set-Cookie", sessionCookie)
+		headers.append("Set-Cookie", clearOAuthStateCookie())
 
 		return new Response(null, {
 			status: 302,
-			headers: {
-				Location: `${origin}/dashboard`,
-				"Set-Cookie": [
-					sessionCookie,
-					`${STATE_COOKIE_NAME}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`,
-				].join(", "),
-			},
+			headers,
 		})
 	})
 

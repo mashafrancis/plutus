@@ -13,6 +13,17 @@ export interface GoogleAuthConfig {
 	redirectUri: string
 }
 
+/** Registered Google OAuth callback path. Must match the OAuth client's authorized redirect URI. */
+export const GOOGLE_CALLBACK_PATH = "/api/auth/callback/google"
+
+/** Previous callback path kept as an alias so existing links still complete sign-in. */
+export const GOOGLE_CALLBACK_ALIAS_PATH = "/api/auth/google/callback"
+
+export const googleRedirectUri = (origin: string): string => `${origin}${GOOGLE_CALLBACK_PATH}`
+
+export const isGoogleCallbackPath = (path: string): boolean =>
+	path === GOOGLE_CALLBACK_PATH || path === GOOGLE_CALLBACK_ALIAS_PATH
+
 const GoogleUserInfo = Schema.Struct({
 	id: Schema.String,
 	email: Schema.String,
