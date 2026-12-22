@@ -10,25 +10,20 @@
     "directory": "./apps/web/dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/health"]
+    "run_worker_first": ["/api/*", "/health"],
   },
 
   // Hyperdrive binding for Neon Postgres
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "7d1c346be9d0495a97e48b226806f77b"
-    }
+      "id": "7d1c346be9d0495a97e48b226806f77b",
+    },
   ],
 
   // Cron triggers for scheduled jobs
   "triggers": {
-    "crons": [
-      "0 6 * * *",
-      "0 */6 * * *",
-      "0 0 * * *",
-      "0 3 * * 0"
-    ]
+    "crons": ["0 6 * * *", "0 */6 * * *", "0 0 * * *", "0 3 * * SUN"],
   },
 
   // Observability
@@ -39,20 +34,20 @@
       "enabled": true,
       "head_sampling_rate": 1,
       "persist": true,
-      "invocation_logs": true
+      "invocation_logs": true,
     },
     "traces": {
       "enabled": true,
       "persist": true,
-      "head_sampling_rate": 1
-    }
+      "head_sampling_rate": 1,
+    },
   },
 
   // Build command runs before deploy
   "build": {
-    "command": "bun run build"
+    "command": "bun run build",
   },
 
   // Preview configuration for Workers Builds
-  "previews": {}
+  "previews": {},
 }

@@ -42,6 +42,7 @@ bun install
 ### 2. Configure environment
 
 Copy `.env.example` to `.env` and configure:
+
 - Neon database credentials
 - Google OAuth credentials
 - Cloudflare account/API tokens
@@ -95,30 +96,30 @@ bun run alchemy:dev
 
 ## API Endpoints
 
-| Route | Description |
-|-------|-------------|
-| `GET /api/health` | Health check |
-| `/api/auth/*` | Google OAuth flow |
-| `/api/categories/*` | Category CRUD |
-| `/api/accounts/*` | Account CRUD + summary |
-| `/api/transactions/*` | Transaction CRUD + analytics |
-| `/api/subscriptions/*` | Subscription CRUD + renewals |
-| `/api/investments/*` | Investment CRUD + snapshots |
-| `/api/goals/*` | Goals CRUD + contributions |
-| `/api/user/*` | Profile + settings |
-| `/api/notifications/*` | Notifications management |
-| `/api/exchange-rates/*` | Currency conversion |
-| `/api/activities/*` | Activity log |
-| `/api/dashboard/*` | Dashboard aggregations |
+| Route                   | Description                  |
+| ----------------------- | ---------------------------- |
+| `GET /api/health`       | Health check                 |
+| `/api/auth/*`           | Google OAuth flow            |
+| `/api/categories/*`     | Category CRUD                |
+| `/api/accounts/*`       | Account CRUD + summary       |
+| `/api/transactions/*`   | Transaction CRUD + analytics |
+| `/api/subscriptions/*`  | Subscription CRUD + renewals |
+| `/api/investments/*`    | Investment CRUD + snapshots  |
+| `/api/goals/*`          | Goals CRUD + contributions   |
+| `/api/user/*`           | Profile + settings           |
+| `/api/notifications/*`  | Notifications management     |
+| `/api/exchange-rates/*` | Currency conversion          |
+| `/api/activities/*`     | Activity log                 |
+| `/api/dashboard/*`      | Dashboard aggregations       |
 
 ## Cron Jobs
 
-| Schedule | Job |
-|----------|-----|
-| `0 6 * * *` | Subscription renewals |
+| Schedule      | Job                    |
+| ------------- | ---------------------- |
+| `0 6 * * *`   | Subscription renewals  |
 | `0 */6 * * *` | Exchange rates refresh |
-| `0 0 * * *` | Investment snapshots |
-| `0 3 * * 0` | Notification cleanup |
+| `0 0 * * *`   | Investment snapshots   |
+| `0 3 * * SUN` | Notification cleanup   |
 
 ## Observability
 
