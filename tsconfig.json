@@ -1,6 +1,23 @@
 {
-  "extends": "@tanstack-effect-convex/config/tsconfig.base.json",
-  "compilerOptions": {
-    "strictNullChecks": true
-  }
+	"compilerOptions": {
+		"target": "ESNext",
+		"lib": ["ESNext", "DOM", "DOM.Iterable"],
+		"module": "ESNext",
+		"moduleResolution": "bundler",
+		"strict": true,
+		"strictNullChecks": true,
+		"noEmit": true,
+		"esModuleInterop": true,
+		"skipLibCheck": true,
+		"resolveJsonModule": true,
+		"isolatedModules": true,
+		"verbatimModuleSyntax": true,
+		"noUncheckedIndexedAccess": true,
+		"noImplicitOverride": true,
+		"allowImportingTsExtensions": true,
+		"allowArbitraryExtensions": true,
+		"declaration": true,
+		"declarationMap": true
+	},
+	"exclude": ["node_modules", "dist", ".output", "**/*.test.ts"]
 }

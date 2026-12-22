@@ -25,7 +25,7 @@
   // Workers Builds runs from the repository root by default.
   // This config deploys the API worker. The web app is deployed to Vercel as a static SPA.
   "build": {
-    "command": "npm install --prefix apps/api && npm run build --prefix apps/api",
+    "command": "npm install -g bun && bun install && bun run --filter=@plutus/api build",
     "cwd": ".",
     "watch_dir": "apps/api/src"
   }
