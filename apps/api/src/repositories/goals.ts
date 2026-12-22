@@ -10,21 +10,24 @@ import { NotFoundError, DatabaseError } from "../lib/errors.js"
 import { createActivity, notifyGoalMilestone } from "../lib/activity.js"
 import type { CreateGoalInput, UpdateGoalInput, ContributeToGoalInput } from "../lib/schemas.js"
 
-const mapRow = (row: Record<string, unknown>): Goal => ({
-	id: row.id as GoalId,
-	userId: row.user_id as UserId,
-	name: row.name as string,
-	targetAmount: Number(row.target_amount),
-	currentAmount: Number(row.current_amount),
-	currency: row.currency as string,
-	targetDate: row.target_date ? new Date(row.target_date as string) : null,
-	accountId: row.account_id as AccountId | null,
-	icon: row.icon as string | null,
-	color: row.color as string | null,
-	isCompleted: row.is_completed as boolean,
-	createdAt: new Date(row.created_at as string),
-	updatedAt: new Date(row.updated_at as string),
-})
+const mapRow = (row: object): Goal => {
+	const r = row as Record<string, unknown>
+	return {
+		id: r.id as GoalId,
+		userId: r.user_id as UserId,
+		name: r.name as string,
+		targetAmount: Number(r.target_amount),
+		currentAmount: Number(r.current_amount),
+		currency: r.currency as string,
+		targetDate: r.target_date ? new Date(r.target_date as string) : null,
+		accountId: r.account_id as AccountId | null,
+		icon: r.icon as string | null,
+		color: r.color as string | null,
+		isCompleted: r.is_completed as boolean,
+		createdAt: new Date(r.created_at as string),
+		updatedAt: new Date(r.updated_at as string),
+	}
+}
 
 export const listGoals = (userId: UserId, includeCompleted = false, limit = 100, offset = 0) =>
 	Effect.gen(function* () {

@@ -4,7 +4,7 @@
  * Runs every 6 hours
  * Fetches latest FX rates and upserts into exchange_rates table.
  */
-import { Effect } from "effect"
+import { Effect, pipe } from "effect"
 import { refreshExchangeRates } from "../repositories/exchange-rates.js"
 
 const BASE_CURRENCIES = ["USD", "EUR", "GBP"]
@@ -12,9 +12,9 @@ const BASE_CURRENCIES = ["USD", "EUR", "GBP"]
 export const processExchangeRatesRefresh = Effect.gen(function* () {
 	const results = yield* Effect.all(
 		BASE_CURRENCIES.map((baseCurrency) =>
-			Effect.catchAll(
+			pipe(
 				refreshExchangeRates(baseCurrency),
-				(e) => Effect.succeed({ refreshed: 0, baseCurrency, error: String(e) }),
+				Effect.catch((e: unknown) => Effect.succeed({ refreshed: 0, baseCurrency, error: String(e) })),
 			),
 		),
 	)

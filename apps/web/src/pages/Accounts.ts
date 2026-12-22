@@ -5,15 +5,14 @@
  * accounts list/cards, and create/edit/archive flows.
  */
 import { html, cx, formatCurrency } from "../kit/primitives/html"
-import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "../kit/primitives/Frame"
+import { Card, CardContent, CardFooter } from "../kit/primitives/Frame"
 import { Badge } from "../kit/primitives/Badge"
 import { Button } from "../kit/primitives/Button"
-import { Skeleton, SkeletonCard } from "../kit/primitives/Skeleton"
-import { EmptyState, EmptyStateHeader, EmptyStateTitle, EmptyStateDescription, EmptyStateContent, EmptyData } from "../kit/primitives/EmptyState"
-import { Dialog, DialogBackdrop, DialogHeader, DialogTitle, DialogContent, DialogFooter, DialogClose } from "../kit/primitives/Dialog"
+import { SkeletonCard } from "../kit/primitives/Skeleton"
+import { EmptyState, EmptyStateHeader, EmptyStateTitle, EmptyStateDescription, EmptyStateContent } from "../kit/primitives/EmptyState"
+import { Dialog, DialogHeader, DialogTitle, DialogContent, DialogFooter } from "../kit/primitives/Dialog"
 import { Input, Select, type SelectOption } from "../kit/primitives/Input"
 import { KpiTile } from "../kit/composites/KpiTile"
-import { SparklineChart } from "../kit/charts"
 import {
 	accountsStore,
 	loadAccounts,
@@ -86,22 +85,22 @@ const renderKpiBand = (accounts: Account[]): string => {
 		"div",
 		{ class: "grid gap-4 md:grid-cols-2 lg:grid-cols-4" },
 		KpiTile({
-			label: "Total Balance",
+			title: "Total Balance",
 			value: formatCurrency(totalBalance),
 			icon: `<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/></svg>`,
 		}),
 		KpiTile({
-			label: "Assets",
+			title: "Assets",
 			value: formatCurrency(positiveBalance),
 			icon: `<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>`,
 		}),
 		KpiTile({
-			label: "Liabilities",
+			title: "Liabilities",
 			value: formatCurrency(Math.abs(negativeBalance)),
 			icon: `<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>`,
 		}),
 		KpiTile({
-			label: "Accounts",
+			title: "Accounts",
 			value: String(accountCount),
 			icon: `<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M9 21V9"/></svg>`,
 		}),
@@ -113,14 +112,16 @@ const renderAccountCard = (account: Account): string => {
 	const typeLabel = accountTypeLabels[account.type]
 	const isNegative = account.balance < 0
 
-	return Card(
-		{
-			class: cx(
-				"hover:border-primary/50 transition-colors cursor-pointer",
-				account.isArchived && "opacity-60",
-			),
-			"data-account-id": account.id,
-		},
+	return html(
+		"div",
+		{ "data-account-id": account.id },
+		Card(
+			{
+				class: cx(
+					"hover:border-primary/50 transition-colors cursor-pointer",
+					account.isArchived && "opacity-60",
+				),
+			},
 		CardContent(
 			{ class: "pt-6" },
 			html(
@@ -134,14 +135,14 @@ const renderAccountCard = (account: Account): string => {
 					},
 					account.icon || icon,
 				),
-				account.isArchived ? Badge({ variant: "secondary", size: "sm" }, "Archived") : "",
+				account.isArchived ? Badge({ variant: "default", size: "sm" }, "Archived") : "",
 			),
 			html("h3", { class: "font-semibold text-lg mb-1" }, account.name),
 			html(
 				"div",
 				{ class: "flex items-center gap-2 text-sm text-muted-foreground mb-4" },
-				Badge({ variant: "secondary", size: "sm" }, typeLabel),
-				html("span", null, account.currency),
+				Badge({ variant: "default", size: "sm" }, typeLabel),
+				html("span", {}, account.currency),
 			),
 			html(
 				"div",
@@ -150,21 +151,22 @@ const renderAccountCard = (account: Account): string => {
 			),
 		),
 		CardFooter(
-			{ class: "gap-2" },
-			Button(
-				{ variant: "ghost", size: "sm", "data-action": "edit", "data-account-id": account.id },
-				"Edit",
-			),
-			Button(
-				{ variant: "ghost", size: "sm", "data-action": account.isArchived ? "unarchive" : "archive", "data-account-id": account.id },
-				account.isArchived ? "Restore" : "Archive",
+				{ class: "gap-2" },
+				Button(
+					{ variant: "ghost", size: "sm", "data-action": "edit", "data-account-id": account.id },
+					"Edit",
+				),
+				Button(
+					{ variant: "ghost", size: "sm", "data-action": account.isArchived ? "unarchive" : "archive", "data-account-id": account.id },
+					account.isArchived ? "Restore" : "Archive",
+				),
 			),
 		),
 	)
 }
 
 const renderAccountForm = (account: Account | null): string => {
-	const isEdit = account !== null
+	const _isEdit = account !== null
 
 	return html(
 		"form",
@@ -208,9 +210,8 @@ const renderDialog = (): string => {
 
 	return Dialog(
 		{ open: true },
-		DialogBackdrop({ "data-action": "close-dialog" }),
-		DialogHeader(null, DialogTitle(null, title)),
-		DialogContent(null, renderAccountForm(model.editingAccount)),
+		DialogHeader({}, DialogTitle({}, title)),
+		DialogContent({}, renderAccountForm(model.editingAccount)),
 		DialogFooter(
 			null,
 			Button({ variant: "outline", "data-action": "close-dialog" }, "Cancel"),
@@ -242,8 +243,8 @@ const renderEmptyState = (): string => {
 		EmptyStateHeader(
 			null,
 			html("div", { class: "text-6xl mb-4" }, "🏦"),
-			EmptyStateTitle(null, "No accounts yet"),
-			EmptyStateDescription(null, "Add your first account to start tracking your finances."),
+			EmptyStateTitle({}, "No accounts yet"),
+			EmptyStateDescription({}, "Add your first account to start tracking your finances."),
 		),
 		EmptyStateContent(
 			null,

@@ -4,15 +4,15 @@
  * Financial goals grid with progress tracking and contribute/CRUD flows.
  */
 import { html, cx, formatCurrency, formatDate } from "../kit/primitives/html"
-import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "../kit/primitives/Frame"
-import { Badge, DeltaBadge } from "../kit/primitives/Badge"
+import { Card, CardContent, CardFooter } from "../kit/primitives/Frame"
+import { Badge } from "../kit/primitives/Badge"
 import { Button } from "../kit/primitives/Button"
 import { Input, Select, type SelectOption } from "../kit/primitives/Input"
-import { Skeleton, SkeletonCard } from "../kit/primitives/Skeleton"
+import { SkeletonCard } from "../kit/primitives/Skeleton"
 import { EmptyState, EmptyStateHeader, EmptyStateTitle, EmptyStateDescription, EmptyStateContent } from "../kit/primitives/EmptyState"
 import { Dialog, DialogBackdrop, DialogHeader, DialogTitle, DialogContent, DialogFooter } from "../kit/primitives/Dialog"
-import { GoalProgress, RingChart } from "../kit/charts"
-import { KpiTile, KpiBand } from "../kit/composites/KpiTile"
+import { GoalProgress } from "../kit/charts"
+import { KpiBand } from "../kit/composites/KpiTile"
 import {
 	goalsStore,
 	loadGoals,
@@ -42,14 +42,14 @@ let model: GoalsModel = {
 }
 
 const goalIcons = ["🎯", "🏠", "🚗", "✈️", "🎓", "💍", "🏖️", "💻", "📱", "🎸"]
-const goalColors = [
+const _goalColors = [
 	"#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6",
 	"#EC4899", "#06B6D4", "#F97316", "#14B8A6", "#6366F1",
 ]
 
 const renderKpiBand = (goals: Goal[]): string => {
 	const activeGoals = goals.filter((g) => !g.isCompleted)
-	const completedGoals = goals.filter((g) => g.isCompleted)
+	const _completedGoals = goals.filter((g) => g.isCompleted)
 	const totalTarget = activeGoals.reduce((sum, g) => sum + g.targetAmount, 0)
 	const totalCurrent = activeGoals.reduce((sum, g) => sum + g.currentAmount, 0)
 	const overallProgress = totalTarget > 0 ? (totalCurrent / totalTarget) * 100 : 0
@@ -65,7 +65,7 @@ const renderKpiBand = (goals: Goal[]): string => {
 }
 
 const renderGoalCard = (goal: Goal): string => {
-	const progress = goal.targetAmount > 0 ? (goal.currentAmount / goal.targetAmount) * 100 : 0
+	const _progress = goal.targetAmount > 0 ? (goal.currentAmount / goal.targetAmount) * 100 : 0
 	const remaining = goal.targetAmount - goal.currentAmount
 	const daysLeft = goal.targetDate ? Math.ceil((new Date(goal.targetDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24)) : null
 
@@ -102,7 +102,6 @@ const renderGoalCard = (goal: Goal): string => {
 			GoalProgress({
 				current: goal.currentAmount,
 				target: goal.targetAmount,
-				color: goal.color || "#3B82F6",
 			}),
 			html(
 				"div",
@@ -253,7 +252,7 @@ const renderDialog = (): string => {
 
 	return Dialog(
 		{ open: true },
-		DialogBackdrop({ "data-action": "close-dialog" }),
+		DialogBackdrop(),
 		DialogHeader({}, DialogTitle({}, title)),
 		DialogContent({}, content),
 		DialogFooter(

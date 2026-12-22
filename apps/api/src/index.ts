@@ -22,11 +22,11 @@
  * - Activities: /api/activities/*
  * - Dashboard: /api/dashboard/*
  */
-import { Effect, Option, Redacted, Exit } from "effect"
+import { Effect, Option, Redacted, Exit, Cause, pipe } from "effect"
 import * as PgClient from "@effect/sql-pg/PgClient"
 import type { GoogleAuthConfig } from "./auth/google.js"
 import { getSessionFromCookie, validateSession } from "./auth/session.js"
-import type { UserId, SessionId, User } from "@plutus/db/schema"
+import type { UserId, SessionId } from "@plutus/db/schema"
 
 import { handleHealth } from "./routes/health.js"
 import { handleGoogleLogin, handleGoogleCallback, handleGetMe, handleLogout } from "./routes/auth.js"
@@ -80,7 +80,13 @@ function extractPathParts(path: string): { resource: string; id?: string; action
 	}
 }
 
-function errorResponse(error: unknown): Response {
+function causeToError(cause: Cause.Cause<unknown>): unknown {
+	return Cause.squash(cause)
+}
+
+function errorResponse(cause: Cause.Cause<unknown>): Response {
+	const error = causeToError(cause)
+	
 	if (error instanceof UnauthorizedError) {
 		return new Response(JSON.stringify({ error: error.message }), {
 			status: 401,
@@ -297,7 +303,12 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
 		})
 	})
 
-	const exit = await Effect.runPromiseExit(handleRoute.pipe(Effect.provide(PgLive)))
+	const runnable = pipe(
+		handleRoute,
+		Effect.provide(PgLive),
+		Effect.scoped,
+	) as Effect.Effect<Response, Error>
+	const exit = await Effect.runPromiseExit(runnable)
 
 	if (Exit.isFailure(exit)) {
 		return errorResponse(exit.cause)
@@ -332,7 +343,7 @@ export default {
 		})
 	},
 
-	async scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext): Promise<void> {
+	async scheduled(event: ScheduledEvent, env: Env, _ctx: ExecutionContext): Promise<void> {
 		const connectionString = env.HYPERDRIVE?.connectionString ?? env.DATABASE_URL
 
 		if (!connectionString) {

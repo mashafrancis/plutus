@@ -3,9 +3,8 @@
  * 
  * First-party Google OAuth sign-in screen.
  */
-import { html, cx } from "../kit/primitives/html"
-import { Button } from "../kit/primitives/Button"
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "../kit/primitives/Frame"
+import { html } from "../kit/primitives/html"
+import { Card, CardContent, CardFooter } from "../kit/primitives/Frame"
 import { getGoogleAuthUrl } from "../platform/auth"
 
 const GoogleIcon = `<svg class="size-5" viewBox="0 0 24 24" fill="currentColor">
@@ -51,7 +50,7 @@ export const renderLoginPage = (): string => {
 					)
 				: "",
 			Card(
-				null,
+				{},
 				CardContent(
 					{ class: "pt-6" },
 					html(

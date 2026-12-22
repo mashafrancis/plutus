@@ -5,29 +5,32 @@
  */
 import { Effect } from "effect"
 import * as PgClient from "@effect/sql-pg/PgClient"
-import type { UserId, SubscriptionId, AccountId, Subscription } from "@plutus/db/schema"
+import type { UserId, SubscriptionId, AccountId, CategoryId, Subscription } from "@plutus/db/schema"
 import { NotFoundError, DatabaseError } from "../lib/errors.js"
-import { createActivity, notifySubscriptionRenewal } from "../lib/activity.js"
+import { createActivity } from "../lib/activity.js"
 import type { CreateSubscriptionInput, UpdateSubscriptionInput } from "../lib/schemas.js"
 
-const mapRow = (row: Record<string, unknown>): Subscription => ({
-	id: row.id as SubscriptionId,
-	userId: row.user_id as UserId,
-	name: row.name as string,
-	accountId: row.account_id as AccountId,
-	categoryId: row.category_id as string,
-	amount: Number(row.amount),
-	currency: row.currency as string,
-	frequency: row.frequency as Subscription["frequency"],
-	startDate: new Date(row.start_date as string),
-	nextRenewalDate: new Date(row.next_renewal_date as string),
-	status: row.status as Subscription["status"],
-	description: row.description as string | null,
-	notifyDaysBefore: Number(row.notify_days_before),
-	autoRenew: row.auto_renew as boolean,
-	createdAt: new Date(row.created_at as string),
-	updatedAt: new Date(row.updated_at as string),
-})
+const mapRow = (row: object): Subscription => {
+	const r = row as Record<string, unknown>
+	return {
+		id: r.id as SubscriptionId,
+		userId: r.user_id as UserId,
+		name: r.name as string,
+		accountId: r.account_id as AccountId,
+		categoryId: r.category_id as CategoryId,
+		amount: Number(r.amount),
+		currency: r.currency as string,
+		frequency: r.frequency as Subscription["frequency"],
+		startDate: new Date(r.start_date as string),
+		nextRenewalDate: new Date(r.next_renewal_date as string),
+		status: r.status as Subscription["status"],
+		description: r.description as string | null,
+		notifyDaysBefore: Number(r.notify_days_before),
+		autoRenew: r.auto_renew as boolean,
+		createdAt: new Date(r.created_at as string),
+		updatedAt: new Date(r.updated_at as string),
+	}
+}
 
 export const listSubscriptions = (userId: UserId, status?: Subscription["status"], limit = 100, offset = 0) =>
 	Effect.gen(function* () {

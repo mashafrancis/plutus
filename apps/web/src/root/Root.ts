@@ -12,8 +12,32 @@ import { AppRoute, urlToAppRoute, routeToUrl, routeTitle, isAuthRequired } from 
 import { RootModel, RootMessage, Session, initialModel } from "./model"
 import { checkSession, signOut, listenToPopState } from "./commands"
 import { initTelemetry } from "../platform/telemetry"
-import { getGoogleAuthUrl } from "../platform/auth"
 import { renderKitShowcase } from "../kit/showcase"
+import {
+	renderLandingPage,
+	renderLoginPage,
+	renderDashboardPage as renderDashboardContent,
+	initDashboard,
+	handleDashboardAction,
+	renderAccountsPage,
+	initAccounts,
+	handleAccountsAction,
+	renderTransactionsPage,
+	initTransactions,
+	handleTransactionsAction,
+	renderGoalsPage,
+	initGoals,
+	handleGoalsAction,
+	renderInvestmentsPage,
+	initInvestments,
+	handleInvestmentsAction,
+	renderSubscriptionsPage,
+	initSubscriptions,
+	handleSubscriptionsAction,
+	renderSettingsPage,
+	initSettings,
+	handleSettingsAction,
+} from "../pages"
 
 type Dispatch = (message: RootMessage) => void
 
@@ -116,16 +140,16 @@ const renderPage = (model: RootModel, dispatch: Dispatch): HTMLElement => {
 		model.route,
 		Match.value,
 		Match.tags({
-			Home: () => renderHomePage(dispatch),
-			SignIn: () => renderSignInPage(),
-			Dashboard: () => renderDashboardPage(),
-			Accounts: () => renderPlaceholderPage("Accounts", "💳"),
+			Home: () => renderLandingContent(),
+			SignIn: () => renderLoginContent(),
+			Dashboard: () => renderPageWithInit("Dashboard", renderDashboardContent, initDashboard, handleDashboardAction),
+			Accounts: () => renderPageWithInit("Accounts", renderAccountsPage, initAccounts, handleAccountsAction),
 			AccountDetail: ({ accountId }) => renderPlaceholderPage(`Account: ${accountId}`, "💳"),
-			Transactions: () => renderPlaceholderPage("Transactions", "📝"),
-			Subscriptions: () => renderPlaceholderPage("Subscriptions", "🔄"),
-			Investments: () => renderPlaceholderPage("Investments", "📈"),
-			Goals: () => renderPlaceholderPage("Goals", "🎯"),
-			Settings: () => renderPlaceholderPage("Settings", "⚙️"),
+			Transactions: () => renderPageWithInit("Transactions", renderTransactionsPage, initTransactions, handleTransactionsAction),
+			Subscriptions: () => renderPageWithInit("Subscriptions", renderSubscriptionsPage, initSubscriptions, handleSubscriptionsAction),
+			Investments: () => renderPageWithInit("Investments", renderInvestmentsPage, initInvestments, handleInvestmentsAction),
+			Goals: () => renderPageWithInit("Goals", renderGoalsPage, initGoals, handleGoalsAction),
+			Settings: () => renderPageWithInit("Settings", renderSettingsPage, initSettings, handleSettingsAction),
 			Kit: () => renderKitPage(),
 			NotFound: ({ path }) => renderNotFoundPage(path, dispatch),
 		}),
@@ -134,87 +158,6 @@ const renderPage = (model: RootModel, dispatch: Dispatch): HTMLElement => {
 
 	page.appendChild(content)
 	return page
-}
-
-const renderHomePage = (dispatch: Dispatch): HTMLElement => {
-	const div = document.createElement("div")
-	div.className = "flex flex-col items-center justify-center min-h-screen p-8 text-center"
-	div.innerHTML = `
-		<h1 class="text-5xl font-bold text-white mb-4">Plutus</h1>
-		<p class="text-xl text-slate-300 mb-8 max-w-md">
-			Take control of your finances with real-time tracking and intelligent insights.
-		</p>
-		<div class="flex gap-4">
-			<a href="/login" data-action="login" class="px-6 py-3 bg-primary-500 hover:bg-primary-600 text-white font-medium rounded-lg transition-colors">
-				Get Started
-			</a>
-			<a href="/dashboard" data-action="dashboard" class="px-6 py-3 bg-slate-700 hover:bg-slate-600 text-white font-medium rounded-lg transition-colors">
-				Dashboard
-			</a>
-		</div>
-	`
-	div.querySelector('[data-action="login"]')?.addEventListener("click", (e) => {
-		e.preventDefault()
-		dispatch(RootMessage.Navigate({ route: AppRoute.SignIn(), pushState: true }))
-	})
-	div.querySelector('[data-action="dashboard"]')?.addEventListener("click", (e) => {
-		e.preventDefault()
-		dispatch(RootMessage.Navigate({ route: AppRoute.Dashboard(), pushState: true }))
-	})
-	return div
-}
-
-const renderSignInPage = (): HTMLElement => {
-	const div = document.createElement("div")
-	div.className = "flex flex-col items-center justify-center min-h-screen p-8"
-	div.innerHTML = `
-		<div class="w-full max-w-md bg-surface-1 rounded-xl p-8 shadow-xl border border-slate-700">
-			<h1 class="text-2xl font-bold text-white mb-2 text-center">Welcome to Plutus</h1>
-			<p class="text-slate-400 mb-8 text-center">Sign in to manage your finances</p>
-			<a href="${getGoogleAuthUrl()}" class="flex items-center justify-center gap-3 w-full px-4 py-3 bg-white text-slate-900 font-medium rounded-lg hover:bg-slate-100 transition-colors">
-				<svg class="w-5 h-5" viewBox="0 0 24 24">
-					<path fill="currentColor" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-					<path fill="currentColor" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-					<path fill="currentColor" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
-					<path fill="currentColor" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
-				</svg>
-				Continue with Google
-			</a>
-		</div>
-	`
-	return div
-}
-
-const renderDashboardPage = (): HTMLElement => {
-	const div = document.createElement("div")
-	div.innerHTML = `
-		<h1 class="text-2xl font-bold text-white mb-6">Dashboard</h1>
-		<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-			<div class="bg-surface-1 rounded-xl p-6 border border-slate-700">
-				<div class="text-sm text-slate-400 mb-1">Total Balance</div>
-				<div class="text-2xl font-bold text-white">$0.00</div>
-			</div>
-			<div class="bg-surface-1 rounded-xl p-6 border border-slate-700">
-				<div class="text-sm text-slate-400 mb-1">Income (Month)</div>
-				<div class="text-2xl font-bold text-success-500">+$0.00</div>
-			</div>
-			<div class="bg-surface-1 rounded-xl p-6 border border-slate-700">
-				<div class="text-sm text-slate-400 mb-1">Expenses (Month)</div>
-				<div class="text-2xl font-bold text-danger-500">-$0.00</div>
-			</div>
-			<div class="bg-surface-1 rounded-xl p-6 border border-slate-700">
-				<div class="text-sm text-slate-400 mb-1">Subscriptions</div>
-				<div class="text-2xl font-bold text-warning-500">$0.00</div>
-			</div>
-		</div>
-		<div class="bg-surface-1 rounded-xl p-6 border border-slate-700">
-			<h2 class="text-lg font-semibold text-white mb-4">Recent Transactions</h2>
-			<div class="text-slate-400 text-center py-8">
-				No transactions yet. Add your first transaction to get started.
-			</div>
-		</div>
-	`
-	return div
 }
 
 const renderPlaceholderPage = (title: string, icon: string): HTMLElement => {
@@ -233,6 +176,58 @@ const renderKitPage = (): HTMLElement => {
 	const div = document.createElement("div")
 	div.innerHTML = renderKitShowcase()
 	return div
+}
+
+const renderLandingContent = (): HTMLElement => {
+	const div = document.createElement("div")
+	div.innerHTML = renderLandingPage()
+	return div
+}
+
+const renderLoginContent = (): HTMLElement => {
+	const div = document.createElement("div")
+	div.innerHTML = renderLoginPage()
+	return div
+}
+
+type PageInitFn = (() => void) | (() => Promise<void>)
+type PageHandlerFn = (action: string, ...args: (string | undefined)[]) => void | Promise<void>
+
+const renderPageWithInit = (
+	_name: string,
+	renderFn: () => string,
+	initFn: PageInitFn,
+	handlerFn: PageHandlerFn,
+): HTMLElement => {
+	const div = document.createElement("div")
+	div.innerHTML = renderFn()
+
+	const initResult = initFn()
+	if (initResult instanceof Promise) {
+		initResult.then(() => {
+			div.innerHTML = renderFn()
+			setupEventDelegation(div, handlerFn)
+		})
+	}
+
+	setupEventDelegation(div, handlerFn)
+
+	return div
+}
+
+const setupEventDelegation = (container: HTMLElement, handler: PageHandlerFn): void => {
+	container.addEventListener("click", (e) => {
+		const target = e.target as HTMLElement
+		const actionEl = target.closest("[data-action]") as HTMLElement | null
+		if (actionEl) {
+			const action = actionEl.dataset.action
+			const id = actionEl.dataset.id
+			if (action) {
+				e.preventDefault()
+				handler(action, id)
+			}
+		}
+	})
 }
 
 const renderNotFoundPage = (path: string, dispatch: Dispatch): HTMLElement => {

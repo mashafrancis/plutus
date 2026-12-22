@@ -3,9 +3,9 @@
  * 
  * Editorial finance hero with interactive preview and clear CTA.
  */
-import { html, cx, formatCurrency, formatPercent } from "../kit/primitives/html"
+import { html, formatCurrency } from "../kit/primitives/html"
 import { Button } from "../kit/primitives/Button"
-import { Frame, FramePanel, Card, CardContent } from "../kit/primitives/Frame"
+import { Card, CardContent } from "../kit/primitives/Frame"
 import { Badge } from "../kit/primitives/Badge"
 import { SparklineChart, TrendIndicator } from "../kit/charts"
 import type { AreaDataPoint } from "../kit/charts"
@@ -65,7 +65,7 @@ export const renderLandingPage = (): string => {
 				"h1",
 				{ class: "text-5xl md:text-7xl font-bold tracking-tight mb-6" },
 				html("span", { class: "text-foreground" }, "Take control of your"),
-				html("br"),
+				html("br", {}),
 				html("span", { class: "text-primary" }, "financial future"),
 			),
 			html(
@@ -93,13 +93,13 @@ export const renderLandingPage = (): string => {
 							{ class: "flex items-center justify-between" },
 							html(
 								"div",
-								null,
+								{},
 								html("span", { class: "text-sm text-muted-foreground" }, "Net Worth"),
 								html(
 									"div",
 									{ class: "flex items-baseline gap-2" },
 									html("span", { class: "text-3xl font-bold tabular-nums" }, formatCurrency(78450)),
-									TrendIndicator({ value: 12.4, showValue: true }),
+									TrendIndicator({ value: 12.4 }),
 								),
 							),
 							html(
@@ -118,7 +118,7 @@ export const renderLandingPage = (): string => {
 							width: 800,
 							height: 150,
 							color: "var(--color-primary)",
-							showArea: true,
+							variant: "area",
 						}),
 					),
 				),

@@ -6,7 +6,7 @@
  */
 import { cx, html, formatCurrency } from "../primitives/html"
 import { Button } from "../primitives/Button"
-import { Frame, FrameHeader, FrameTitle, FrameDescription, FramePanel, FrameFooter } from "../primitives/Frame"
+import { Frame, FrameHeader, FrameTitle, FramePanel } from "../primitives/Frame"
 import { Input, InputGroup, InputGroupAddon, InputGroupInput, Select, type SelectOption } from "../primitives/Input"
 import { Badge, type BadgeVariant } from "../primitives/Badge"
 import { Separator } from "../primitives/Separator"
@@ -100,7 +100,7 @@ export const LineItemsTable = (props: LineItemsTableProps): string => {
 		items,
 		products,
 		taxRates,
-		currency = "USD",
+		currency: _currency = "USD",
 		class: className,
 	} = props
 
@@ -225,7 +225,7 @@ export const TotalsPanel = (props: TotalsPanelProps): string => {
 		discountPercent,
 		taxAmount,
 		total,
-		currency = "USD",
+		currency: _currency = "USD",
 		class: className,
 	} = props
 

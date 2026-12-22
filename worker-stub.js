@@ -8,7 +8,7 @@
  * Phase 2+: Full API deployment via apps/api/wrangler.toml
  */
 export default {
-  async fetch(request, env, ctx) {
+  async fetch(request, _env, _ctx) {
     const url = new URL(request.url);
     
     // Health check

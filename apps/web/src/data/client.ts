@@ -81,7 +81,7 @@ export const accounts = {
 
 export const transactions = {
 	list: (filters?: TransactionFilters) =>
-		api<{ transactions: Transaction[]; total: number }>("/transactions", { params: filters }),
+		api<{ transactions: Transaction[]; total: number }>("/transactions", { params: filters as Record<string, string | number | boolean | undefined> }),
 	get: (id: string) => api<{ transaction: Transaction }>(`/transactions/${id}`),
 	create: (input: CreateTransactionInput) =>
 		api<{ transaction: Transaction }>("/transactions", { method: "POST", body: input }),

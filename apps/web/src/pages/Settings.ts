@@ -4,7 +4,7 @@
  * User profile, preferences, notifications, and danger zone actions.
  */
 import { html, cx } from "../kit/primitives/html"
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "../kit/primitives/Frame"
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../kit/primitives/Frame"
 import { Badge } from "../kit/primitives/Badge"
 import { Button } from "../kit/primitives/Button"
 import { Input, Select, type SelectOption } from "../kit/primitives/Input"
@@ -176,7 +176,7 @@ const renderNotificationsSection = (): string => {
 					type: "checkbox",
 					name,
 					class: "sr-only peer",
-					...(checked ? { checked: "checked" } : {}),
+					checked,
 				}),
 				html(
 					"div",
@@ -285,7 +285,7 @@ const renderDangerZone = (): string => {
 const renderExportDialog = (): string => {
 	return Dialog(
 		{ open: true },
-		DialogBackdrop({ "data-action": "close-dialog" }),
+		DialogBackdrop(),
 		DialogHeader({}, DialogTitle({}, "Export Your Data")),
 		DialogContent(
 			{},
@@ -321,7 +321,7 @@ const renderExportDialog = (): string => {
 const renderDeleteDialog = (): string => {
 	return Dialog(
 		{ open: true },
-		DialogBackdrop({ "data-action": "close-dialog" }),
+		DialogBackdrop(),
 		DialogHeader({}, DialogTitle({}, "Delete Account")),
 		DialogContent(
 			{},

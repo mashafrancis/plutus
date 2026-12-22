@@ -97,7 +97,7 @@ export const AreaChart = <T extends AreaDataPoint = AreaDataPoint>(
 	const yValues = showComparison
 		? [...data.map(yAccessor), ...data.map(comparisonAccessor)]
 		: data.map(yAccessor)
-	const yExtent = getExtent({ map: () => yValues } as never, (v: number) => v, true)
+	const _yExtent = getExtent({ map: () => yValues } as never, (v: number) => v, true)
 
 	const xScale = createTimeScale(xExtent, [0, dims.innerWidth])
 	const yScale = createLinearScale([Math.min(...yValues), Math.max(...yValues)], [dims.innerHeight, 0])

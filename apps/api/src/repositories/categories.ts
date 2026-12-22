@@ -3,7 +3,7 @@
  * 
  * CRUD operations for user categories with tenant scoping.
  */
-import { Effect, Option } from "effect"
+import { Effect } from "effect"
 import * as PgClient from "@effect/sql-pg/PgClient"
 import type { UserId, CategoryId, Category } from "@plutus/db/schema"
 import { NotFoundError, DatabaseError } from "../lib/errors.js"

@@ -6,32 +6,38 @@
 import { Effect } from "effect"
 import * as PgClient from "@effect/sql-pg/PgClient"
 import type { UserId, AccountId, UserProfile, UserSettings } from "@plutus/db/schema"
-import { NotFoundError, DatabaseError } from "../lib/errors.js"
+import { DatabaseError } from "../lib/errors.js"
 import { createActivity } from "../lib/activity.js"
 import type { UpdateUserProfileInput, UpdateUserSettingsInput } from "../lib/schemas.js"
 
-const mapProfileRow = (row: Record<string, unknown>): UserProfile => ({
-	id: row.id as string,
-	userId: row.user_id as UserId,
-	name: row.name as string | null,
-	avatar: row.avatar as string | null,
-	createdAt: new Date(row.created_at as string),
-	updatedAt: new Date(row.updated_at as string),
-})
+const mapProfileRow = (row: object): UserProfile => {
+	const r = row as Record<string, unknown>
+	return {
+		id: r.id as string,
+		userId: r.user_id as UserId,
+		name: r.name as string | null,
+		avatar: r.avatar as string | null,
+		createdAt: new Date(r.created_at as string),
+		updatedAt: new Date(r.updated_at as string),
+	}
+}
 
-const mapSettingsRow = (row: Record<string, unknown>): UserSettings => ({
-	id: row.id as string,
-	userId: row.user_id as UserId,
-	baseCurrency: row.base_currency as string,
-	defaultAccountId: row.default_account_id as AccountId | null,
-	notificationsEnabled: row.notifications_enabled as boolean,
-	emailNotifications: row.email_notifications as boolean,
-	dashboardDateRange: Number(row.dashboard_date_range),
-	onboardingCompleted: row.onboarding_completed as boolean,
-	onboardingStep: Number(row.onboarding_step),
-	createdAt: new Date(row.created_at as string),
-	updatedAt: new Date(row.updated_at as string),
-})
+const mapSettingsRow = (row: object): UserSettings => {
+	const r = row as Record<string, unknown>
+	return {
+		id: r.id as string,
+		userId: r.user_id as UserId,
+		baseCurrency: r.base_currency as string,
+		defaultAccountId: r.default_account_id as AccountId | null,
+		notificationsEnabled: r.notifications_enabled as boolean,
+		emailNotifications: r.email_notifications as boolean,
+		dashboardDateRange: Number(r.dashboard_date_range),
+		onboardingCompleted: r.onboarding_completed as boolean,
+		onboardingStep: Number(r.onboarding_step),
+		createdAt: new Date(r.created_at as string),
+		updatedAt: new Date(r.updated_at as string),
+	}
+}
 
 export const getUserProfile = (userId: UserId) =>
 	Effect.gen(function* () {

@@ -8,7 +8,7 @@ import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "../kit/pri
 import { Badge } from "../kit/primitives/Badge"
 import { Button } from "../kit/primitives/Button"
 import { Input, Select, type SelectOption } from "../kit/primitives/Input"
-import { Skeleton, SkeletonCard } from "../kit/primitives/Skeleton"
+import { SkeletonCard } from "../kit/primitives/Skeleton"
 import { EmptyState, EmptyStateHeader, EmptyStateTitle, EmptyStateDescription, EmptyStateContent } from "../kit/primitives/EmptyState"
 import { Dialog, DialogBackdrop, DialogHeader, DialogTitle, DialogContent, DialogFooter } from "../kit/primitives/Dialog"
 import { KpiTile } from "../kit/composites/KpiTile"
@@ -27,12 +27,11 @@ import {
 	type LoadingState,
 } from "../data"
 
-type Frequency = "daily" | "weekly" | "biweekly" | "monthly" | "quarterly" | "yearly"
+type Frequency = "daily" | "weekly" | "monthly" | "quarterly" | "yearly"
 
 const frequencyLabels: Record<Frequency, string> = {
 	daily: "Daily",
 	weekly: "Weekly",
-	biweekly: "Bi-weekly",
 	monthly: "Monthly",
 	quarterly: "Quarterly",
 	yearly: "Yearly",
@@ -43,7 +42,7 @@ const frequencyOptions: SelectOption[] = Object.entries(frequencyLabels).map(([v
 	label,
 }))
 
-const categoryColors: Record<string, string> = {
+const _categoryColors: Record<string, string> = {
 	entertainment: "#F59E0B",
 	software: "#3B82F6",
 	utilities: "#10B981",
@@ -84,8 +83,6 @@ const getMonthlyAmount = (sub: Subscription): number => {
 			return sub.amount * 30
 		case "weekly":
 			return sub.amount * 4.33
-		case "biweekly":
-			return sub.amount * 2.17
 		case "monthly":
 			return sub.amount
 		case "quarterly":
@@ -112,24 +109,24 @@ const renderKpiBand = (subscriptions: Subscription[]): string => {
 		"div",
 		{ class: "grid gap-4 md:grid-cols-2 lg:grid-cols-4" },
 		KpiTile({
-			label: "Active Subscriptions",
+			title: "Active Subscriptions",
 			value: String(active.length),
 			icon: `<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>`,
 		}),
 		KpiTile({
-			label: "Monthly Cost",
+			title: "Monthly Cost",
 			value: formatCurrency(monthlyTotal),
 			icon: `<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/></svg>`,
 		}),
 		KpiTile({
-			label: "Yearly Cost",
+			title: "Yearly Cost",
 			value: formatCurrency(yearlyTotal),
 			icon: `<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>`,
 		}),
 		KpiTile({
-			label: "Due This Week",
+			title: "Due This Week",
 			value: String(upcoming.length),
-			trend: upcoming.length > 0 ? -upcoming.reduce((sum, s) => sum + s.amount, 0) : 0,
+			delta: upcoming.length > 0 ? -upcoming.reduce((sum, s) => sum + s.amount, 0) : 0,
 			icon: `<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>`,
 		}),
 	)
@@ -145,20 +142,21 @@ const renderCategoryBreakdown = (subscriptions: Subscription[]): string => {
 		byCategory.set(catId, current + getMonthlyAmount(sub))
 	}
 
-	const segments: DonutSegment[] = Array.from(byCategory.entries()).map(([catId, amount]) => {
+	const data: DonutSegment[] = Array.from(byCategory.entries()).map(([catId, amount], idx) => {
 		const category = model.categories.find((c) => c.id === catId)
 		return {
+			id: `cat-${idx}`,
 			label: category?.name || "Uncategorized",
 			value: amount,
 			color: category?.color || "#6B7280",
 		}
 	})
 
-	if (segments.length === 0) {
+	if (data.length === 0) {
 		return html("p", { class: "text-muted-foreground text-center py-8" }, "No active subscriptions")
 	}
 
-	return DonutChart({ segments, size: 180, showLegend: true, valueFormat: "currency" })
+	return DonutChart({ data, size: 180, showLegend: true, valueFormat: "currency" })
 }
 
 const renderSubscriptionCard = (sub: Subscription): string => {
@@ -167,14 +165,16 @@ const renderSubscriptionCard = (sub: Subscription): string => {
 	const category = model.categories.find((c) => c.id === sub.categoryId)
 	const isActive = sub.status === "active"
 
-	return Card(
-		{
-			class: cx(
-				"hover:border-primary/50 transition-colors",
-				!isActive && "opacity-60",
-			),
-			"data-subscription-id": sub.id,
-		},
+	return html(
+		"div",
+		{ "data-subscription-id": sub.id },
+		Card(
+			{
+				class: cx(
+					"hover:border-primary/50 transition-colors",
+					!isActive && "opacity-60",
+				),
+			},
 		CardContent(
 			{ class: "pt-6" },
 			html(
@@ -204,7 +204,7 @@ const renderSubscriptionCard = (sub: Subscription): string => {
 						: daysUntilBilling <= 7
 							? Badge({ variant: "info", size: "sm" }, `${daysUntilBilling}d`)
 							: ""
-					: Badge({ variant: "secondary", size: "sm" }, sub.status === "paused" ? "Paused" : "Cancelled"),
+					: Badge({ variant: "default", size: "sm" }, sub.status === "paused" ? "Paused" : "Cancelled"),
 			),
 			html(
 				"div",
@@ -232,7 +232,7 @@ const renderSubscriptionCard = (sub: Subscription): string => {
 				? html(
 						"div",
 						{ class: "mt-3" },
-						Badge({ style: `background: ${category.color}20; color: ${category.color}` }, category.name),
+						Badge({ variant: "default" }, category.name),
 					)
 				: "",
 		),
@@ -244,6 +244,7 @@ const renderSubscriptionCard = (sub: Subscription): string => {
 			),
 			Button({ variant: "ghost", size: "sm", "data-action": "edit", "data-id": sub.id }, "Edit"),
 			Button({ variant: "ghost", size: "sm", "data-action": "delete", "data-id": sub.id }, "Delete"),
+		),
 		),
 	)
 }
@@ -355,9 +356,9 @@ const renderDialog = (): string => {
 
 	return Dialog(
 		{ open: true },
-		DialogBackdrop({ "data-action": "close-dialog" }),
-		DialogHeader(null, DialogTitle(null, title)),
-		DialogContent(null, renderSubscriptionForm(model.editingSubscription)),
+		DialogBackdrop(),
+		DialogHeader({}, DialogTitle({}, title)),
+		DialogContent({}, renderSubscriptionForm(model.editingSubscription)),
 		DialogFooter(
 			null,
 			Button({ variant: "outline", "data-action": "close-dialog" }, "Cancel"),
@@ -372,8 +373,8 @@ const renderEmptyState = (): string => {
 		EmptyStateHeader(
 			null,
 			html("div", { class: "text-6xl mb-4" }, "🔄"),
-			EmptyStateTitle(null, "No subscriptions yet"),
-			EmptyStateDescription(null, "Track your recurring subscriptions in one place."),
+			EmptyStateTitle({}, "No subscriptions yet"),
+			EmptyStateDescription({}, "Track your recurring subscriptions in one place."),
 		),
 		EmptyStateContent(
 			null,
@@ -474,9 +475,9 @@ export const renderSubscriptionsPage = (): string => {
 				),
 			),
 			Card(
-				null,
-				CardHeader(null, CardTitle(null, "Monthly Breakdown")),
-				CardContent(null, renderCategoryBreakdown(model.subscriptions)),
+				{},
+				CardHeader({}, CardTitle({}, "Monthly Breakdown")),
+				CardContent({}, renderCategoryBreakdown(model.subscriptions)),
 			),
 		),
 		renderDialog(),

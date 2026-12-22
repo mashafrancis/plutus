@@ -1,7 +1,7 @@
 /**
  * Cron Job Dispatcher
  */
-import { Effect, Redacted, Exit } from "effect"
+import { Effect, Redacted, pipe } from "effect"
 import * as PgClient from "@effect/sql-pg/PgClient"
 import { processSubscriptionRenewals } from "./subscription-renewals.js"
 import { processExchangeRatesRefresh } from "./exchange-rates.js"
@@ -30,7 +30,7 @@ export const dispatchCronJob = (
 	scheduledTime: number,
 	cron: string,
 	connectionString: string,
-): Effect.Effect<CronResult | { error: string; cron: string }, never, never> =>
+): Effect.Effect<CronResult | { error: string; cron: string }> =>
 	Effect.gen(function* () {
 		const cronType = getCronType(cron)
 
@@ -43,10 +43,11 @@ export const dispatchCronJob = (
 
 		const PgLive = PgClient.layer({ url: Redacted.make(connectionString) })
 
-		const runJob = (job: Effect.Effect<unknown, unknown, PgClient.PgClient>) =>
-			Effect.catchAll(
-				job.pipe(Effect.provide(PgLive)),
-				(error) => Effect.succeed({ _error: String(error) }),
+		const runJob = <A>(job: Effect.Effect<A, unknown, PgClient.PgClient>): Effect.Effect<A | { _error: string }> =>
+			pipe(
+				job,
+				Effect.provide(PgLive),
+				Effect.catch((error: unknown) => Effect.succeed({ _error: String(error) })),
 			)
 
 		const result = yield* (() => {

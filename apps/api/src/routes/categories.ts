@@ -13,7 +13,7 @@ const parseBody = <T>(request: Request, schema: Schema.Schema<T>) =>
 			try: () => request.json(),
 			catch: () => new ValidationError({ field: "body", message: "Invalid JSON" }),
 		})
-		return yield* Schema.decodeUnknown(schema)(body).pipe(
+		return yield* Schema.decodeUnknownEffect(schema)(body).pipe(
 			Effect.mapError((e) => new ValidationError({ field: "body", message: String(e) })),
 		)
 	})

@@ -10,32 +10,38 @@ import { NotFoundError, DatabaseError } from "../lib/errors.js"
 import { createActivity } from "../lib/activity.js"
 import type { CreateInvestmentInput, UpdateInvestmentInput } from "../lib/schemas.js"
 
-const mapRow = (row: Record<string, unknown>): Investment => ({
-	id: row.id as InvestmentId,
-	userId: row.user_id as UserId,
-	name: row.name as string,
-	type: row.type as Investment["type"],
-	symbol: row.symbol as string | null,
-	quantity: Number(row.quantity),
-	purchasePrice: Number(row.purchase_price),
-	currentPrice: Number(row.current_price),
-	currency: row.currency as string,
-	purchaseDate: new Date(row.purchase_date as string),
-	accountId: row.account_id as AccountId | null,
-	notes: row.notes as string | null,
-	createdAt: new Date(row.created_at as string),
-	updatedAt: new Date(row.updated_at as string),
-})
+const mapRow = (row: object): Investment => {
+	const r = row as Record<string, unknown>
+	return {
+		id: r.id as InvestmentId,
+		userId: r.user_id as UserId,
+		name: r.name as string,
+		type: r.type as Investment["type"],
+		symbol: r.symbol as string | null,
+		quantity: Number(r.quantity),
+		purchasePrice: Number(r.purchase_price),
+		currentPrice: Number(r.current_price),
+		currency: r.currency as string,
+		purchaseDate: new Date(r.purchase_date as string),
+		accountId: r.account_id as AccountId | null,
+		notes: r.notes as string | null,
+		createdAt: new Date(r.created_at as string),
+		updatedAt: new Date(r.updated_at as string),
+	}
+}
 
-const mapSnapshotRow = (row: Record<string, unknown>): InvestmentSnapshot => ({
-	id: row.id as string,
-	investmentId: row.investment_id as InvestmentId,
-	userId: row.user_id as UserId,
-	price: Number(row.price),
-	totalValue: Number(row.total_value),
-	date: new Date(row.date as string),
-	createdAt: new Date(row.created_at as string),
-})
+const mapSnapshotRow = (row: object): InvestmentSnapshot => {
+	const r = row as Record<string, unknown>
+	return {
+		id: r.id as string,
+		investmentId: r.investment_id as InvestmentId,
+		userId: r.user_id as UserId,
+		price: Number(r.price),
+		totalValue: Number(r.total_value),
+		date: new Date(r.date as string),
+		createdAt: new Date(r.created_at as string),
+	}
+}
 
 export const listInvestments = (userId: UserId, limit = 100, offset = 0) =>
 	Effect.gen(function* () {

@@ -65,7 +65,7 @@ export const markNotificationsRead = (userId: UserId, notificationIds: readonly 
 
 		const idList = notificationIds.map((id) => `'${id}'`).join(", ")
 
-		const result = yield* sql.unsafe(`
+		const _result = yield* sql.unsafe(`
 			UPDATE notifications
 			SET is_read = true
 			WHERE user_id = '${userId}' AND id IN (${idList}) AND is_read = false
@@ -120,7 +120,7 @@ export const cleanupOldNotifications = (daysOld = 30) =>
 		const cutoffDate = new Date()
 		cutoffDate.setDate(cutoffDate.getDate() - daysOld)
 
-		const result = yield* sql`
+		const _result = yield* sql`
 			DELETE FROM notifications
 			WHERE is_read = true AND created_at < ${cutoffDate.toISOString()}
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "cleanupOldNotifications", message: String(e) })))

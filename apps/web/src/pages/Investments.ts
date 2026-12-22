@@ -3,12 +3,12 @@
  * 
  * Portfolio KPIs, asset allocation, historical performance, and holdings CRUD.
  */
-import { html, cx, formatCurrency, formatPercent, formatDate } from "../kit/primitives/html"
-import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "../kit/primitives/Frame"
+import { html, cx, formatCurrency, formatPercent } from "../kit/primitives/html"
+import { Card, CardHeader, CardTitle, CardContent } from "../kit/primitives/Frame"
 import { Badge } from "../kit/primitives/Badge"
 import { Button } from "../kit/primitives/Button"
 import { Input, Select, type SelectOption } from "../kit/primitives/Input"
-import { Skeleton, SkeletonCard, SkeletonChart, SkeletonTableRow } from "../kit/primitives/Skeleton"
+import { SkeletonCard, SkeletonChart, SkeletonTableRow } from "../kit/primitives/Skeleton"
 import { EmptyState, EmptyStateHeader, EmptyStateTitle, EmptyStateDescription, EmptyStateContent, EmptyData } from "../kit/primitives/EmptyState"
 import { Dialog, DialogBackdrop, DialogHeader, DialogTitle, DialogContent, DialogFooter } from "../kit/primitives/Dialog"
 import { KpiTile } from "../kit/composites/KpiTile"
@@ -80,23 +80,23 @@ const renderKpiBand = (summary: InvestmentsSummary): string => {
 		"div",
 		{ class: "grid gap-4 md:grid-cols-2 lg:grid-cols-4" },
 		KpiTile({
-			label: "Portfolio Value",
+			title: "Portfolio Value",
 			value: formatCurrency(total.currentValue),
 			icon: `<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>`,
 		}),
 		KpiTile({
-			label: "Cost Basis",
+			title: "Cost Basis",
 			value: formatCurrency(total.costBasis),
 			icon: `<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>`,
 		}),
 		KpiTile({
-			label: "Total Gain/Loss",
+			title: "Total Gain/Loss",
 			value: formatCurrency(total.gainLoss),
-			trend: total.gainLossPercent,
+			delta: total.gainLossPercent,
 			icon: `<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>`,
 		}),
 		KpiTile({
-			label: "Holdings",
+			title: "Holdings",
 			value: String(total.count),
 			icon: `<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M9 21V9"/></svg>`,
 		}),
@@ -104,21 +104,22 @@ const renderKpiBand = (summary: InvestmentsSummary): string => {
 }
 
 const renderAllocationChart = (summary: InvestmentsSummary): string => {
-	const segments: DonutSegment[] = summary.byType.map((item) => ({
+	const data: DonutSegment[] = summary.byType.map((item, idx) => ({
+		id: `type-${idx}`,
 		label: investmentTypeLabels[item.type as Investment["type"]] || item.type,
 		value: item.currentValue,
 		color: investmentTypeColors[item.type as Investment["type"]] || "#6B7280",
 	}))
 
-	if (segments.length === 0) {
+	if (data.length === 0) {
 		return EmptyData({ title: "No allocation data", description: "Add investments to see your portfolio allocation." })
 	}
 
 	return html(
 		"div",
-		null,
+		{},
 		html("h3", { class: "text-sm font-medium text-muted-foreground mb-4" }, "Asset Allocation"),
-		DonutChart({ segments, size: 220, showLegend: true, valueFormat: "currency" }),
+		DonutChart({ data, size: 220, showLegend: true, valueFormat: "currency" }),
 	)
 }
 
@@ -163,7 +164,7 @@ const renderHoldingsTable = (investments: Investment[]): string => {
 			html(
 				"td",
 				{ class: "py-3 px-4" },
-				Badge({ variant: "secondary", size: "sm" }, investmentTypeLabels[inv.type]),
+				Badge({ variant: "default", size: "sm" }, investmentTypeLabels[inv.type]),
 			),
 			html("td", { class: "py-3 px-4 text-right tabular-nums" }, inv.quantity.toLocaleString()),
 			html("td", { class: "py-3 px-4 text-right tabular-nums" }, formatCurrency(inv.currentPrice, inv.currency)),
@@ -171,7 +172,7 @@ const renderHoldingsTable = (investments: Investment[]): string => {
 			html(
 				"td",
 				{ class: cx("py-3 px-4 text-right tabular-nums", gainLoss >= 0 ? "text-success" : "text-destructive") },
-				html("div", null, `${gainLoss >= 0 ? "+" : ""}${formatCurrency(gainLoss, inv.currency)}`),
+				html("div", {}, `${gainLoss >= 0 ? "+" : ""}${formatCurrency(gainLoss, inv.currency)}`),
 				html("div", { class: "text-sm" }, `${gainLossPercent >= 0 ? "+" : ""}${formatPercent(gainLossPercent)}`),
 			),
 			html(
@@ -208,7 +209,7 @@ const renderHoldingsTable = (investments: Investment[]): string => {
 					html("th", { class: "py-2 px-4 w-20" }),
 				),
 			),
-			html("tbody", null, ...rows),
+			html("tbody", {}, ...rows),
 		),
 	)
 }
@@ -306,9 +307,9 @@ const renderDialog = (): string => {
 
 	return Dialog(
 		{ open: true },
-		DialogBackdrop({ "data-action": "close-dialog" }),
-		DialogHeader(null, DialogTitle(null, title)),
-		DialogContent(null, renderInvestmentForm(model.editingInvestment)),
+		DialogBackdrop(),
+		DialogHeader({}, DialogTitle({}, title)),
+		DialogContent({}, renderInvestmentForm(model.editingInvestment)),
 		DialogFooter(
 			null,
 			Button({ variant: "outline", "data-action": "close-dialog" }, "Cancel"),
@@ -323,8 +324,8 @@ const renderEmptyState = (): string => {
 		EmptyStateHeader(
 			null,
 			html("div", { class: "text-6xl mb-4" }, "📈"),
-			EmptyStateTitle(null, "No investments yet"),
-			EmptyStateDescription(null, "Start tracking your investment portfolio."),
+			EmptyStateTitle({}, "No investments yet"),
+			EmptyStateDescription({}, "Start tracking your investment portfolio."),
 		),
 		EmptyStateContent(
 			null,
@@ -372,12 +373,12 @@ export const renderInvestmentsPage = (): string => {
 		html(
 			"div",
 			{ class: "grid gap-6 lg:grid-cols-2" },
-			Card(null, CardContent({ class: "pt-6" }, model.summary ? renderAllocationChart(model.summary) : "")),
-			Card(null, CardContent({ class: "pt-6" }, renderHistoryChart(model.history))),
+			Card({}, CardContent({ class: "pt-6" }, model.summary ? renderAllocationChart(model.summary) : "")),
+			Card({}, CardContent({ class: "pt-6" }, renderHistoryChart(model.history))),
 		),
 		Card(
-			null,
-			CardHeader(null, CardTitle(null, "Holdings")),
+			{},
+			CardHeader({}, CardTitle({}, "Holdings")),
 			CardContent({ class: "p-0" }, renderHoldingsTable(model.investments)),
 		),
 		renderDialog(),

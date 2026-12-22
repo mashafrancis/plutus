@@ -5,29 +5,32 @@
  */
 import { Effect } from "effect"
 import * as PgClient from "@effect/sql-pg/PgClient"
-import type { UserId, TransactionId, AccountId, Transaction } from "@plutus/db/schema"
+import type { UserId, TransactionId, AccountId, CategoryId, SubscriptionId, Transaction } from "@plutus/db/schema"
 import { NotFoundError, DatabaseError } from "../lib/errors.js"
 import { createActivity } from "../lib/activity.js"
 import type { CreateTransactionInput, UpdateTransactionInput, TransactionFilters } from "../lib/schemas.js"
 import { updateAccountBalance } from "./accounts.js"
 
-const mapRow = (row: Record<string, unknown>): Transaction => ({
-	id: row.id as TransactionId,
-	userId: row.user_id as UserId,
-	accountId: row.account_id as AccountId,
-	categoryId: row.category_id as string,
-	type: row.type as Transaction["type"],
-	amount: Number(row.amount),
-	currency: row.currency as string,
-	convertedAmount: Number(row.converted_amount),
-	description: row.description as string,
-	date: new Date(row.date as string),
-	subscriptionId: row.subscription_id as string | null,
-	toAccountId: row.to_account_id as AccountId | null,
-	notes: row.notes as string | null,
-	createdAt: new Date(row.created_at as string),
-	updatedAt: new Date(row.updated_at as string),
-})
+const mapRow = (row: object): Transaction => {
+	const r = row as Record<string, unknown>
+	return {
+		id: r.id as TransactionId,
+		userId: r.user_id as UserId,
+		accountId: r.account_id as AccountId,
+		categoryId: r.category_id as CategoryId,
+		type: r.type as Transaction["type"],
+		amount: Number(r.amount),
+		currency: r.currency as string,
+		convertedAmount: Number(r.converted_amount),
+		description: r.description as string,
+		date: new Date(r.date as string),
+		subscriptionId: r.subscription_id as SubscriptionId | null,
+		toAccountId: r.to_account_id as AccountId | null,
+		notes: r.notes as string | null,
+		createdAt: new Date(r.created_at as string),
+		updatedAt: new Date(r.updated_at as string),
+	}
+}
 
 export const listTransactions = (
 	userId: UserId,
@@ -63,9 +66,10 @@ export const listTransactions = (
 			WHERE ${whereClause}
 		`).pipe(Effect.mapError((e) => new DatabaseError({ operation: "listTransactions", message: String(e) })))
 
+		const countRow = countRows[0] as Record<string, unknown>
 		return {
-			transactions: rows.map(mapRow),
-			total: Number(countRows[0].total),
+			transactions: rows.map((r) => mapRow(r)),
+			total: Number(countRow.total),
 			limit,
 			offset,
 		}
@@ -285,10 +289,13 @@ export const getCashflow = (userId: UserId, startDate: string, endDate: string, 
 			ORDER BY period ASC
 		`).pipe(Effect.mapError((e) => new DatabaseError({ operation: "getCashflow", message: String(e) })))
 
-		return rows.map((r) => ({
-			period: r.period as string,
-			income: Number(r.income),
-			expenses: Number(r.expenses),
-			net: Number(r.income) - Number(r.expenses),
-		}))
+		return rows.map((row) => {
+			const r = row as Record<string, unknown>
+			return {
+				period: r.period as string,
+				income: Number(r.income),
+				expenses: Number(r.expenses),
+				net: Number(r.income) - Number(r.expenses),
+			}
+		})
 	})

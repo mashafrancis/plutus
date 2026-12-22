@@ -4,13 +4,13 @@
  * Detailed metric analysis card following ReUI Pro's solution-analytics-8 pattern.
  * Header with period selector, chart slot, KPI rail, and alert footer.
  */
-import { cx, html, formatNumber } from "../primitives/html"
+import { cx, html } from "../primitives/html"
 import { Badge, DeltaBadge, type BadgeVariant } from "../primitives/Badge"
 import { Button } from "../primitives/Button"
 import { Frame, FrameHeader, FrameTitle, FramePanel, FrameFooter } from "../primitives/Frame"
 import { Select, type SelectOption } from "../primitives/Input"
-import { Separator, DotSeparator } from "../primitives/Separator"
-import { Avatar, AvatarGroup } from "../primitives/Avatar"
+import { Separator } from "../primitives/Separator"
+import { AvatarGroup } from "../primitives/Avatar"
 
 /** Period options */
 export const PERIOD_OPTIONS: readonly SelectOption[] = [

@@ -56,7 +56,7 @@ export const CommandBand = (props: CommandBandProps): string => {
 		? Badge({ variant: `${owner.variant ?? "primary"}-light` as never }, owner.name)
 		: ""
 
-	const metaLine = [date, status].filter(Boolean).join(" · ")
+	const _metaLine = [date, status].filter(Boolean).join(" · ")
 
 	const leftContent = html(
 		"div",

@@ -9,9 +9,9 @@ import { Badge } from "../kit/primitives/Badge"
 import { Button } from "../kit/primitives/Button"
 import { Input, Select, type SelectOption } from "../kit/primitives/Input"
 import { Skeleton, SkeletonTableRow } from "../kit/primitives/Skeleton"
-import { EmptyState, EmptyStateHeader, EmptyStateTitle, EmptyStateDescription, EmptyStateContent, EmptyData } from "../kit/primitives/EmptyState"
+import { EmptyData } from "../kit/primitives/EmptyState"
 import { Dialog, DialogBackdrop, DialogHeader, DialogTitle, DialogContent, DialogFooter } from "../kit/primitives/Dialog"
-import { DataGrid, DataGridPagination, GridToolbar, type DataGridColumn, type SortState, type PaginationState } from "../kit/primitives/DataGrid"
+import { DataGridPagination, type DataGridColumn, type SortState } from "../kit/primitives/DataGrid"
 import {
 	transactionsStore,
 	accountsStore,
@@ -27,6 +27,12 @@ import {
 	type LoadingState,
 } from "../data"
 
+interface MutablePaginationState {
+	pageIndex: number
+	pageSize: number
+	totalCount: number
+}
+
 interface TransactionsModel {
 	transactions: Transaction[]
 	total: number
@@ -36,7 +42,7 @@ interface TransactionsModel {
 	error: string | null
 	filters: TransactionFilters
 	sort: SortState | null
-	pagination: PaginationState
+	pagination: MutablePaginationState
 	dialogOpen: boolean
 	editingTransaction: Transaction | null
 	selectedIds: Set<string>
@@ -51,7 +57,7 @@ let model: TransactionsModel = {
 	error: null,
 	filters: {},
 	sort: null,
-	pagination: { page: 1, pageSize: 25, total: 0 },
+	pagination: { pageIndex: 0, pageSize: 25, totalCount: 0 },
 	dialogOpen: false,
 	editingTransaction: null,
 	selectedIds: new Set(),
@@ -64,13 +70,13 @@ const typeOptions: SelectOption[] = [
 	{ value: "transfer", label: "Transfer" },
 ]
 
-const columns: DataGridColumn[] = [
-	{ id: "date", label: "Date", sortable: true, width: "120px" },
-	{ id: "description", label: "Description", sortable: true },
-	{ id: "category", label: "Category", width: "140px" },
-	{ id: "account", label: "Account", width: "140px" },
-	{ id: "type", label: "Type", width: "100px" },
-	{ id: "amount", label: "Amount", sortable: true, align: "right", width: "120px" },
+const columns: DataGridColumn<Transaction>[] = [
+	{ id: "date", header: "Date", sortable: true, width: "120px", accessor: (row) => row.date },
+	{ id: "description", header: "Description", sortable: true, accessor: (row) => row.description },
+	{ id: "category", header: "Category", width: "140px", accessor: (row) => row.categoryId },
+	{ id: "account", header: "Account", width: "140px", accessor: (row) => row.accountId },
+	{ id: "type", header: "Type", width: "100px", accessor: (row) => row.type },
+	{ id: "amount", header: "Amount", sortable: true, align: "right", width: "120px", accessor: (row) => row.amount },
 ]
 
 const renderFilters = (): string => {
@@ -91,33 +97,32 @@ const renderFilters = (): string => {
 			"div",
 			{ class: "flex-1 min-w-[200px] max-w-[300px]" },
 			Input({
-				name: "search",
+				name: "filter-search",
 				placeholder: "Search transactions...",
 				value: model.filters.search ?? "",
-				"data-filter": "search",
 			}),
 		),
 		html(
 			"div",
 			{ class: "w-[150px]" },
-			Select({ name: "type", options: typeOptions, value: model.filters.type ?? "", "data-filter": "type" }),
+			Select({ name: "filter-type", options: typeOptions, value: model.filters.type ?? "" }),
 		),
 		html(
 			"div",
 			{ class: "w-[150px]" },
-			Select({ name: "account", options: accountOptions, value: model.filters.accountId ?? "", "data-filter": "accountId" }),
+			Select({ name: "filter-account", options: accountOptions, value: model.filters.accountId ?? "" }),
 		),
 		html(
 			"div",
 			{ class: "w-[150px]" },
-			Select({ name: "category", options: categoryOptions, value: model.filters.categoryId ?? "", "data-filter": "categoryId" }),
+			Select({ name: "filter-category", options: categoryOptions, value: model.filters.categoryId ?? "" }),
 		),
 		html(
 			"div",
 			{ class: "flex items-center gap-2" },
-			Input({ name: "startDate", type: "date", value: model.filters.startDate ?? "", "data-filter": "startDate", class: "w-[140px]" }),
+			Input({ name: "filter-startDate", type: "date", value: model.filters.startDate ?? "", class: "w-[140px]" }),
 			html("span", { class: "text-muted-foreground" }, "to"),
-			Input({ name: "endDate", type: "date", value: model.filters.endDate ?? "", "data-filter": "endDate", class: "w-[140px]" }),
+			Input({ name: "filter-endDate", type: "date", value: model.filters.endDate ?? "", class: "w-[140px]" }),
 		),
 		Button({ variant: "ghost", size: "sm", "data-action": "clear-filters" }, "Clear"),
 	)
@@ -149,10 +154,10 @@ const renderTransactionRow = (tx: Transaction): string => {
 			{ class: "py-3 px-4" },
 			html("input", {
 				type: "checkbox",
-				checked: isSelected ? "checked" : undefined,
+				checked: isSelected,
+				class: "rounded border-muted-foreground",
 				"data-action": "toggle-select",
 				"data-id": tx.id,
-				class: "rounded border-muted-foreground",
 			}),
 		),
 		html("td", { class: "py-3 px-4 text-sm" }, formatDate(new Date(tx.date))),
@@ -251,28 +256,28 @@ const renderTable = (): string => {
 											"data-action": "sort",
 											"data-column": col.id,
 										},
-										col.label,
-										model.sort?.column === col.id
-											? html("span", null, model.sort.direction === "asc" ? "↑" : "↓")
+										col.header,
+										model.sort?.columnId === col.id
+											? html("span", {}, model.sort.direction === "asc" ? "↑" : "↓")
 											: "",
 									)
-								: col.label,
+								: col.header,
 						),
 					),
 					html("th", { class: "py-2 px-4 w-20" }),
 				),
 			),
-			html("tbody", null, ...model.transactions.map(renderTransactionRow)),
+			html("tbody", {}, ...model.transactions.map(renderTransactionRow)),
 			html(
 				"tfoot",
-				null,
+				{},
 				html(
 					"tr",
 					{ class: "bg-muted/30 font-medium" },
-					html("td", { colspan: "5", class: "py-3 px-4" }, `${model.transactions.length} transactions`),
+					html("td", { colspan: 5, class: "py-3 px-4" }, `${model.transactions.length} transactions`),
 					html("td", { class: "py-3 px-4 text-right text-success" }, `+${formatCurrency(totals.income)}`),
 					html("td", { class: "py-3 px-4 text-right text-destructive" }, `-${formatCurrency(totals.expense)}`),
-					html("td"),
+					html("td", {}),
 				),
 			),
 		),
@@ -347,9 +352,9 @@ const renderDialog = (): string => {
 
 	return Dialog(
 		{ open: true },
-		DialogBackdrop({ "data-action": "close-dialog" }),
-		DialogHeader(null, DialogTitle(null, title)),
-		DialogContent(null, renderTransactionForm(model.editingTransaction)),
+		DialogBackdrop(),
+		DialogHeader({}, DialogTitle({}, title)),
+		DialogContent({}, renderTransactionForm(model.editingTransaction)),
 		DialogFooter(
 			null,
 			Button({ variant: "outline", "data-action": "close-dialog" }, "Cancel"),
@@ -400,13 +405,10 @@ export const renderTransactionsPage = (): string => {
 		),
 		renderFilters(),
 		Card(
-			null,
+			{},
 			CardContent({ class: "p-0" }, renderTable()),
 		),
-		DataGridPagination({
-			state: { ...model.pagination, total: model.total },
-			onPageChange: "pagination-change",
-		}),
+		DataGridPagination(model.pagination),
 		renderDialog(),
 	)
 }
@@ -429,12 +431,12 @@ export const initTransactions = async (): Promise<void> => {
 		model.total = state.data?.total ?? 0
 		model.loading = state.loading
 		model.error = state.error
-		model.pagination.total = state.data?.total ?? 0
+		model.pagination.totalCount = state.data?.total ?? 0
 	})
 
 	await loadTransactions({
 		limit: model.pagination.pageSize,
-		offset: (model.pagination.page - 1) * model.pagination.pageSize,
+		offset: model.pagination.pageIndex * model.pagination.pageSize,
 	})
 }
 
