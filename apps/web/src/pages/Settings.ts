@@ -111,21 +111,46 @@ const localeCurrencies: Record<string, string> = {
 	IE: "EUR",
 }
 
-const detectCurrency = (): string => {
-	const locale = navigator.language
-	const region = locale.split("-")[1]?.toUpperCase()
+const timeZoneCurrencies: Record<string, string> = {
+	"Africa/Nairobi": "KES",
+	"America/New_York": "USD",
+	"America/Chicago": "USD",
+	"America/Denver": "USD",
+	"America/Los_Angeles": "USD",
+	"America/Phoenix": "USD",
+	"America/Anchorage": "USD",
+	"Pacific/Honolulu": "USD",
+	"America/Toronto": "CAD",
+	"America/Vancouver": "CAD",
+	"America/Edmonton": "CAD",
+	"America/Winnipeg": "CAD",
+	"America/Halifax": "CAD",
+	"America/Sao_Paulo": "BRL",
+	"Europe/London": "GBP",
+	"Europe/Zurich": "CHF",
+	"Asia/Tokyo": "JPY",
+	"Asia/Kolkata": "INR",
+	"Asia/Calcutta": "INR",
+	"Asia/Shanghai": "CNY",
+}
+
+export const detectCurrency = (timeZone: string, language: string): string => {
+	const fromTimeZone = timeZoneCurrencies[timeZone]
+	if (fromTimeZone) return fromTimeZone
+	if (timeZone.startsWith("Australia/")) return "AUD"
+	if (timeZone.startsWith("Europe/")) return "EUR"
+	const region = language.split("-")[1]?.toUpperCase()
 	if (region && localeCurrencies[region]) return localeCurrencies[region]
-	const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
-	if (timeZone === "Africa/Nairobi") return "KES"
-	if (timeZone.startsWith("Europe/")) return timeZone === "Europe/London" ? "GBP" : "EUR"
-	if (timeZone.startsWith("America/")) return "USD"
 	return "KES"
 }
 
 const Detect = Command.make("DetectCurrency", {}, () =>
 	Effect.promise(async () => {
 		try {
-			const detected = detectCurrency()
+			const detected = detectCurrency(
+				Intl.DateTimeFormat().resolvedOptions().timeZone,
+				navigator.language,
+			)
 			await user.updateSettings({ baseCurrency: detected })
 			return Message.SettingsSaved({ message: `Currency auto-detected: ${detected}` })
 		} catch (error) {
