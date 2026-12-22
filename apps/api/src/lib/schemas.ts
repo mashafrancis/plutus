@@ -29,6 +29,7 @@ export const UpdateCategoryInput = Schema.Struct({
 	color: Schema.optional(Schema.String),
 	type: Schema.optional(CategoryType),
 	isDefault: Schema.optional(Schema.Boolean),
+	sortOrder: Schema.optional(Schema.Number),
 })
 export type UpdateCategoryInput = typeof UpdateCategoryInput.Type
 
@@ -95,6 +96,7 @@ export const CreateSubscriptionInput = Schema.Struct({
 	description: Schema.optional(Schema.NullOr(Schema.String)),
 	notifyDaysBefore: Schema.optional(Schema.Number),
 	autoRenew: Schema.optional(Schema.Boolean),
+	intervalCount: Schema.optional(Schema.Number.check(Schema.isBetween({ minimum: 1, maximum: 30 }))),
 })
 export type CreateSubscriptionInput = typeof CreateSubscriptionInput.Type
 
@@ -110,6 +112,7 @@ export const UpdateSubscriptionInput = Schema.Struct({
 	description: Schema.optional(Schema.NullOr(Schema.String)),
 	notifyDaysBefore: Schema.optional(Schema.Number),
 	autoRenew: Schema.optional(Schema.Boolean),
+	intervalCount: Schema.optional(Schema.Number.check(Schema.isBetween({ minimum: 1, maximum: 30 }))),
 })
 export type UpdateSubscriptionInput = typeof UpdateSubscriptionInput.Type
 
@@ -149,6 +152,10 @@ export const CreateGoalInput = Schema.Struct({
 	accountId: Schema.optional(Schema.NullOr(Schema.String)),
 	icon: Schema.optional(Schema.NullOr(Schema.String)),
 	color: Schema.optional(Schema.NullOr(Schema.String)),
+	kind: Schema.optional(Schema.Literals(["savings", "debt"])),
+	interestRate: Schema.optional(Schema.NullOr(Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)))),
+	monthlyAmount: Schema.optional(Schema.NullOr(Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)))),
+	paused: Schema.optional(Schema.Boolean),
 })
 export type CreateGoalInput = typeof CreateGoalInput.Type
 
@@ -162,6 +169,10 @@ export const UpdateGoalInput = Schema.Struct({
 	icon: Schema.optional(Schema.NullOr(Schema.String)),
 	color: Schema.optional(Schema.NullOr(Schema.String)),
 	isCompleted: Schema.optional(Schema.Boolean),
+	kind: Schema.optional(Schema.Literals(["savings", "debt"])),
+	interestRate: Schema.optional(Schema.NullOr(Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)))),
+	monthlyAmount: Schema.optional(Schema.NullOr(Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)))),
+	paused: Schema.optional(Schema.Boolean),
 })
 export type UpdateGoalInput = typeof UpdateGoalInput.Type
 
@@ -184,6 +195,23 @@ export const UpdateUserSettingsInput = Schema.Struct({
 	dashboardDateRange: Schema.optional(Schema.Number),
 	onboardingCompleted: Schema.optional(Schema.Boolean),
 	onboardingStep: Schema.optional(Schema.Number),
+	firstWeekday: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 6 }))),
+	firstDayOfMonth: Schema.optional(
+		Schema.Int.check(
+			Schema.makeFilter((day) => (day >= 1 && day <= 28) || day === 31 || "Use a day from 1 to 28, or 31 for the last day"),
+		),
+	),
+	showCents: Schema.optional(Schema.Boolean),
+	showSign: Schema.optional(Schema.Boolean),
+	privacyMode: Schema.optional(Schema.Boolean),
+	numberEntry: Schema.optional(Schema.Literals(["standard", "pre-dotted"])),
+	calculatorEnabled: Schema.optional(Schema.Boolean),
+	incomeTracking: Schema.optional(Schema.Boolean),
+	noteSuggestions: Schema.optional(Schema.Boolean),
+	dailyCheckIn: Schema.optional(Schema.Boolean),
+	dailyCheckInHour: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 23 }))),
+	upcomingChargeDays: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 7 }))),
+	goalReminderDay: Schema.optional(Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 28 })))),
 })
 export type UpdateUserSettingsInput = typeof UpdateUserSettingsInput.Type
 

@@ -6,7 +6,8 @@
 	"exports": {
 		".": "./src/index.ts",
 		"./schema": "./src/schema.ts",
-		"./client": "./src/client.ts"
+		"./client": "./src/client.ts",
+		"./period": "./src/period.ts"
 	},
 	"scripts": {
 		"db:migrate": "bun run src/migrate.ts",

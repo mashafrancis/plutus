@@ -1,20 +1,48 @@
+export interface AmountPreferences {
+  showCents?: boolean;
+  showSign?: boolean;
+  privacyMode?: boolean;
+}
+
+let activePreferences: AmountPreferences = {};
+
+/** Sets the display preferences used by amount formatting everywhere amounts appear. */
+export const setAmountPreferences = (preferences: AmountPreferences): void => {
+  activePreferences = {
+    showCents: preferences.showCents,
+    showSign: preferences.showSign,
+    privacyMode: preferences.privacyMode,
+  };
+};
+
+export const getAmountPreferences = (): AmountPreferences => activePreferences;
+
+/** Direction marker for transaction amounts, omitted when the user hides signs. */
+export const signPrefix = (sign: "+" | "-" | "−"): string =>
+  activePreferences.showSign === false ? "" : sign;
+
+const maskDigits = (value: string): string =>
+  activePreferences.privacyMode ? value.replace(/\d/g, "•") : value;
+
 export const formatCurrency = (
   amount: number,
   currency = "KES",
   options?: Intl.NumberFormatOptions,
 ): string => {
-  const maximumFractionDigits = options?.maximumFractionDigits ?? 2;
+  const hideCents = activePreferences.showCents === false && options?.notation !== "compact";
+  const maximumFractionDigits = hideCents ? 0 : (options?.maximumFractionDigits ?? 2);
   const formatOptions: Intl.NumberFormatOptions = {
     style: "currency",
     currency,
-    minimumFractionDigits: Math.min(options?.minimumFractionDigits ?? 2, maximumFractionDigits),
+    minimumFractionDigits: hideCents ? 0 : Math.min(options?.minimumFractionDigits ?? 2, maximumFractionDigits),
     maximumFractionDigits,
     ...options,
+    ...(hideCents ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
   };
   try {
-    return new Intl.NumberFormat("en-US", formatOptions).format(amount);
+    return maskDigits(new Intl.NumberFormat("en-US", formatOptions).format(amount));
   } catch {
-    return new Intl.NumberFormat("en-US", { ...formatOptions, currency: "KES" }).format(amount);
+    return maskDigits(new Intl.NumberFormat("en-US", { ...formatOptions, currency: "KES" }).format(amount));
   }
 };
 
@@ -45,9 +73,34 @@ export const formatRelativeDate = (value: string | number | Date): string => {
 export const formatPercent = (value: number, decimals = 1): string => `${value.toFixed(decimals)}%`;
 
 export const formatCompact = (value: number): string =>
-  new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(value);
+  maskDigits(new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(value));
 
-export const todayInput = (): string => new Date().toISOString().slice(0, 10);
+export const todayInput = (): string => {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+};
+
+/**
+ * Formats an amount with the user's display preferences: cents, the +/- sign
+ * and privacy mode, which replaces digits with dots.
+ */
+export const formatAmount = (
+  amount: number,
+  currency = "KES",
+  preferences: AmountPreferences = activePreferences,
+  options: { signed?: boolean } = {},
+): string => {
+  const showCents = preferences.showCents ?? true;
+  const absolute = formatCurrency(Math.abs(amount), currency, {
+    minimumFractionDigits: showCents ? 2 : 0,
+    maximumFractionDigits: showCents ? 2 : 0,
+  });
+  const showSign = options.signed && (preferences.showSign ?? true);
+  if (!showSign) return amount < 0 && !options.signed ? `-${absolute}` : absolute;
+  if (amount > 0) return `+${absolute}`;
+  if (amount < 0) return `-${absolute}`;
+  return absolute;
+};
 
 export const initialsOf = (name: string | null | undefined, email?: string | null): string => {
   const source = name?.trim() || email?.trim() || "";

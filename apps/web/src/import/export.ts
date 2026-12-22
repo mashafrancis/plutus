@@ -26,6 +26,24 @@ export const exportToCsv = (transactions: ReadonlyArray<ExportTransaction>): str
 	return toDimeCsv(rows)
 }
 
+export type ExportPeriod = "all" | "year" | "month"
+
+/** Keeps transactions inside all time, the current calendar year, or the current calendar month. */
+export const filterExportPeriod = (
+	transactions: ReadonlyArray<ExportTransaction>,
+	period: ExportPeriod,
+	today = new Date(),
+): ReadonlyArray<ExportTransaction> => {
+	if (period === "all") return transactions
+	const year = String(today.getFullYear())
+	const prefix = period === "year" ? year : `${year}-${String(today.getMonth() + 1).padStart(2, "0")}`
+	return transactions.filter((transaction) => {
+		const raw = String(transaction.date)
+		const date = /^\d{4}-\d{2}/.test(raw) ? raw : new Date(raw).toISOString()
+		return date.slice(0, prefix.length) === prefix
+	})
+}
+
 export const downloadText = (filename: string, content: string, mime: string): void => {
 	const url = URL.createObjectURL(new Blob([content], { type: mime }))
 	const link = document.createElement("a")

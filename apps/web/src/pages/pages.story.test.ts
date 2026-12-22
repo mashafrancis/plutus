@@ -38,25 +38,32 @@ describe("page stories", () => {
 		}
 	})
 
-	it("updates transaction filters, search, sorting, and pagination", async () => {
+	it("updates transaction filters, search, and calculator input", async () => {
 		await run(
 			Effect.map(Story.make(TransactionsPage, {}), (steps) => {
 				steps
-					.send({ _tag: "PageChanged", page: 3 })
 					.send({ _tag: "SearchChanged", value: "rent" })
 					.send({ _tag: "FilterChanged", filter: "income" })
 					.send({ _tag: "AccountFilterChanged", value: "account-1" })
-					.send({ _tag: "SortChanged", key: "amount" })
-				expect(steps.model.page).toBe(0)
+					.send({ _tag: "CategoryFilterChanged", value: "category-1" })
+					.send({ _tag: "RecurringFilterChanged", value: "recurring" })
 				expect(steps.model.search).toBe("rent")
 				expect(steps.model.filter).toBe("income")
 				expect(steps.model.accountFilter).toBe("account-1")
-				expect(steps.model.sortKey).toBe("amount")
+				expect(steps.model.categoryFilter).toBe("category-1")
+				expect(steps.model.recurringFilter).toBe("recurring")
 
-				steps.send({ _tag: "PageChanged", page: 2 })
-				expect(steps.model.page).toBe(2)
-				steps.send({ _tag: "PageChanged", page: -4 })
-				expect(steps.model.page).toBe(0)
+				steps.send({ _tag: "ClearFilters" })
+				expect(steps.model.search).toBe("")
+				expect(steps.model.categoryFilter).toBe("")
+				expect(steps.model.recurringFilter).toBe("all")
+
+				steps
+					.send({ _tag: "CalculatorKey", key: "2" })
+					.send({ _tag: "CalculatorKey", key: "+" })
+					.send({ _tag: "CalculatorKey", key: "3" })
+					.send({ _tag: "CalculatorKey", key: "=" })
+				expect(steps.model.form.amount).toBe("5")
 
 				steps.send({ _tag: "OpenCreate" })
 				expect(steps.model.dialog).toBe("create")

@@ -701,6 +701,8 @@ export const eraseAllData = (userId: UserId) =>
 		yield* sql
 			.withTransaction(
 				Effect.gen(function* () {
+					yield* sql`DELETE FROM quick_add_templates WHERE user_id = ${userId}`
+					yield* sql`DELETE FROM budgets WHERE user_id = ${userId}`
 					yield* sql`DELETE FROM transactions WHERE user_id = ${userId}`
 					yield* sql`DELETE FROM subscriptions WHERE user_id = ${userId}`
 					yield* sql`DELETE FROM investment_snapshots WHERE user_id = ${userId}`

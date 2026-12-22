@@ -1,0 +1,418 @@
+import { Effect, Schema, Stream } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { Command, Subscription, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import {
+	accounts,
+	categories,
+	quickAdd,
+	type Account,
+	type Category,
+	type QuickAddTemplate,
+} from "../data/client"
+import { formatCurrency } from "../kit/format"
+import { Icon } from "../kit/Icon"
+import { Button } from "../kit/primitives/Button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../kit/primitives/Card"
+import { NativeSelect } from "../kit/primitives/Controls"
+import { DialogView } from "../kit/primitives/Dialog"
+import { Alert, Page, PageHeader } from "../kit/primitives/EmptyState"
+import { Field, Input } from "../kit/primitives/Input"
+import { MenuView } from "../kit/primitives/Menu"
+import { DialogFooterButtons, ErrorState, menuTriggerClass, PageSkeleton } from "../kit/composites/shared"
+import { attempt, errorMessage, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
+
+const MAX_TEMPLATES = 4
+
+interface QuickAddData {
+	readonly templates: ReadonlyArray<QuickAddTemplate>
+	readonly accounts: ReadonlyArray<Account>
+	readonly categories: ReadonlyArray<Category>
+}
+
+const Model = Schema.Struct({
+	data: AsyncResult.Schema({ success: Schema.Unknown, error: Schema.String }),
+	dialog: Schema.Literals(["none", "form", "delete"]),
+	editingId: Schema.NullOr(Schema.String),
+	deleteId: Schema.NullOr(Schema.String),
+	form: Schema.Record(Schema.String, Schema.String),
+	openMenu: Schema.NullOr(Schema.String),
+	pending: Schema.Boolean,
+	formError: Schema.NullOr(Schema.String),
+	notice: Schema.NullOr(Schema.String),
+})
+type Model = typeof Model.Type
+
+const Message = UiSchema.TaggedEnum({
+	Loaded: { result: Schema.Unknown },
+	Retry: {},
+	OpenCreate: {},
+	OpenEdit: { id: Schema.String },
+	OpenDelete: { id: Schema.String },
+	CloseDialog: {},
+	FieldChanged: { name: Schema.String, value: Schema.String },
+	Submit: {},
+	Saved: {},
+	SaveFailed: { error: Schema.String },
+	ConfirmDelete: {},
+	Deleted: {},
+	Log: { id: Schema.String },
+	Logged: { name: Schema.String },
+	MenuChanged: { id: Schema.NullOr(Schema.String) },
+	MenuPicked: { id: Schema.String, action: Schema.String },
+})
+type Message = typeof Message.Type
+
+const loadData = async (): Promise<QuickAddData> => {
+	const [templateResult, accountResult, categoryResult] = await Promise.all([
+		quickAdd.list(),
+		accounts.list(),
+		categories.list(),
+	])
+	return {
+		templates: templateResult.templates,
+		accounts: accountResult.accounts,
+		categories: categoryResult.categories,
+	}
+}
+
+const Load = Command.make("LoadQuickAdd", {}, () =>
+	attempt(loadData).pipe(Effect.map((result) => Message.Loaded({ result }))),
+)
+
+const Save = Command.make(
+	"SaveQuickAdd",
+	{
+		args: {
+			id: Schema.NullOr(Schema.String),
+			form: Schema.Record(Schema.String, Schema.String),
+			currency: Schema.String,
+			sortOrder: Schema.Number,
+		},
+	},
+	({ id, form, currency, sortOrder }) =>
+		Effect.promise(async () => {
+			try {
+				const input = {
+					name: (form.name ?? "").trim(),
+					accountId: form.accountId ?? "",
+					categoryId: form.categoryId ?? "",
+					type: form.type === "income" ? ("income" as const) : ("expense" as const),
+					amount: numberFrom(form.amount ?? ""),
+					currency,
+					note: (form.note ?? "").trim() || null,
+					sortOrder,
+				}
+				if (id) await quickAdd.update(id, input)
+				else await quickAdd.create(input)
+				return Message.Saved()
+			} catch (error) {
+				return Message.SaveFailed({ error: errorMessage(error) })
+			}
+		}),
+)
+
+const Delete = Command.make("DeleteQuickAdd", { args: { id: Schema.String } }, ({ id }) =>
+	Effect.promise(async () => {
+		try {
+			await quickAdd.delete(id)
+			return Message.Deleted()
+		} catch (error) {
+			return Message.SaveFailed({ error: errorMessage(error) })
+		}
+	}),
+)
+
+const Log = Command.make("LogQuickAdd", { args: { id: Schema.String, name: Schema.String } }, ({ id, name }) =>
+	Effect.promise(async () => {
+		try {
+			await quickAdd.log(id)
+			return Message.Logged({ name })
+		} catch (error) {
+			return Message.SaveFailed({ error: errorMessage(error) })
+		}
+	}),
+)
+
+const formFor = (template: QuickAddTemplate | undefined, data: QuickAddData | null): Record<string, string> => {
+	if (template) {
+		return {
+			name: template.name,
+			accountId: template.accountId,
+			categoryId: template.categoryId,
+			type: template.type,
+			amount: String(template.amount),
+			note: template.note ?? "",
+		}
+	}
+	return {
+		name: "",
+		accountId: data?.accounts[0]?.id ?? "",
+		categoryId: data?.categories.find((category) => category.type === "expense")?.id ?? "",
+		type: "expense",
+		amount: "",
+		note: "",
+	}
+}
+
+export const QuickAddPage = Html.component({
+	name: "QuickAddPage",
+	model: Model,
+	message: Message,
+}).make({
+	init: () => ({
+		data: loading<QuickAddData>(),
+		dialog: "none" as const,
+		editingId: null,
+		deleteId: null,
+		form: {},
+		openMenu: null,
+		pending: false,
+		formError: null,
+		notice: null,
+	}),
+	update: {
+		Loaded: ($, { result }) => $.evolve({ data: result as Loaded<QuickAddData>, pending: false }),
+		Retry: ($) => $.evolve({ data: loading<QuickAddData>() }).run(Load.make()),
+		OpenCreate: ($) =>
+			$.evolve({
+				dialog: "form",
+				editingId: null,
+				formError: null,
+				form: formFor(undefined, valueOf($.model.data as Loaded<QuickAddData>)),
+			}),
+		OpenEdit: ($, { id }) => {
+			const data = valueOf($.model.data as Loaded<QuickAddData>)
+			const template = data?.templates.find((item) => item.id === id)
+			if (!template || !data) return $.evolve({ openMenu: null })
+			return $.evolve({ dialog: "form", editingId: id, openMenu: null, formError: null, form: formFor(template, data) })
+		},
+		OpenDelete: ($, { id }) => $.evolve({ dialog: "delete", deleteId: id, openMenu: null, formError: null }),
+		CloseDialog: ($) => $.evolve({ dialog: "none", deleteId: null, formError: null }),
+		FieldChanged: ($, { name, value }) => {
+			const form = { ...$.model.form, [name]: value }
+			if (name === "type") {
+				const data = valueOf($.model.data as Loaded<QuickAddData>)
+				const current = data?.categories.find((category) => category.id === form.categoryId)
+				if (current && current.type !== value) {
+					form.categoryId = data?.categories.find((category) => category.type === value)?.id ?? ""
+				}
+			}
+			return $.evolve({ form })
+		},
+		Submit: ($) => {
+			const form = $.model.form
+			if (!(form.name ?? "").trim()) return $.evolve({ formError: "Template name is required" })
+			if (!form.accountId) return $.evolve({ formError: "Select an account" })
+			if (!form.categoryId) return $.evolve({ formError: "Select a category" })
+			if (!(numberFrom(form.amount ?? "") > 0)) return $.evolve({ formError: "Enter an amount greater than zero" })
+			const data = valueOf($.model.data as Loaded<QuickAddData>)
+			const currency = data?.accounts.find((account) => account.id === form.accountId)?.currency ?? "KES"
+			const existing = data?.templates.find((template) => template.id === $.model.editingId)
+			return $.evolve({ pending: true, formError: null }).run(
+				Save.make({
+					id: $.model.editingId,
+					form,
+					currency,
+					sortOrder: existing?.sortOrder ?? data?.templates.length ?? 0,
+				}),
+			)
+		},
+		Saved: ($) => $.evolve({ pending: false, dialog: "none", editingId: null }).run(Load.make()),
+		SaveFailed: ($, { error }) => $.evolve({ pending: false, formError: error }),
+		ConfirmDelete: ($) => {
+			if (!$.model.deleteId) return $.model
+			return $.evolve({ pending: true }).run(Delete.make({ id: $.model.deleteId }))
+		},
+		Deleted: ($) => $.evolve({ pending: false, dialog: "none", deleteId: null }).run(Load.make()),
+		Log: ($, { id }) => {
+			const template = valueOf($.model.data as Loaded<QuickAddData>)?.templates.find((item) => item.id === id)
+			if (!template) return $.model
+			return $.evolve({ pending: true, notice: null, formError: null }).run(Log.make({ id, name: template.name }))
+		},
+		Logged: ($, { name }) => $.evolve({ pending: false, notice: `Logged ${name}` }),
+		MenuChanged: ($, { id }) => $.evolve({ openMenu: id }),
+		MenuPicked: ($, { id, action }) => {
+			if (action === "delete") return $.evolve({ dialog: "delete", deleteId: id, openMenu: null, formError: null })
+			if (action === "log") {
+				const template = valueOf($.model.data as Loaded<QuickAddData>)?.templates.find((item) => item.id === id)
+				return template
+					? $.evolve({ openMenu: null, pending: true }).run(Log.make({ id, name: template.name }))
+					: $.evolve({ openMenu: null })
+			}
+			const data = valueOf($.model.data as Loaded<QuickAddData>)
+			const template = data?.templates.find((item) => item.id === id)
+			if (!template || !data) return $.evolve({ openMenu: null })
+			return $.evolve({ dialog: "form", editingId: id, openMenu: null, formError: null, form: formFor(template, data) })
+		},
+	},
+	subscriptions: () => [
+		Subscription.make(
+			"quick-add-data",
+			loadStream(loadData, ["quick_add_templates", "accounts", "categories"]).pipe(
+				Stream.map((result) => Message.Loaded({ result })),
+			),
+		),
+	],
+	view: (h, model) => {
+		const data = valueOf(model.data as Loaded<QuickAddData>)
+		if (!data) {
+			if (AsyncResult.isFailure(model.data)) {
+				return ErrorState(h, { message: "We couldn't load your Quick Add templates.", onRetry: Message.Retry() })
+			}
+			return PageSkeleton(h, { cards: 1 })
+		}
+		const full = data.templates.length >= MAX_TEMPLATES
+		const type = model.form.type === "income" ? "income" : "expense"
+		const deleteTarget = data.templates.find((template) => template.id === model.deleteId)
+
+		return Page(h, [
+			PageHeader(h, {
+				title: "Quick Add",
+				description: `Save up to ${MAX_TEMPLATES} templates and log them with one tap from the Dashboard`,
+				action: Button(h, { disabled: full }, [Icon(h, { name: "plus" }), "New template"]).on(
+					"click",
+					Message.OpenCreate(),
+				),
+			}),
+			model.notice ? Alert(h, { tone: "success", message: model.notice }) : null,
+			model.dialog === "none" && model.formError ? Alert(h, { tone: "error", message: model.formError }) : null,
+			full
+				? h.p.class("text-muted-foreground text-sm").children("You've saved the maximum of 4 templates. Delete one to add another.")
+				: null,
+			data.templates.length === 0
+				? Card(h, {}, [
+						CardContent(h, { className: "flex flex-col items-center justify-center py-12" }, [
+							Icon(h, { name: "lightning", className: "size-10 text-muted-foreground" }),
+							h.p.class("mt-4 text-muted-foreground").children("No Quick Add templates yet"),
+							h.div
+								.class("mt-4")
+								.children(Button(h, { variant: "outline" }, ["Create your first template"]).on("click", Message.OpenCreate())),
+						]),
+					])
+				: h.div.class("grid gap-4 sm:grid-cols-2").children(
+						data.templates.map((template) => {
+							const category = data.categories.find((item) => item.id === template.categoryId)
+							const account = data.accounts.find((item) => item.id === template.accountId)
+							return h.div.key(template.id).children(
+								Card(h, {}, [
+									CardHeader(h, { className: "flex flex-row items-start justify-between" }, [
+										h.div.children(
+											CardTitle(h, { className: "text-base" }, [
+												`${category ? `${category.icon} ` : ""}${template.name}`,
+											]),
+											CardDescription(h, {}, [
+												`${template.type === "income" ? "Income" : "Expense"} · ${category?.name ?? "Category"} · ${account?.name ?? "Account"}`,
+											]),
+										),
+										MenuView(h, {
+											key: `quick-add-menu-${template.id}`,
+											open: model.openMenu === template.id,
+											trigger: [Icon(h, { name: "dots-three", weight: "bold" })],
+											triggerClassName: menuTriggerClass,
+											triggerLabel: `Actions for ${template.name}`,
+											items: [
+												{ value: "log", label: "Log now", icon: "lightning" },
+												{ value: "edit", label: "Edit", icon: "pencil-simple" },
+												{ value: "delete", label: "Delete", icon: "trash", destructive: true },
+											],
+											onOpenChange: (open) => Message.MenuChanged({ id: open ? template.id : null }),
+											onPick: (action) => Message.MenuPicked({ id: template.id, action }),
+										}),
+									]),
+									CardContent(h, { className: "flex items-center justify-between gap-3" }, [
+										h.span
+											.class("font-semibold text-xl tabular-nums")
+											.children(formatCurrency(template.amount, template.currency)),
+										Button(h, { size: "sm", disabled: model.pending }, [Icon(h, { name: "lightning" }), "Log"]).on(
+											"click",
+											Message.Log({ id: template.id }),
+										),
+									]),
+								]),
+							)
+						}),
+					),
+			DialogView(h, {
+				key: "quick-add-form",
+				open: model.dialog === "form",
+				title: model.editingId ? "Edit template" : "New template",
+				onClose: Message.CloseDialog(),
+				content: h.form
+					.class("flex flex-col gap-4")
+					.on("submit", Message.Submit())
+					.children(
+						model.formError ? Alert(h, { tone: "error", message: model.formError }) : null,
+						Field(h, { label: "Name", for: "name" }, Input(h, {
+							name: "name",
+							value: model.form.name ?? "",
+							placeholder: "e.g., Coffee",
+							onInput: (value) => Message.FieldChanged({ name: "name", value }),
+						})),
+						h.div.class("grid grid-cols-2 gap-4").children(
+							Field(h, { label: "Type", for: "type" }, NativeSelect(h, {
+								name: "type",
+								value: type,
+								options: [
+									{ value: "expense", label: "Expense" },
+									{ value: "income", label: "Income" },
+								],
+								onChange: (value) => Message.FieldChanged({ name: "type", value }),
+							})),
+							Field(h, { label: "Amount", for: "amount" }, Input(h, {
+								name: "amount",
+								type: "number",
+								min: "0",
+								step: "0.01",
+								value: model.form.amount ?? "",
+								onInput: (value) => Message.FieldChanged({ name: "amount", value }),
+							})),
+						),
+						Field(h, { label: "Account", for: "accountId" }, NativeSelect(h, {
+							name: "accountId",
+							value: model.form.accountId ?? "",
+							placeholder: "Select account",
+							options: data.accounts.map((account) => ({ value: account.id, label: `${account.name} (${account.currency})` })),
+							onChange: (value) => Message.FieldChanged({ name: "accountId", value }),
+						})),
+						Field(h, { label: "Category", for: "categoryId" }, NativeSelect(h, {
+							name: "categoryId",
+							value: model.form.categoryId ?? "",
+							placeholder: "Select category",
+							options: data.categories
+								.filter((category) => category.type === type)
+								.map((category) => ({ value: category.id, label: `${category.icon} ${category.name}` })),
+							onChange: (value) => Message.FieldChanged({ name: "categoryId", value }),
+						})),
+						Field(h, { label: "Note (optional)", for: "note" }, Input(h, {
+							name: "note",
+							value: model.form.note ?? "",
+							onInput: (value) => Message.FieldChanged({ name: "note", value }),
+						})),
+						h.div
+							.class("-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end")
+							.children(
+								DialogFooterButtons(h, {
+									onCancel: Message.CloseDialog(),
+									submitLabel: model.editingId ? "Save changes" : "Create template",
+									pendingLabel: "Saving…",
+									pending: model.pending,
+								}),
+							),
+					),
+			}),
+			DialogView(h, {
+				key: "quick-add-delete",
+				open: model.dialog === "delete",
+				title: "Delete template",
+				description: deleteTarget ? `Delete "${deleteTarget.name}"? Transactions you already logged stay.` : "Delete this template?",
+				onClose: Message.CloseDialog(),
+				content: model.formError ? Alert(h, { tone: "error", message: model.formError }) : null,
+				footer: [
+					Button(h, { variant: "outline" }, ["Cancel"]).on("click", Message.CloseDialog()),
+					Button(h, { variant: "destructive", disabled: model.pending }, ["Delete"]).on("click", Message.ConfirmDelete()),
+				],
+			}),
+		])
+	},
+})

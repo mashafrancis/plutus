@@ -12,7 +12,9 @@ import { accounts, categories, data, type Account, type ExportTransaction, type 
 import { parseCsv } from "../import/csv"
 import { matchAccount } from "../import/suggest"
 import type { ImportType, StatementDraft } from "../import/types"
-import { buildPdfReport, downloadText, exportFileName, exportToCsv } from "../import/export"
+import { buildPdfReport, downloadText, exportFileName, exportToCsv, filterExportPeriod, type ExportPeriod } from "../import/export"
+import { NativeSelect } from "../kit/primitives/Controls"
+import { Field } from "../kit/primitives/Input"
 import { detectSubscriptions, isFrequency } from "../import/subscriptions"
 import { Icon } from "../kit/Icon"
 import { Button } from "../kit/primitives/Button"
@@ -113,6 +115,7 @@ export const DataModel = Schema.Struct({
 	error: Schema.NullOr(Schema.String),
 	result: Schema.NullOr(ImportResultSchema),
 	exporting: Schema.NullOr(Schema.Literals(["csv", "pdf"])),
+	exportPeriod: Schema.Literals(["all", "year", "month"]),
 	eraseConfirm: Schema.String,
 	erasing: Schema.Boolean,
 })
@@ -155,6 +158,7 @@ export const DataMessage = UiSchema.TaggedEnum({
 	DataFailed: { message: Schema.String },
 	ExportCsv: {},
 	ExportPdf: {},
+	ExportPeriodChanged: { value: Schema.String },
 	ExportFinished: { format: Schema.Literals(["csv", "pdf"]), count: Schema.Number },
 	EraseConfirmChanged: { value: Schema.String },
 	ConfirmErase: {},
@@ -186,6 +190,7 @@ export const initialDataModel = (): DataModel => ({
 	error: null,
 	result: null,
 	exporting: null,
+	exportPeriod: "all",
 	eraseConfirm: "",
 	erasing: false,
 })
@@ -405,10 +410,14 @@ const RunImport = Command.make(
 
 let printWindow: Window | null = null
 
-const RunExport = Command.make("RunExport", { args: { format: Schema.Literals(["csv", "pdf"]) } }, ({ format }) =>
+const RunExport = Command.make(
+	"RunExport",
+	{ args: { format: Schema.Literals(["csv", "pdf"]), period: Schema.Literals(["all", "year", "month"]) } },
+	({ format, period }) =>
 	Effect.promise(async () => {
 		try {
-			const { transactions } = await data.export()
+			const exported = await data.export()
+			const transactions = [...filterExportPeriod(exported.transactions, period)]
 			if (format === "csv") {
 				const transfers = transactions.filter((t: ExportTransaction) => t.type === "transfer").length
 				downloadText(exportFileName("csv"), exportToCsv(transactions), "text/csv;charset=utf-8")
@@ -592,15 +601,20 @@ export const updateData = (
 				exporting: null,
 				erasing: false,
 			})
+		case "ExportPeriodChanged":
+			return next({
+				...model,
+				exportPeriod: (["all", "year", "month"] as ExportPeriod[]).find((period) => period === message.value) ?? "all",
+			})
 		case "ExportCsv":
-			return next({ ...model, exporting: "csv", error: null }, [RunExport.make({ format: "csv" })])
+			return next({ ...model, exporting: "csv", error: null }, [RunExport.make({ format: "csv", period: model.exportPeriod })])
 		case "ExportPdf":
 			// Open the window inside the click so the browser treats it as user-initiated.
 			printWindow = window.open("", "_blank")
 			if (printWindow) {
 				printWindow.document.write('<p style="font-family:sans-serif">Preparing your report…</p>')
 			}
-			return next({ ...model, exporting: "pdf", error: null }, [RunExport.make({ format: "pdf" })])
+			return next({ ...model, exporting: "pdf", error: null }, [RunExport.make({ format: "pdf", period: model.exportPeriod })])
 		case "ExportFinished":
 			return next({ ...model, dialog: "none", exporting: null })
 		case "EraseConfirmChanged":
@@ -637,15 +651,33 @@ export const dataDialogs = <M>(
 		key: "export-data",
 		open: model.dialog === "export",
 		title: "Export Transactions",
-		description: "Download all your transactions as a CSV file or save them as a PDF report.",
+		description: "Download your transactions as a CSV file or save them as a PDF report.",
 		onClose: toMessage(DataMessage.CloseDataDialog()),
-		content: model.error
-			? Alert(h, { tone: "error", message: model.error })
-			: h.p
-					.class("text-muted-foreground text-sm")
-					.children(
-						"The CSV uses the same Date, Note, Amount, Category and Type columns as the import file. The PDF opens a report that you can save from the print dialog.",
-					),
+		content: h.div.class("flex flex-col gap-4").children(
+			model.error ? Alert(h, { tone: "error", message: model.error }) : null,
+			Field(
+				h,
+				{ label: "Period", for: "exportPeriod" },
+				NativeSelect(h, {
+					name: "exportPeriod",
+					value: model.exportPeriod,
+					options: [
+						{ value: "all", label: "All time" },
+						{ value: "year", label: `This year (${new Date().getFullYear()})` },
+						{
+							value: "month",
+							label: `This month (${new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" })})`,
+						},
+					],
+					onChange: (value) => toMessage(DataMessage.ExportPeriodChanged({ value })),
+				}),
+			),
+			h.p
+				.class("text-muted-foreground text-sm")
+				.children(
+					"The CSV uses the same Date, Note, Amount, Category and Type columns as the import file. The PDF opens a report that you can save from the print dialog.",
+				),
+		),
 		footer: [
 			Button(h, { variant: "outline" }, ["Cancel"]).on("click", toMessage(DataMessage.CloseDataDialog())),
 			Button(h, { variant: "outline", disabled: model.exporting !== null }, [

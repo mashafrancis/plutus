@@ -8,6 +8,8 @@ import {
   dashboard,
   transactions,
   user,
+  quickAdd,
+  type QuickAddTemplate,
   type Account,
   type Category,
   type DashboardCharts,
@@ -17,7 +19,7 @@ import {
   type UserSettings,
 } from "../data/client";
 import { cn } from "../kit/cn";
-import { formatCurrency, formatDate, formatPercent, todayInput } from "../kit/format";
+import { formatCurrency, formatDate, formatPercent, signPrefix, todayInput } from "../kit/format";
 import { Icon } from "../kit/Icon";
 import { Logo } from "../kit/Logo";
 import { BarChart } from "../kit/charts/BarChart";
@@ -57,6 +59,7 @@ interface DashboardData {
   readonly categories: ReadonlyArray<Category>;
   readonly transactions: ReadonlyArray<Transaction>;
   readonly settings: UserSettings;
+  readonly templates: ReadonlyArray<QuickAddTemplate>;
 }
 
 type Form = Readonly<Record<string, string>>;
@@ -71,6 +74,7 @@ const Model = Schema.Struct({
   form: Schema.Record(Schema.String, Schema.String),
   pending: Schema.Boolean,
   formError: Schema.NullOr(Schema.String),
+  quickAddNotice: Schema.NullOr(Schema.String),
 });
 type Model = typeof Model.Type;
 
@@ -90,6 +94,8 @@ const Message = UiSchema.TaggedEnum({
   StepSaved: {},
   StepFailed: { error: Schema.String },
   OnboardingStored: {},
+  LogQuickAdd: { id: Schema.String },
+  QuickAddLogged: { message: Schema.String },
 });
 type Message = typeof Message.Type;
 
@@ -103,6 +109,7 @@ const loadData = async (): Promise<DashboardData> => {
     accountResult,
     categoryResult,
     transactionResult,
+    templateResult,
   ] = await Promise.all([
     dashboard.summary(days),
     dashboard.charts(days),
@@ -110,6 +117,7 @@ const loadData = async (): Promise<DashboardData> => {
     accounts.list(),
     categories.list(),
     transactions.list({ limit: 500 }),
+    quickAdd.list().catch(() => ({ templates: [] as QuickAddTemplate[] })),
   ]);
   return {
     summary: summaryResult.summary,
@@ -119,8 +127,23 @@ const loadData = async (): Promise<DashboardData> => {
     categories: categoryResult.categories,
     transactions: transactionResult.transactions,
     settings: settingsResult.settings,
+    templates: templateResult.templates,
   };
 };
+
+const LogQuickAdd = Command.make(
+  "DashboardLogQuickAdd",
+  { args: { id: Schema.String, name: Schema.String } },
+  ({ id, name }) =>
+    Effect.promise(async () => {
+      try {
+        await quickAdd.log(id);
+        return Message.QuickAddLogged({ message: `Logged ${name}` });
+      } catch (error) {
+        return Message.QuickAddLogged({ message: errorMessage(error) });
+      }
+    }),
+);
 
 const Load = Command.make("LoadDashboard", {}, () =>
   attempt(loadData).pipe(Effect.map((result) => Message.Loaded({ result }))),
@@ -251,8 +274,15 @@ export const DashboardPage = Html.component({
     form: initialForm(),
     pending: false,
     formError: null,
+    quickAddNotice: null,
   }),
   update: {
+    LogQuickAdd: ($, { id }) => {
+      const template = valueOf($.model.data as Loaded<DashboardData>)?.templates.find((item) => item.id === id);
+      if (!template) return $.model;
+      return $.evolve({ pending: true, quickAddNotice: null }).run(LogQuickAdd.make({ id, name: template.name }));
+    },
+    QuickAddLogged: ($, { message }) => $.evolve({ pending: false, quickAddNotice: message }),
     Loaded: ($, { result }) => {
       const data = valueOf(result as Loaded<DashboardData>);
       const show =
@@ -361,6 +391,7 @@ export const DashboardPage = Html.component({
         "investments",
         "goals",
         "user_settings",
+        "quick_add_templates",
       ]).pipe(Stream.map((result) => Message.Loaded({ result }))),
     ),
   ],
@@ -380,6 +411,10 @@ export const DashboardPage = Html.component({
     const currency = settings.baseCurrency;
     const days = settings.dashboardDateRange || 30;
     const netChange = summary.totalIncome - summary.totalExpenses;
+    const priorPeriodCaption = (percent: number | null | undefined, range: number) =>
+      percent === null || percent === undefined
+        ? `Last ${range} days`
+        : `Last ${range} days · ${percent >= 0 ? "+" : ""}${percent.toFixed(1)}% vs previous ${range} days`;
     const spending = charts.spendingByCategory;
     const spendingTotal = spending.reduce((sum, item) => sum + item.amount, 0);
 
@@ -855,26 +890,51 @@ export const DashboardPage = Html.component({
             ),
             h.p.class("text-muted-foreground text-sm").children(`Last ${days} days`),
           ),
+        h.div.class("flex flex-wrap items-center gap-2").attrs({ "aria-label": "Quick Add" }).children(
+          ...data.templates.slice(0, 4).map((template) => {
+            const category = data.categories.find((item) => item.id === template.categoryId);
+            return h.span.key(template.id).children(
+              Button(h, {
+                variant: "outline",
+                size: "sm",
+                disabled: model.pending,
+                className: "rounded-full",
+              }, [
+                `${category?.icon ? `${category.icon} ` : ""}${template.name}`,
+                h.span.class("text-muted-foreground tabular-nums").children(formatCurrency(template.amount, template.currency)),
+              ]).on("click", Message.LogQuickAdd({ id: template.id })),
+            );
+          }),
+          h.a
+            .attrs({
+              href: href.quickAdd,
+              class: "inline-flex min-h-8 items-center gap-1 rounded-full border border-dashed px-3 text-sm text-muted-foreground hover:bg-muted",
+            })
+            .children(Icon(h, { name: "lightning" }), data.templates.length > 0 ? "Manage" : "Set up Quick Add"),
+          model.quickAddNotice
+            ? h.span.attrs({ role: "status", class: "text-muted-foreground text-sm" }).children(model.quickAddNotice)
+            : null,
+        ),
         h.div.class("grid gap-4 md:grid-cols-2 lg:grid-cols-4").children(
           StatCard(h, {
             title: "Total Balance",
             icon: Icon(h, { name: "wallet", className: "text-muted-foreground" }),
             value: formatCurrency(summary.netWorth, currency),
-            caption: `Across ${summary.accountsCount} accounts`,
+            caption: `Across ${summary.accountsCount} accounts · ${summary.netWorthChangePercent >= 0 ? "+" : ""}${summary.netWorthChangePercent.toFixed(1)}% vs previous ${days} days`,
           }),
           StatCard(h, {
             title: "Income",
             icon: Icon(h, { name: "arrow-up-right", className: "text-chart-2" }),
-            value: `+${formatCurrency(summary.totalIncome, currency)}`,
+            value: `${signPrefix("+")}${formatCurrency(summary.totalIncome, currency)}`,
             valueClassName: "text-chart-2",
-            caption: `Last ${days} days`,
+            caption: priorPeriodCaption(summary.incomeChangePercent, days),
           }),
           StatCard(h, {
             title: "Expenses",
             icon: Icon(h, { name: "arrow-down-right", className: "text-destructive" }),
-            value: `-${formatCurrency(summary.totalExpenses, currency)}`,
+            value: `${signPrefix("-")}${formatCurrency(summary.totalExpenses, currency)}`,
             valueClassName: "text-destructive",
-            caption: `Last ${days} days`,
+            caption: priorPeriodCaption(summary.expenseChangePercent, days),
           }),
           StatCard(h, {
             title: "Net Change",
@@ -978,7 +1038,7 @@ export const DashboardPage = Html.component({
                                 cn("font-medium text-sm", transactionTextClass(transaction.type)),
                               )
                               .children(
-                                `${transaction.type === "income" ? "+" : "-"}${formatCurrency(transaction.amount, transaction.currency)}`,
+                                `${signPrefix(transaction.type === "income" ? "+" : "-")}${formatCurrency(transaction.amount, transaction.currency)}`,
                               ),
                           ),
                       ),

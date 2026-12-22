@@ -11,7 +11,7 @@ import {
 	type Transaction,
 } from "../data/client"
 import { cn } from "../kit/cn"
-import { formatCurrency, formatDate } from "../kit/format"
+import { formatCurrency, formatDate, signPrefix } from "../kit/format"
 import { Icon } from "../kit/Icon"
 import { AreaChart } from "../kit/charts/AreaChart"
 import { Badge } from "../kit/primitives/Badge"
@@ -176,7 +176,7 @@ export const AccountDetailPage = Html.component({
 					StatCard(h, {
 						title: "Income",
 						icon: Icon(h, { name: "arrow-up-right", className: "text-chart-2" }),
-						value: `+${formatCurrency(income, account.currency)}`,
+						value: `${signPrefix("+")}${formatCurrency(income, account.currency)}`,
 						valueClassName: "text-chart-2",
 						caption: "All recorded income",
 					}),
@@ -277,7 +277,7 @@ export const AccountDetailPage = Html.component({
 															: transactionTextClass(transaction.type),
 													)
 													.children(
-														`${incoming ? "+" : "-"}${formatCurrency(transaction.amount, transaction.currency)}`,
+														`${signPrefix(incoming ? "+" : "-")}${formatCurrency(transaction.amount, transaction.currency)}`,
 													),
 											]),
 										])

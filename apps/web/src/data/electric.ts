@@ -37,6 +37,8 @@ export type SupportedTable =
   | "activities"
   | "user_profiles"
   | "user_settings"
+  | "budgets"
+  | "quick_add_templates"
   | "exchange_rates";
 
 interface ShapeEntry {

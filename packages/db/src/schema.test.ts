@@ -139,6 +139,7 @@ describe("Entity Schemas", () => {
 			color: "#FF5733",
 			type: "expense" as const,
 			isDefault: false,
+			sortOrder: 0,
 			createdAt: validDate,
 			updatedAt: validDate,
 		}

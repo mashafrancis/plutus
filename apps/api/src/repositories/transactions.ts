@@ -286,6 +286,23 @@ export const updateTransaction = (userId: UserId, transactionId: TransactionId, 
 		const nextAmount = input.amount ?? existing.amount
 		const nextCurrency = input.currency ?? existing.currency
 
+		if (
+			input.convertedAmount === undefined &&
+			(nextAmount !== existing.amount || nextCurrency !== existing.currency)
+		) {
+			const settings = yield* sql`
+				SELECT base_currency FROM user_settings WHERE user_id = ${userId}
+			`
+			const base = settings[0]?.base_currency ? String(settings[0].base_currency) : nextCurrency
+			changes.converted_amount = yield* convertAmount(nextAmount, nextCurrency, base).pipe(
+				Effect.catch(() =>
+					Effect.succeed(
+						existing.amount !== 0 ? (existing.convertedAmount / existing.amount) * nextAmount : nextAmount,
+					),
+				),
+			)
+		}
+
 		const rows = yield* sql.withTransaction(
 			Effect.gen(function* () {
 				const updated = yield* sql`

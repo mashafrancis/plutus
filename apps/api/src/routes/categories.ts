@@ -30,6 +30,15 @@ export const handleListCategories = (userId: UserId, url: URL) =>
 		})
 	})
 
+export const handleReorderCategories = (userId: UserId, request: Request) =>
+	Effect.gen(function* () {
+		const input = yield* parseBody(request, Schema.Struct({ ids: Schema.Array(Schema.String) }))
+		const categories = yield* Repo.reorderCategories(userId, input.ids)
+		return new Response(JSON.stringify({ categories }), {
+			headers: { "Content-Type": "application/json" },
+		})
+	})
+
 export const handleGetCategory = (userId: UserId, categoryId: string) =>
 	Effect.gen(function* () {
 		const category = yield* Repo.getCategory(userId, categoryId as CategoryId)
@@ -57,9 +66,9 @@ export const handleUpdateCategory = (userId: UserId, categoryId: string, request
 		})
 	})
 
-export const handleDeleteCategory = (userId: UserId, categoryId: string) =>
+export const handleDeleteCategory = (userId: UserId, categoryId: string, url?: URL) =>
 	Effect.gen(function* () {
-		yield* Repo.deleteCategory(userId, categoryId as CategoryId)
+		yield* Repo.deleteCategory(userId, categoryId as CategoryId, url?.searchParams.get("reassignTo") || null)
 		return new Response(JSON.stringify({ success: true }), {
 			headers: { "Content-Type": "application/json" },
 		})

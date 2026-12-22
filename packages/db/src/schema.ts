@@ -109,10 +109,60 @@ export const UserSettings = Schema.Struct({
 	dashboardDateRange: Schema.Number,
 	onboardingCompleted: Schema.Boolean,
 	onboardingStep: Schema.Number,
+	firstWeekday: Schema.Number,
+	firstDayOfMonth: Schema.Number,
+	showCents: Schema.Boolean,
+	showSign: Schema.Boolean,
+	privacyMode: Schema.Boolean,
+	numberEntry: Schema.Literals(["standard", "pre-dotted"]),
+	calculatorEnabled: Schema.Boolean,
+	incomeTracking: Schema.Boolean,
+	noteSuggestions: Schema.Boolean,
+	dailyCheckIn: Schema.Boolean,
+	dailyCheckInHour: Schema.Number,
+	upcomingChargeDays: Schema.Number,
+	goalReminderDay: Schema.NullOr(Schema.Number),
 	createdAt: Schema.DateFromString,
 	updatedAt: Schema.DateFromString,
 })
 export type UserSettings = typeof UserSettings.Type
+
+export const BudgetPeriod = Schema.Literals(["day", "week", "month", "year"])
+export type BudgetPeriod = typeof BudgetPeriod.Type
+
+export const Budget = Schema.Struct({
+	id: Schema.String,
+	userId: UserId,
+	categoryId: Schema.NullOr(CategoryId),
+	amount: Schema.Number,
+	currency: Schema.String,
+	period: BudgetPeriod,
+	resetAnchor: Schema.String,
+	accountIds: Schema.NullOr(Schema.Array(Schema.String)),
+	rolloverEnabled: Schema.Boolean,
+	rolloverBalance: Schema.Number,
+	rolloverAnchor: Schema.NullOr(Schema.String),
+	sortOrder: Schema.Number,
+	createdAt: Schema.DateFromString,
+	updatedAt: Schema.DateFromString,
+})
+export type Budget = typeof Budget.Type
+
+export const QuickAddTemplate = Schema.Struct({
+	id: Schema.String,
+	userId: UserId,
+	name: Schema.String,
+	accountId: AccountId,
+	categoryId: CategoryId,
+	type: TransactionType,
+	amount: Schema.Number,
+	currency: Schema.String,
+	note: Schema.NullOr(Schema.String),
+	sortOrder: Schema.Number,
+	createdAt: Schema.DateFromString,
+	updatedAt: Schema.DateFromString,
+})
+export type QuickAddTemplate = typeof QuickAddTemplate.Type
 
 export const Category = Schema.Struct({
 	id: CategoryId,
@@ -122,6 +172,7 @@ export const Category = Schema.Struct({
 	color: Schema.String,
 	type: CategoryType,
 	isDefault: Schema.Boolean,
+	sortOrder: Schema.Number,
 	createdAt: Schema.DateFromString,
 	updatedAt: Schema.DateFromString,
 })
@@ -170,6 +221,7 @@ export const Subscription = Schema.Struct({
 	amount: Schema.Number,
 	currency: Schema.String,
 	frequency: SubscriptionFrequency,
+	intervalCount: Schema.Number,
 	startDate: Schema.DateFromString,
 	nextRenewalDate: Schema.DateFromString,
 	status: SubscriptionStatus,
@@ -222,6 +274,10 @@ export const Goal = Schema.Struct({
 	icon: Schema.NullOr(Schema.String),
 	color: Schema.NullOr(Schema.String),
 	isCompleted: Schema.Boolean,
+	kind: Schema.Literals(["savings", "debt"]),
+	interestRate: Schema.NullOr(Schema.Number),
+	monthlyAmount: Schema.NullOr(Schema.Number),
+	paused: Schema.Boolean,
 	createdAt: Schema.DateFromString,
 	updatedAt: Schema.DateFromString,
 })

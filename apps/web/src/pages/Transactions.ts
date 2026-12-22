@@ -1,17 +1,23 @@
-import { Effect, Schema, Stream } from "effect"
+import { Effect, Queue, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import {
 	accounts,
+	ai,
 	categories,
+	subscriptions,
 	transactions,
+	user,
 	type Account,
 	type Category,
+	type Subscription as SubscriptionItem,
 	type Transaction,
+	type UserSettings,
 } from "../data/client"
+import { addDays } from "@plutus/db/period"
 import { cn } from "../kit/cn"
-import { formatCurrency, formatDate, todayInput } from "../kit/format"
+import { formatAmount, formatCurrency, formatDate, todayInput } from "../kit/format"
 import { Icon } from "../kit/Icon"
 import { Button } from "../kit/primitives/Button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../kit/primitives/Card"
@@ -20,14 +26,6 @@ import { DialogView } from "../kit/primitives/Dialog"
 import { Alert, Page, PageHeader } from "../kit/primitives/EmptyState"
 import { Field, Input, Textarea } from "../kit/primitives/Input"
 import { MenuView } from "../kit/primitives/Menu"
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "../kit/primitives/Table"
 import {
 	DialogFooterButtons,
 	ErrorState,
@@ -38,28 +36,36 @@ import {
 	transactionTextClass,
 } from "../kit/composites/shared"
 import { attempt, errorMessage, failed, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
+import { SHORTCUT_EVENT, takePendingShortcut } from "../platform/shortcuts"
+import {
+	evaluateExpression,
+	matchesAmount,
+	noteSuggestions,
+	parseSearch,
+	preDottedAmount,
+} from "./transaction-search"
 
 interface TransactionsData {
 	readonly transactions: ReadonlyArray<Transaction>
 	readonly total: number
 	readonly accounts: ReadonlyArray<Account>
 	readonly categories: ReadonlyArray<Category>
+	readonly subscriptions: ReadonlyArray<SubscriptionItem>
+	readonly settings: UserSettings
 }
 
 type Form = Readonly<Record<string, string>>
 type Filter = "all" | "expense" | "income" | "transfer"
-type SortKey = "description" | "date" | "amount"
-
-const PAGE_SIZE = 50
 
 const Model = Schema.Struct({
 	data: AsyncResult.Schema({ success: Schema.Unknown, error: Schema.String }),
 	filter: Schema.Literals(["all", "expense", "income", "transfer"]),
 	search: Schema.String,
-	sortKey: Schema.Literals(["description", "date", "amount"]),
-	sortDirection: Schema.Literals(["asc", "desc"]),
-	page: Schema.Number,
 	accountFilter: Schema.String,
+	categoryFilter: Schema.String,
+	startFilter: Schema.String,
+	endFilter: Schema.String,
+	recurringFilter: Schema.Literals(["all", "recurring", "oneoff"]),
 	dialog: Schema.Literals(["none", "create", "edit"]),
 	editingId: Schema.NullOr(Schema.String),
 	form: Schema.Record(Schema.String, Schema.String),
@@ -67,6 +73,10 @@ const Model = Schema.Struct({
 	deleteId: Schema.NullOr(Schema.String),
 	pending: Schema.Boolean,
 	formError: Schema.NullOr(Schema.String),
+	calculatorOpen: Schema.Boolean,
+	expression: Schema.String,
+	receiptStatus: Schema.NullOr(Schema.String),
+	suggestionsOpen: Schema.Boolean,
 })
 type Model = typeof Model.Type
 
@@ -76,12 +86,19 @@ const Message = UiSchema.TaggedEnum({
 	FilterChanged: { filter: Schema.String },
 	SearchChanged: { value: Schema.String },
 	AccountFilterChanged: { value: Schema.String },
-	SortChanged: { key: Schema.String },
-	PageChanged: { page: Schema.Number },
+	CategoryFilterChanged: { value: Schema.String },
+	DateFilterChanged: { name: Schema.String, value: Schema.String },
+	RecurringFilterChanged: { value: Schema.String },
+	ClearFilters: {},
 	OpenCreate: {},
+	Shortcut: { action: Schema.String },
+	FocusSearch: {},
 	OpenEdit: { id: Schema.String },
 	CloseDialog: {},
 	FieldChanged: { name: Schema.String, value: Schema.String },
+	DescriptionBlurred: {},
+	CategorySuggested: { categoryId: Schema.NullOr(Schema.String), description: Schema.String },
+	PickSuggestion: { index: Schema.Number },
 	Submit: {},
 	Saved: {},
 	SaveFailed: { error: Schema.String },
@@ -89,20 +106,35 @@ const Message = UiSchema.TaggedEnum({
 	MenuPicked: { id: Schema.String, action: Schema.String },
 	CancelDelete: {},
 	ConfirmDelete: {},
+	ToggleCalculator: {},
+	CalculatorKey: { key: Schema.String },
+	ReceiptFile: { file: Schema.Unknown },
+	ReceiptChosen: { image: Schema.String },
+	ReceiptScanned: {
+		merchant: Schema.String,
+		amount: Schema.NullOr(Schema.Number),
+		date: Schema.NullOr(Schema.String),
+		categoryId: Schema.NullOr(Schema.String),
+		error: Schema.NullOr(Schema.String),
+	},
 })
 type Message = typeof Message.Type
 
 const loadData = async (): Promise<TransactionsData> => {
-	const [transactionResult, accountResult, categoryResult] = await Promise.all([
+	const [transactionResult, accountResult, categoryResult, subscriptionResult, settingsResult] = await Promise.all([
 		transactions.list({ limit: 500 }),
 		accounts.list(true),
 		categories.list(),
+		subscriptions.list("active").catch(() => ({ subscriptions: [] as SubscriptionItem[] })),
+		user.settings(),
 	])
 	return {
 		transactions: transactionResult.transactions,
 		total: transactionResult.total,
 		accounts: accountResult.accounts,
 		categories: categoryResult.categories,
+		subscriptions: subscriptionResult.subscriptions,
+		settings: settingsResult.settings,
 	}
 }
 
@@ -119,7 +151,22 @@ const createForm = (): Form => ({
 	description: "",
 	date: todayInput(),
 	notes: "",
+	currency: "",
 })
+
+const localDay = (value: string): string => {
+	const date = new Date(value)
+	if (Number.isNaN(date.getTime())) return value.slice(0, 10)
+	return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
+}
+
+const amountOf = (form: Form, settings: UserSettings | undefined): number => {
+	const raw = form.amount ?? ""
+	if (settings?.calculatorEnabled && /[+\-*/×÷()]/.test(raw.replace(/^-/, ""))) {
+		return evaluateExpression(raw) ?? Number.NaN
+	}
+	return numberFrom(raw)
+}
 
 const Save = Command.make(
 	"SaveTransaction",
@@ -128,21 +175,31 @@ const Save = Command.make(
 			id: Schema.NullOr(Schema.String),
 			form: Schema.Record(Schema.String, Schema.String),
 			currency: Schema.String,
+			amount: Schema.Number,
+			originalDate: Schema.String,
 		},
 	},
-	({ id, form, currency }) =>
+	({ id, form, currency, amount, originalDate }) =>
 		Effect.promise(async () => {
 			try {
-				const amount = numberFrom(form.amount ?? "")
+				const type = form.type === "income" || form.type === "transfer" ? form.type : "expense"
+				const date =
+					originalDate && originalDate.slice(0, 10) === form.date
+						? originalDate
+						: new Date(`${form.date ?? todayInput()}T12:00:00`).toISOString()
 				if (id) {
 					await transactions.update(id, {
-						description: (form.description ?? "").trim(),
+						accountId: form.accountId,
+						type,
+						amount,
+						currency: form.currency || currency,
 						categoryId: form.categoryId,
-						date: new Date(form.date ?? todayInput()).toISOString(),
+						description: (form.description ?? "").trim(),
+						date,
 						notes: form.notes ? form.notes : null,
+						toAccountId: type === "transfer" ? form.toAccountId || null : null,
 					})
 				} else {
-					const type = form.type === "income" || form.type === "transfer" ? form.type : "expense"
 					await transactions.create({
 						accountId: form.accountId ?? "",
 						categoryId: form.categoryId ?? "",
@@ -151,7 +208,7 @@ const Save = Command.make(
 						currency,
 						convertedAmount: amount,
 						description: (form.description ?? "").trim(),
-						date: new Date(form.date ?? todayInput()).toISOString(),
+						date,
 						toAccountId: type === "transfer" ? form.toAccountId || null : null,
 						subscriptionId: null,
 						notes: form.notes ? form.notes : null,
@@ -176,68 +233,242 @@ const Delete = Command.make("DeleteTransaction", { args: { id: Schema.String } }
 	}),
 )
 
+const SuggestCategory = Command.make(
+	"SuggestCategory",
+	{ args: { description: Schema.String, type: Schema.String } },
+	({ description, type }) =>
+		Effect.promise(async () => {
+			try {
+				const result = await ai.categorize(description, type === "income" ? "income" : "expense")
+				return Message.CategorySuggested({ categoryId: result.categoryId, description })
+			} catch {
+				return Message.CategorySuggested({ categoryId: null, description })
+			}
+		}),
+)
+
+const ScanReceipt = Command.make(
+	"ScanReceipt",
+	{ args: { image: Schema.String, type: Schema.String } },
+	({ image, type }) =>
+		Effect.promise(async () => {
+			try {
+				const result = await ai.receipt(image, type === "income" ? "income" : "expense")
+				return Message.ReceiptScanned({
+					merchant: result.merchant,
+					amount: result.amount,
+					date: result.date,
+					categoryId: result.categoryId,
+					error: null,
+				})
+			} catch (error) {
+				return Message.ReceiptScanned({
+					merchant: "",
+					amount: null,
+					date: null,
+					categoryId: null,
+					error: errorMessage(error),
+				})
+			}
+		}),
+)
+
+const ReadReceipt = Command.make(
+	"ReadReceiptFile",
+	{ args: { file: Schema.Unknown, type: Schema.String } },
+	({ file, type }) =>
+		Effect.promise(
+			() =>
+				new Promise<Message>((resolve) => {
+					if (!(file instanceof File)) {
+						resolve(
+							Message.ReceiptScanned({ merchant: "", amount: null, date: null, categoryId: null, error: "Choose an image of the receipt" }),
+						)
+						return
+					}
+					if (file.size > 4 * 1024 * 1024) {
+						resolve(
+							Message.ReceiptScanned({ merchant: "", amount: null, date: null, categoryId: null, error: "The image must be smaller than 4 MB" }),
+						)
+						return
+					}
+					const reader = new FileReader()
+					reader.onload = () => {
+						void ai
+							.receipt(String(reader.result), type === "income" ? "income" : "expense")
+							.then((result) =>
+								resolve(
+									Message.ReceiptScanned({
+										merchant: result.merchant,
+										amount: result.amount,
+										date: result.date,
+										categoryId: result.categoryId,
+										error: null,
+									}),
+								),
+							)
+							.catch((error: unknown) =>
+								resolve(
+									Message.ReceiptScanned({
+										merchant: "",
+										amount: null,
+										date: null,
+										categoryId: null,
+										error: errorMessage(error),
+									}),
+								),
+							)
+					}
+					reader.onerror = () =>
+						resolve(
+							Message.ReceiptScanned({ merchant: "", amount: null, date: null, categoryId: null, error: "The image couldn't be read" }),
+						)
+					reader.readAsDataURL(file)
+				}),
+		),
+)
+
 const dataOf = (model: Model) => valueOf(model.data as Loaded<TransactionsData>)
 
-const validate = (model: Model): string | null => {
+const validate = (model: Model, amount: number): string | null => {
 	const form = model.form
 	if (!(form.description ?? "").trim()) return "Description is required"
 	if (!form.categoryId) return "Select a category"
 	if (!form.date) return "Select a date"
-	if (model.dialog === "create") {
-		if (!form.accountId) return "Select an account"
-		if (!(numberFrom(form.amount ?? "") > 0)) return "Enter an amount greater than zero"
-		if (form.type === "transfer" && !form.toAccountId) return "Select a destination account"
-	}
+	if (!form.accountId) return "Select an account"
+	if (!(amount > 0)) return "Enter an amount greater than zero"
+	if (form.type === "transfer" && !form.toAccountId) return "Select a destination account"
+	if (form.type === "transfer" && form.toAccountId === form.accountId) return "Choose a different destination account"
 	return null
 }
+
+const queryFilters = () => {
+	if (typeof window === "undefined") return { categoryId: "", start: "", end: "" }
+	const params = new URLSearchParams(window.location.search)
+	return {
+		categoryId: params.get("categoryId") ?? "",
+		start: params.get("start") ?? "",
+		end: params.get("end") ?? "",
+	}
+}
+
+const dayHeading = (day: string, today: string): string => {
+	if (day === today) return "Today"
+	if (day === addDays(today, -1)) return "Yesterday"
+	if (day === addDays(today, 1)) return "Tomorrow"
+	return new Date(`${day}T12:00:00`).toLocaleDateString("en-US", {
+		weekday: "long",
+		month: "short",
+		day: "numeric",
+		year: day.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric",
+	})
+}
+
+const FocusSearch = Command.make("FocusTransactionSearch", {}, () =>
+	Effect.promise(
+		() =>
+			new Promise<Message>((resolve) => {
+				const started = Date.now()
+				const focus = () => {
+					const input = document.querySelector<HTMLInputElement>('input[name="search"]')
+					if (input) {
+						input.focus()
+						resolve(Message.FocusSearch())
+					} else if (Date.now() - started < 5000) {
+						setTimeout(focus, 100)
+					} else {
+						resolve(Message.FocusSearch())
+					}
+				}
+				focus()
+			}),
+	),
+)
+
+const calculatorKeys = ["7", "8", "9", "÷", "4", "5", "6", "×", "1", "2", "3", "−", "0", ".", "=", "+"]
 
 export const TransactionsPage = Html.component({
 	name: "TransactionsPage",
 	model: Model,
 	message: Message,
 }).make({
-	init: () => ({
-		data: loading<TransactionsData>(),
-		filter: "all",
-		search: "",
-		sortKey: "date",
-		sortDirection: "desc",
-		page: 0,
-		accountFilter: "",
-		dialog: "none",
-		editingId: null,
-		form: createForm(),
-		openMenu: null,
-		deleteId: null,
-		pending: false,
-		formError: null,
-	}),
+	init: () => {
+		const filters = queryFilters()
+		return {
+			data: loading<TransactionsData>(),
+			filter: "all" as const,
+			search: "",
+			accountFilter: "",
+			categoryFilter: filters.categoryId,
+			startFilter: filters.start,
+			endFilter: filters.end,
+			recurringFilter: "all" as const,
+			dialog: "none" as const,
+			editingId: null,
+			form: createForm(),
+			openMenu: null,
+			deleteId: null,
+			pending: false,
+			formError: null,
+			calculatorOpen: false,
+			expression: "",
+			receiptStatus: null,
+			suggestionsOpen: false,
+		}
+	},
 	update: {
 		Loaded: ($, { result }) => $.evolve({ data: result as Loaded<TransactionsData>, pending: false }),
 		Retry: ($) => $.evolve({ data: loading<TransactionsData>() }).run(Load.make()),
 		FilterChanged: ($, { filter }) =>
 			$.evolve({
 				filter: (["all", "expense", "income", "transfer"] as const).find((value) => value === filter) ?? "all",
-				page: 0,
 			}),
-		SearchChanged: ($, { value }) => $.evolve({ search: value, page: 0 }),
-		AccountFilterChanged: ($, { value }) => $.evolve({ accountFilter: value, page: 0 }),
-		SortChanged: ($, { key }) => {
-			const sortKey: SortKey = key === "description" || key === "amount" ? key : "date"
+		SearchChanged: ($, { value }) => $.evolve({ search: value }),
+		AccountFilterChanged: ($, { value }) => $.evolve({ accountFilter: value }),
+		CategoryFilterChanged: ($, { value }) => $.evolve({ categoryFilter: value }),
+		DateFilterChanged: ($, { name, value }) =>
+			$.evolve(name === "startFilter" ? { startFilter: value } : { endFilter: value }),
+		RecurringFilterChanged: ($, { value }) =>
+			$.evolve({ recurringFilter: value === "recurring" || value === "oneoff" ? value : "all" }),
+		ClearFilters: ($) =>
+			$.evolve({
+				filter: "all",
+				search: "",
+				accountFilter: "",
+				categoryFilter: "",
+				startFilter: "",
+				endFilter: "",
+				recurringFilter: "all",
+			}),
+		Shortcut: ($, { action }) => {
+			if (action === "search") return $.run(FocusSearch.make())
+			if (action !== "new") return $.model
+			const settings = dataOf($.model)?.settings
 			return $.evolve({
-				sortKey,
-				sortDirection:
-					$.model.sortKey === sortKey && $.model.sortDirection === "desc"
-						? "asc"
-						: $.model.sortKey === sortKey
-							? "desc"
-							: sortKey === "description"
-								? "asc"
-								: "desc",
+				dialog: "create",
+				editingId: null,
+				form: { ...createForm(), type: "expense", accountId: settings?.defaultAccountId ?? "" },
+				formError: null,
+				calculatorOpen: false,
+				expression: "",
+				receiptStatus: null,
+				suggestionsOpen: false,
 			})
 		},
-		PageChanged: ($, { page }) => $.evolve({ page: Math.max(0, page) }),
-		OpenCreate: ($) => $.evolve({ dialog: "create", editingId: null, form: createForm(), formError: null }),
+		FocusSearch: ($) => $.model,
+		OpenCreate: ($) => {
+			const settings = dataOf($.model)?.settings
+			return $.evolve({
+				dialog: "create",
+				editingId: null,
+				form: { ...createForm(), accountId: settings?.defaultAccountId ?? "" },
+				formError: null,
+				calculatorOpen: false,
+				expression: "",
+				receiptStatus: null,
+				suggestionsOpen: false,
+			})
+		},
 		OpenEdit: ($, { id }) => {
 			const transaction = dataOf($.model)?.transactions.find((item) => item.id === id)
 			if (!transaction) return $.model
@@ -246,32 +477,84 @@ export const TransactionsPage = Html.component({
 				editingId: id,
 				openMenu: null,
 				formError: null,
+				calculatorOpen: false,
+				expression: "",
+				receiptStatus: null,
+				suggestionsOpen: false,
 				form: {
 					...createForm(),
 					type: transaction.type,
 					accountId: transaction.accountId,
+					toAccountId: transaction.toAccountId ?? "",
 					categoryId: transaction.categoryId,
 					amount: String(transaction.amount),
+					currency: transaction.currency,
 					description: transaction.description,
-					date: transaction.date.slice(0, 10),
+					date: localDay(transaction.date),
 					notes: transaction.notes ?? "",
 				},
 			})
 		},
 		CloseDialog: ($) => $.evolve({ dialog: "none", editingId: null, formError: null }),
 		FieldChanged: ($, { name, value }) => {
-			const form = { ...$.model.form, [name]: value }
+			const settings = dataOf($.model)?.settings
+			let next = value
+			if (name === "amount" && settings?.numberEntry === "pre-dotted" && !/[+\-*/×÷()]/.test(value)) {
+				next = preDottedAmount(value)
+			}
+			const form = { ...$.model.form, [name]: next }
 			if (name === "type") form.categoryId = ""
-			return $.evolve({ form })
+			if (name === "accountId") {
+				const account = dataOf($.model)?.accounts.find((item) => item.id === value)
+				if (account && $.model.dialog === "create") form.currency = account.currency
+			}
+			return $.evolve({ form, suggestionsOpen: name === "description" ? true : $.model.suggestionsOpen })
+		},
+		DescriptionBlurred: ($) => {
+			const description = ($.model.form.description ?? "").trim()
+			const type = $.model.form.type ?? "expense"
+			if ($.model.form.categoryId || !description || type === "transfer" || $.model.dialog === "none") {
+				return $.evolve({ suggestionsOpen: false })
+			}
+			return $.evolve({ suggestionsOpen: false }).run(SuggestCategory.make({ description, type }))
+		},
+		CategorySuggested: ($, { categoryId, description }) => {
+			if (!categoryId || $.model.form.categoryId || ($.model.form.description ?? "").trim() !== description) return $.model
+			return $.evolve({ form: { ...$.model.form, categoryId } })
+		},
+		PickSuggestion: ($, { index }) => {
+			const data = dataOf($.model)
+			if (!data) return $.model
+			const suggestion = noteSuggestions(
+				data.transactions,
+				$.model.form.description ?? "",
+				$.model.form.type ?? "expense",
+			)[index]
+			if (!suggestion) return $.model
+			return $.evolve({
+				suggestionsOpen: false,
+				form: {
+					...$.model.form,
+					description: suggestion.description,
+					amount: $.model.form.amount || String(suggestion.amount),
+					categoryId: suggestion.categoryId,
+					accountId: $.model.dialog === "create" && !$.model.form.accountId ? suggestion.accountId : ($.model.form.accountId ?? ""),
+				},
+			})
 		},
 		Submit: ($) => {
-			const problem = validate($.model)
+			const settings = dataOf($.model)?.settings
+			const amount = amountOf($.model.form, settings)
+			const problem = validate($.model, amount)
 			if (problem) return $.evolve({ formError: problem })
 			const data = dataOf($.model)
 			const currency =
 				data?.accounts.find((account) => account.id === $.model.form.accountId)?.currency ?? "KES"
+			const original = $.model.editingId
+				? (data?.transactions.find((item) => item.id === $.model.editingId)?.date ?? "")
+				: ""
 			return $.evolve({ pending: true, formError: null }).run(
-				Save.make({ id: $.model.editingId, form: $.model.form, currency }),
+				Save.make({ id: $.model.editingId, form: $.model.form, currency, amount, originalDate: original }),
 			)
 		},
 		Saved: ($) =>
@@ -288,11 +571,64 @@ export const TransactionsPage = Html.component({
 			if (!id) return $.model
 			return $.evolve({ deleteId: null, pending: true }).run(Delete.make({ id }))
 		},
+		ToggleCalculator: ($) =>
+			$.evolve({ calculatorOpen: !$.model.calculatorOpen, expression: $.model.form.amount ?? "" }),
+		CalculatorKey: ($, { key }) => {
+			const current = $.model.expression
+			if (key === "C") return $.evolve({ expression: "", form: { ...$.model.form, amount: "" } })
+			if (key === "⌫") return $.evolve({ expression: current.slice(0, -1) })
+			if (key === "=") {
+				const value = evaluateExpression(current.replace(/−/g, "-"))
+				if (value === null) return $.evolve({ formError: "That calculation isn't valid" })
+				return $.evolve({ expression: String(value), form: { ...$.model.form, amount: String(value) }, formError: null })
+			}
+			const expression = current + key
+			const value = evaluateExpression(expression.replace(/−/g, "-"))
+			return $.evolve({
+				expression,
+				form: { ...$.model.form, amount: value === null ? expression : String(value) },
+			})
+		},
+		ReceiptFile: ($, { file }) =>
+			$.evolve({ receiptStatus: "Reading receipt…" }).run(
+				ReadReceipt.make({ file, type: $.model.form.type ?? "expense" }),
+			),
+		ReceiptChosen: ($, { image }) =>
+			$.evolve({ receiptStatus: "Reading receipt…" }).run(
+				ScanReceipt.make({ image, type: $.model.form.type ?? "expense" }),
+			),
+		ReceiptScanned: ($, result) => {
+			if (result.error) return $.evolve({ receiptStatus: result.error })
+			const form = { ...$.model.form }
+			if (result.merchant && !(form.description ?? "").trim()) form.description = result.merchant
+			if (result.amount !== null) form.amount = String(result.amount)
+			if (result.date) form.date = result.date
+			if (result.categoryId && !form.categoryId) form.categoryId = result.categoryId
+			return $.evolve({
+				form,
+				receiptStatus: result.amount === null && !result.merchant ? "Couldn't read that receipt" : "Receipt details filled in",
+			})
+		},
 	},
 	subscriptions: () => [
 		Subscription.make(
+			"transaction-shortcuts",
+			Stream.callback<Message>((queue) =>
+				Effect.gen(function* () {
+					const onShortcut = (event: Event) => {
+						const action = (event as CustomEvent<string>).detail
+						Queue.offerUnsafe(queue, Message.Shortcut({ action }))
+					}
+					window.addEventListener(SHORTCUT_EVENT, onShortcut)
+					const pending = takePendingShortcut()
+					if (pending) Queue.offerUnsafe(queue, Message.Shortcut({ action: pending }))
+					yield* Effect.addFinalizer(() => Effect.sync(() => window.removeEventListener(SHORTCUT_EVENT, onShortcut)))
+				}),
+			),
+		),
+		Subscription.make(
 			"transactions-data",
-			loadStream(loadData, ["transactions", "accounts", "categories"]).pipe(
+			loadStream(loadData, ["transactions", "accounts", "categories", "subscriptions", "user_settings"]).pipe(
 				Stream.map((result) => Message.Loaded({ result })),
 			),
 		),
@@ -309,31 +645,95 @@ export const TransactionsPage = Html.component({
 			return PageSkeleton(h, { cards: 1, titleWidth: "w-40" })
 		}
 
+		const settings = data.settings
+		const currency = settings.baseCurrency
 		const accountMap = new Map(data.accounts.map((account) => [account.id, account]))
 		const categoryMap = new Map(data.categories.map((category) => [category.id, category]))
-		const query = model.search.trim().toLowerCase()
+		const today = todayInput()
+		const parsed = parseSearch(model.search, today, {
+			firstWeekday: settings.firstWeekday ?? 1,
+			firstDayOfMonth: settings.firstDayOfMonth ?? 1,
+		})
+		const text = parsed.text
 
 		const filtered = data.transactions
 			.filter((transaction) => model.filter === "all" || transaction.type === model.filter)
-			.filter((transaction) => !model.accountFilter || transaction.accountId === model.accountFilter)
+			.filter((transaction) => !parsed.type || transaction.type === parsed.type)
 			.filter(
 				(transaction) =>
-					!query ||
-					transaction.description.toLowerCase().includes(query) ||
-					(categoryMap.get(transaction.categoryId)?.name.toLowerCase().includes(query) ?? false),
+					!model.accountFilter ||
+					transaction.accountId === model.accountFilter ||
+					transaction.toAccountId === model.accountFilter,
+			)
+			.filter((transaction) => !model.categoryFilter || transaction.categoryId === model.categoryFilter)
+			.filter((transaction) => {
+				const day = localDay(transaction.date)
+				if (model.startFilter && day < model.startFilter) return false
+				if (model.endFilter && day > model.endFilter) return false
+				if (parsed.start && day < parsed.start) return false
+				if (parsed.end && day >= parsed.end) return false
+				return true
+			})
+			.filter((transaction) =>
+				model.recurringFilter === "all"
+					? true
+					: model.recurringFilter === "recurring"
+						? Boolean(transaction.subscriptionId)
+						: !transaction.subscriptionId,
+			)
+			.filter((transaction) => matchesAmount(transaction.amount, parsed.amount))
+			.filter(
+				(transaction) =>
+					!text ||
+					transaction.description.toLowerCase().includes(text) ||
+					(transaction.notes?.toLowerCase().includes(text) ?? false) ||
+					(categoryMap.get(transaction.categoryId)?.name.toLowerCase().includes(text) ?? false) ||
+					(accountMap.get(transaction.accountId)?.name.toLowerCase().includes(text) ?? false),
 			)
 			.slice()
-			.sort((a, b) => {
-				const direction = model.sortDirection === "asc" ? 1 : -1
-				if (model.sortKey === "amount") return (a.amount - b.amount) * direction
-				if (model.sortKey === "description") return a.description.localeCompare(b.description) * direction
-				return (new Date(a.date).getTime() - new Date(b.date).getTime()) * direction
-			})
+			.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
 
-		const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
-		const page = Math.min(model.page, pageCount - 1)
-		const visible = filtered.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE)
+		const upcomingTransactions = filtered.filter((transaction) => localDay(transaction.date) > today)
+		const past = filtered.filter((transaction) => localDay(transaction.date) <= today)
+		const showUpcomingCharges =
+			!model.search &&
+			!model.categoryFilter &&
+			!model.startFilter &&
+			!model.endFilter &&
+			model.recurringFilter !== "oneoff" &&
+			(model.filter === "all" || model.filter === "expense")
+		const upcomingCharges = showUpcomingCharges
+			? data.subscriptions
+					.filter((item) => item.status === "active")
+					.filter((item) => !model.accountFilter || item.accountId === model.accountFilter)
+					.filter((item) => {
+						const day = localDay(item.nextRenewalDate)
+						return day >= today && day <= addDays(today, 30)
+					})
+					.sort((a, b) => a.nextRenewalDate.localeCompare(b.nextRenewalDate))
+			: []
+
+		const groups = new Map<string, Transaction[]>()
+		for (const transaction of past) {
+			const day = localDay(transaction.date)
+			const list = groups.get(day) ?? []
+			list.push(transaction)
+			groups.set(day, list)
+		}
+
 		const activeAccounts = data.accounts.filter((account) => !account.isArchived)
+		const hasFilters =
+			model.filter !== "all" ||
+			Boolean(model.search || model.accountFilter || model.categoryFilter || model.startFilter || model.endFilter) ||
+			model.recurringFilter !== "all"
+
+		const money = (transaction: Transaction) =>
+			formatAmount(
+				transaction.type === "income" ? transaction.amount : transaction.type === "expense" ? -transaction.amount : transaction.amount,
+				transaction.currency,
+				settings,
+				{ signed: transaction.type !== "transfer" },
+			)
 
 		const addButton = (label: string, variant: "default" | "outline" = "default") =>
 			Button(h, { variant, disabled: activeAccounts.length === 0 }, [Icon(h, { name: "plus" }), label]).on(
@@ -341,34 +741,76 @@ export const TransactionsPage = Html.component({
 				Message.OpenCreate(),
 			)
 
-		const sortHeader = (key: SortKey, label: string, className?: string) =>
-			TableHead(h, { className }, [
-				h.button
-					.attrs({
-						type: "button",
-						class: "inline-flex items-center gap-1 rounded-sm font-medium outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
-						"aria-label": `Sort by ${label.toLowerCase()}`,
-					})
-					.on("click", Message.SortChanged({ key }))
-					.children(
-						label,
-						model.sortKey === key
-							? Icon(h, {
-									name: model.sortDirection === "asc" ? "caret-up" : "caret-down",
-									className: "size-3",
-								})
-							: null,
-					),
-			])
+		const row = (transaction: Transaction) => {
+			const category = categoryMap.get(transaction.categoryId)
+			const account = accountMap.get(transaction.accountId)
+			const destination = transaction.toAccountId ? accountMap.get(transaction.toAccountId) : undefined
+			return h.div
+				.key(transaction.id)
+				.class("flex items-center gap-3 border-b px-1 py-3 last:border-0")
+				.children(
+					h.div
+						.class(cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-full", transactionBgClass(transaction.type)))
+						.children(TransactionIcon(h, transaction.type)),
+					h.button
+						.attrs({ type: "button", class: "flex min-w-0 flex-1 flex-col items-start text-left", "aria-label": `Edit ${transaction.description}` })
+						.on("click", Message.OpenEdit({ id: transaction.id }))
+						.children(
+							h.span.class("flex items-center gap-2 truncate font-medium").children(
+								transaction.description,
+								transaction.subscriptionId
+									? Icon(h, { name: "arrows-clockwise", className: "size-3.5 text-muted-foreground" })
+									: null,
+							),
+							h.span.class("truncate text-muted-foreground text-xs").children(
+								[
+									category ? `${category.icon} ${category.name}` : null,
+									transaction.type === "transfer" && destination
+										? `${account?.name ?? "Account"} → ${destination.name}`
+										: account?.name,
+								]
+									.filter(Boolean)
+									.join(" · "),
+							),
+						),
+					h.span
+						.class(cn("shrink-0 font-medium tabular-nums", transactionTextClass(transaction.type)))
+						.children(money(transaction)),
+					MenuView(h, {
+						key: `transaction-menu-${transaction.id}`,
+						open: model.openMenu === transaction.id,
+						triggerLabel: "Transaction options",
+						triggerClassName: menuTriggerClass,
+						trigger: Icon(h, { name: "dots-three", weight: "bold" }),
+						items: [
+							{ value: "edit", label: "Edit", icon: "pencil-simple" },
+							{ value: "delete", label: "Delete", icon: "trash", destructive: true },
+						],
+						onOpenChange: (open) => Message.MenuChanged({ id: open ? transaction.id : null }),
+						onPick: (action) =>
+							action === "edit"
+								? Message.OpenEdit({ id: transaction.id })
+								: Message.MenuPicked({ id: transaction.id, action }),
+					}),
+				)
+		}
+
+		const dayTotal = (items: ReadonlyArray<Transaction>) =>
+			items.reduce(
+				(sum, item) => sum + (item.type === "income" ? item.convertedAmount : item.type === "expense" ? -item.convertedAmount : 0),
+				0,
+			)
 
 		const formType: Filter = model.form.type === "income" || model.form.type === "transfer" ? model.form.type : "expense"
-		const formCategories = data.categories.filter(
-			(category) => formType === "transfer" || category.type === formType,
-		)
+		const formCategories = data.categories.filter((category) => formType === "transfer" || category.type === formType)
 		const accountOptions = activeAccounts.map((account) => ({
 			value: account.id,
 			label: `${account.name} (${account.currency})`,
 		}))
+		const suggestions =
+			model.suggestionsOpen && settings.noteSuggestions !== false && model.dialog !== "none"
+				? noteSuggestions(data.transactions, model.form.description ?? "", formType)
+				: []
 
 		const footer = h.div
 			.class("-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end")
@@ -382,6 +824,7 @@ export const TransactionsPage = Html.component({
 			)
 
 		const deleteTarget = data.transactions.find((transaction) => transaction.id === model.deleteId)
+		const expressionValue = model.expression ? evaluateExpression(model.expression.replace(/−/g, "-")) : null
 
 		return Page(h, [
 			PageHeader(h, {
@@ -394,7 +837,7 @@ export const TransactionsPage = Html.component({
 					CardTitle(h, {}, ["Transaction History"]),
 					CardDescription(h, {}, [`${filtered.length} transactions`]),
 					h.div
-						.class("flex flex-wrap items-center gap-4 pt-4")
+						.class("flex flex-wrap items-center gap-3 pt-4")
 						.children(
 							h.div
 								.class("relative min-w-48 flex-1")
@@ -405,21 +848,12 @@ export const TransactionsPage = Html.component({
 									Input(h, {
 										name: "search",
 										value: model.search,
-										placeholder: "Search transactions...",
+										placeholder: 'Search, e.g. "coffee last week" or "$100"',
 										className: "pl-9",
 										label: "Search transactions",
 										onInput: (value) => Message.SearchChanged({ value }),
 									}),
 								),
-							h.div.class("w-48").children(
-								NativeSelect(h, {
-									name: "accountFilter",
-									value: model.accountFilter,
-									placeholder: "All accounts",
-									options: data.accounts.map((account) => ({ value: account.id, label: account.name })),
-									onChange: (value) => Message.AccountFilterChanged({ value }),
-								}),
-							),
 							TabsView(h, {
 								key: "transaction-filter",
 								value: model.filter,
@@ -432,117 +866,126 @@ export const TransactionsPage = Html.component({
 								onSelect: (filter) => Message.FilterChanged({ filter }),
 							}),
 						),
+					h.div.class("grid gap-3 pt-3 sm:grid-cols-2 lg:grid-cols-5").children(
+						NativeSelect(h, {
+							name: "accountFilter",
+							value: model.accountFilter,
+							placeholder: "All accounts",
+							options: data.accounts.map((account) => ({ value: account.id, label: account.name })),
+							onChange: (value) => Message.AccountFilterChanged({ value }),
+						}),
+						NativeSelect(h, {
+							name: "categoryFilter",
+							value: model.categoryFilter,
+							placeholder: "All categories",
+							options: data.categories.map((category) => ({
+								value: category.id,
+								label: `${category.icon} ${category.name}`,
+							})),
+							onChange: (value) => Message.CategoryFilterChanged({ value }),
+						}),
+						Input(h, {
+							name: "startFilter",
+							type: "date",
+							value: model.startFilter,
+							label: "From date",
+							onInput: (value) => Message.DateFilterChanged({ name: "startFilter", value }),
+						}),
+						Input(h, {
+							name: "endFilter",
+							type: "date",
+							value: model.endFilter,
+							label: "To date",
+							onInput: (value) => Message.DateFilterChanged({ name: "endFilter", value }),
+						}),
+						NativeSelect(h, {
+							name: "recurringFilter",
+							value: model.recurringFilter === "all" ? "" : model.recurringFilter,
+							placeholder: "Recurring and one-off",
+							options: [
+								{ value: "recurring", label: "Recurring only" },
+								{ value: "oneoff", label: "One-off only" },
+							],
+							onChange: (value) => Message.RecurringFilterChanged({ value }),
+						}),
+					),
+					hasFilters
+						? h.div.class("flex flex-wrap items-center gap-2 pt-3").children(
+								parsed.start
+									? h.span
+											.class("rounded-full bg-muted px-2.5 py-1 text-xs")
+											.children(`${formatDate(`${parsed.start}T12:00:00`)} – ${formatDate(`${addDays(parsed.end ?? parsed.start, -1)}T12:00:00`)}`)
+									: null,
+								parsed.amount
+									? h.span
+											.class("rounded-full bg-muted px-2.5 py-1 text-xs")
+											.children(
+												`Amount ${({ eq: "=", gt: ">", gte: "≥", lt: "<", lte: "≤" } as const)[parsed.amount.kind]} ${parsed.amount.value}`,
+											)
+									: null,
+								Button(h, { variant: "ghost", size: "sm" }, ["Clear filters"]).on("click", Message.ClearFilters()),
+							)
+						: null,
 				]),
 				CardContent(h, {}, [
+					upcomingCharges.length > 0 || upcomingTransactions.length > 0
+						? h.section
+								.attrs({ "aria-label": "Upcoming" })
+								.class("mb-6 rounded-lg border border-dashed p-3")
+								.children(
+									h.h3.class("mb-1 font-semibold text-muted-foreground text-sm").children("Upcoming"),
+									...upcomingTransactions.map(row),
+									...upcomingCharges.map((item) =>
+										h.div
+											.key(`upcoming-${item.id}`)
+											.class("flex items-center gap-3 border-b px-1 py-3 last:border-0")
+											.children(
+												h.div
+													.class("flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground")
+													.children(Icon(h, { name: "arrows-clockwise", className: "size-4" })),
+												h.a
+													.attrs({ href: "/subscriptions", class: "flex min-w-0 flex-1 flex-col" })
+													.children(
+														h.span.class("truncate font-medium").children(item.name),
+														h.span
+															.class("text-muted-foreground text-xs")
+															.children(`Due ${formatDate(item.nextRenewalDate)} · ${accountMap.get(item.accountId)?.name ?? ""}`),
+													),
+												h.span
+													.class("shrink-0 text-muted-foreground tabular-nums")
+													.children(formatAmount(-item.amount, item.currency, settings, { signed: true })),
+											),
+									),
+								)
+						: null,
 					filtered.length === 0
 						? h.div
 								.class("flex flex-col items-center justify-center py-12 text-center")
 								.children(
 									Icon(h, { name: "funnel", weight: "bold", className: "size-12 text-muted-foreground" }),
 									h.p.class("mt-4 text-muted-foreground").children("No transactions found"),
-									activeAccounts.length > 0
+									activeAccounts.length > 0 && !hasFilters
 										? h.div.class("mt-4").children(addButton("Add your first transaction", "outline"))
-										: h.p
-												.class("mt-2 text-muted-foreground text-sm")
-												.children("Create an account first to add transactions"),
+										: null,
 								)
-						: h.div.children(
-								Table(h, {}, [
-									TableHeader(h, {}, [
-										TableRow(h, {}, [
-											sortHeader("description", "Description"),
-											TableHead(h, {}, ["Category"]),
-											TableHead(h, {}, ["Account"]),
-											sortHeader("date", "Date"),
-											sortHeader("amount", "Amount", "text-right"),
-											TableHead(h, { className: "w-[50px]" }, []),
-										]),
-									]),
-									TableBody(
-										h,
-										{},
-										visible.map((transaction) => {
-											const category = categoryMap.get(transaction.categoryId)
-											const account = accountMap.get(transaction.accountId)
-											return TableRow(h, { key: transaction.id }, [
-												TableCell(h, {}, [
-													h.div
-														.class("flex items-center gap-3")
-														.children(
-															h.div
-																.class(
-																	cn(
-																		"flex h-8 w-8 items-center justify-center rounded-full",
-																		transactionBgClass(transaction.type),
-																	),
-																)
-																.children(TransactionIcon(h, transaction.type)),
-															h.span.class("font-medium").children(transaction.description),
-														),
-												]),
-												TableCell(h, {}, [
-													category
-														? h.div
-																.class("flex items-center gap-2")
-																.children(
-																	h.span.attrs({
-																		class: "size-2.5 rounded-full",
-																		style: `background-color: ${/^#[0-9a-f]{3,8}$/i.test(category.color) ? category.color : "var(--muted-foreground)"}`,
-																		"aria-hidden": "true",
-																	}),
-																	h.span.children(category.name),
-																)
-														: null,
-												]),
-												TableCell(h, {}, [account?.name ?? "Unknown"]),
-												TableCell(h, {}, [formatDate(transaction.date)]),
-												TableCell(h, { className: "text-right" }, [
+						: h.div.class("flex flex-col gap-4").children(
+								[...groups.entries()].map(([day, items]) => {
+									const total = dayTotal(items)
+									return h.section
+										.key(day)
+										.attrs({ "aria-label": dayHeading(day, today) })
+										.children(
+											h.div
+												.class("sticky top-0 z-10 flex items-center justify-between bg-card/95 py-2 backdrop-blur")
+												.children(
+													h.h3.class("font-semibold text-sm").children(dayHeading(day, today)),
 													h.span
-														.class(transactionTextClass(transaction.type))
-														.children(
-															`${transaction.type === "income" ? "+" : "-"}${formatCurrency(transaction.amount, transaction.currency)}`,
-														),
-												]),
-												TableCell(h, {}, [
-													MenuView(h, {
-														key: `transaction-menu-${transaction.id}`,
-														open: model.openMenu === transaction.id,
-														triggerLabel: "Transaction options",
-														triggerClassName: menuTriggerClass,
-														trigger: Icon(h, { name: "dots-three", weight: "bold" }),
-														items: [
-															{ value: "edit", label: "Edit", icon: "pencil-simple" },
-															{ value: "delete", label: "Delete", icon: "trash", destructive: true },
-														],
-														onOpenChange: (open) =>
-															Message.MenuChanged({ id: open ? transaction.id : null }),
-														onPick: (action) =>
-															action === "edit"
-																? Message.OpenEdit({ id: transaction.id })
-																: Message.MenuPicked({ id: transaction.id, action }),
-													}),
-												]),
-											])
-										}),
-									),
-								]),
-								pageCount > 1
-									? h.div
-											.class("flex items-center justify-end gap-2 pt-4")
-											.children(
-												h.span
-													.class("text-muted-foreground text-sm")
-													.children(`Page ${page + 1} of ${pageCount}`),
-												Button(h, { variant: "outline", size: "sm", disabled: page === 0 }, [
-													"Previous",
-												]).on("click", Message.PageChanged({ page: page - 1 })),
-												Button(
-													h,
-													{ variant: "outline", size: "sm", disabled: page >= pageCount - 1 },
-													["Next"],
-												).on("click", Message.PageChanged({ page: page + 1 })),
-											)
-									: null,
+														.class(cn("text-sm tabular-nums", total >= 0 ? "text-green-500" : "text-muted-foreground"))
+														.children(formatAmount(total, currency, settings, { signed: true })),
+												),
+											h.div.children(items.map(row)),
+										)
+								}),
 							),
 				]),
 			]),
@@ -553,95 +996,168 @@ export const TransactionsPage = Html.component({
 				description:
 					model.dialog === "edit" ? "Update transaction details." : "Record a new transaction.",
 				onClose: Message.CloseDialog(),
+				className: "max-h-[90vh] overflow-y-auto",
 				content: h.form
 					.class("flex flex-col gap-4")
 					.on("submit", Message.Submit())
 					.children(
-						model.dialog === "create"
-							? [
-									h.div
-										.class("flex flex-col gap-2")
-										.children(
-											h.span.class("font-medium text-sm").children("Type"),
-											TabsView(h, {
-												key: "transaction-type",
-												value: formType,
-												className: "grid w-full grid-cols-3",
-												tabs: [
-													{ value: "expense", label: "Expense" },
-													{ value: "income", label: "Income" },
-													{ value: "transfer", label: "Transfer" },
-												],
-												onSelect: (value) => Message.FieldChanged({ name: "type", value }),
-											}),
-										),
-									Field(
-										h,
-										{ label: formType === "transfer" ? "From Account" : "Account", for: "accountId" },
-										NativeSelect(h, {
-											name: "accountId",
-											value: model.form.accountId ?? "",
-											placeholder: "Select account",
-											options: accountOptions,
-											onChange: (value) => Message.FieldChanged({ name: "accountId", value }),
-										}),
-									),
-									formType === "transfer"
-										? Field(h, { label: "To Account", for: "toAccountId" }, NativeSelect(h, {
-												name: "toAccountId",
-												value: model.form.toAccountId ?? "",
-												placeholder: "Select destination account",
-												options: accountOptions.filter(
-													(option) => option.value !== model.form.accountId,
-												),
-												onChange: (value) =>
-													Message.FieldChanged({ name: "toAccountId", value }),
-											}))
-										: null,
-								]
-							: null,
-						Field(h, { label: "Category", for: "categoryId" }, NativeSelect(h, {
-							name: "categoryId",
-							value: model.form.categoryId ?? "",
-							placeholder: "Select category",
-							options: (model.dialog === "edit" ? data.categories : formCategories).map((category) => ({
-								value: category.id,
-								label: category.name,
-							})),
-							onChange: (value) => Message.FieldChanged({ name: "categoryId", value }),
-						})),
-						model.dialog === "create"
-							? Field(h, { label: "Amount", for: "amount" }, Input(h, {
+						h.div
+							.class("flex flex-col gap-2")
+							.children(
+								h.span.class("font-medium text-sm").children("Type"),
+								TabsView(h, {
+									key: "transaction-type",
+									value: formType,
+									className: "grid w-full grid-cols-3",
+									tabs: [
+										{ value: "expense", label: "Expense" },
+										{ value: "income", label: "Income" },
+										{ value: "transfer", label: "Transfer" },
+									],
+									onSelect: (value) => Message.FieldChanged({ name: "type", value }),
+								}),
+							),
+						h.div.class("flex items-end gap-2").children(
+							h.div.class("flex-1").children(
+								Field(h, { label: "Amount", for: "amount" }, Input(h, {
 									name: "amount",
-									type: "number",
+									type: settings.calculatorEnabled ? "text" : "number",
 									min: "0",
 									step: "0.01",
 									value: model.form.amount ?? "",
 									placeholder: "0.00",
 									onInput: (value) => Message.FieldChanged({ name: "amount", value }),
+								})),
+							),
+							settings.calculatorEnabled
+								? Button(
+										h,
+										{ variant: model.calculatorOpen ? "secondary" : "outline", label: "Calculator" },
+										[Icon(h, { name: "squares-four" })],
+									).on("click", Message.ToggleCalculator())
+								: null,
+							formType !== "transfer"
+								? h.label
+										.attrs({
+											class: cn(
+												"inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border px-2.5 text-sm hover:bg-muted",
+											),
+											title: "Scan a receipt",
+										})
+										.children(
+											Icon(h, { name: "receipt" }),
+											"Scan",
+											h.input
+												.attrs({
+													type: "file",
+													accept: "image/*",
+													class: "sr-only",
+													"aria-label": "Scan a receipt",
+												})
+												.on("change", ((payload: { readonly files?: ReadonlyArray<File> }) => {
+													const file = payload.files?.[0]
+													return file ? Message.ReceiptFile({ file }) : undefined
+												}) as never),
+										)
+								: null,
+						),
+						model.calculatorOpen
+							? h.div.class("flex flex-col gap-2 rounded-lg border bg-muted/30 p-2").children(
+									h.div.class("flex items-center justify-between px-1 text-sm").children(
+										h.span.class("text-muted-foreground").children(model.expression || "0"),
+										h.span.class("font-medium tabular-nums").children(expressionValue === null ? "" : `= ${expressionValue}`),
+									),
+									h.div.class("grid grid-cols-4 gap-1").children(
+										...calculatorKeys.map((key) =>
+											h.span.key(key).children(Button(h, { variant: "outline", size: "sm" }, [key])).on("click", Message.CalculatorKey({ key })),
+										),
+										Button(h, { variant: "ghost", size: "sm" }, ["C"]).on("click", Message.CalculatorKey({ key: "C" })),
+										Button(h, { variant: "ghost", size: "sm", label: "Delete last character" }, ["⌫"]).on(
+											"click",
+											Message.CalculatorKey({ key: "⌫" }),
+										),
+									),
+								)
+							: null,
+						model.receiptStatus ? Alert(h, { message: model.receiptStatus }) : null,
+						Field(
+							h,
+							{ label: formType === "transfer" ? "From Account" : "Account", for: "accountId" },
+							NativeSelect(h, {
+								name: "accountId",
+								value: model.form.accountId ?? "",
+								placeholder: "Select account",
+								options: accountOptions,
+								onChange: (value) => Message.FieldChanged({ name: "accountId", value }),
+							}),
+						),
+						formType === "transfer"
+							? Field(h, { label: "To Account", for: "toAccountId" }, NativeSelect(h, {
+									name: "toAccountId",
+									value: model.form.toAccountId ?? "",
+									placeholder: "Select destination account",
+									options: accountOptions.filter((option) => option.value !== model.form.accountId),
+									onChange: (value) => Message.FieldChanged({ name: "toAccountId", value }),
 								}))
 							: null,
-						Field(h, { label: "Description", for: "description" }, Input(h, {
-							name: "description",
-							value: model.form.description ?? "",
-							placeholder: "e.g., Grocery shopping",
-							onInput: (value) => Message.FieldChanged({ name: "description", value }),
+						Field(h, { label: "Category", for: "categoryId" }, NativeSelect(h, {
+							name: "categoryId",
+							value: model.form.categoryId ?? "",
+							placeholder: "Select category",
+							options: formCategories.map((category) => ({
+								value: category.id,
+								label: `${category.icon} ${category.name}`,
+							})),
+							onChange: (value) => Message.FieldChanged({ name: "categoryId", value }),
 						})),
+						h.div.children(
+							Field(
+								h,
+								{ label: "Description", for: "description" },
+								h.div.children(
+									Input(h, {
+										name: "description",
+										value: model.form.description ?? "",
+										placeholder: "e.g., Grocery shopping",
+										onInput: (value) => Message.FieldChanged({ name: "description", value }),
+									}).on("blur", Message.DescriptionBlurred()),
+								),
+							),
+							suggestions.length > 0
+								? h.div
+										.attrs({ role: "listbox", class: "mt-1 flex flex-col rounded-lg border bg-popover p-1 text-sm shadow-sm" })
+										.children(
+											suggestions.map((suggestion, index) =>
+												h.button
+													.key(`${suggestion.description}-${index}`)
+													.attrs({ type: "button", role: "option", class: "flex items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left hover:bg-accent" })
+													.on("mousedown", Message.PickSuggestion({ index }), { preventDefault: true } as never)
+													.on("click", Message.PickSuggestion({ index }))
+													.children(
+														h.span.class("truncate").children(suggestion.description),
+														h.span
+															.class("shrink-0 text-muted-foreground text-xs tabular-nums")
+															.children(
+																`${categoryMap.get(suggestion.categoryId)?.name ?? ""} · ${formatCurrency(suggestion.amount, currency)}`,
+															),
+													),
+											),
+										)
+								: null,
+						),
 						Field(h, { label: "Date", for: "date" }, Input(h, {
 							name: "date",
 							type: "date",
 							value: model.form.date ?? "",
 							onInput: (value) => Message.FieldChanged({ name: "date", value }),
 						})),
-						model.dialog === "edit"
-							? Field(h, { label: "Notes", for: "notes" }, Textarea(h, {
-									name: "notes",
-									value: model.form.notes ?? "",
-									placeholder: "Optional notes",
-									rows: 3,
-									onInput: (value) => Message.FieldChanged({ name: "notes", value }),
-								}))
-							: null,
+						Field(h, { label: "Notes", for: "notes" }, Textarea(h, {
+							name: "notes",
+							value: model.form.notes ?? "",
+							placeholder: "Optional notes",
+							rows: 2,
+							onInput: (value) => Message.FieldChanged({ name: "notes", value }),
+						})),
 						model.formError ? Alert(h, { tone: "error", message: model.formError }) : null,
 						footer,
 					),

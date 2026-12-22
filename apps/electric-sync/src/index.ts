@@ -156,6 +156,8 @@ async function handleShapeRequest(
 		"activities",
 		"user_profiles",
 		"user_settings",
+		"budgets",
+		"quick_add_templates",
 	]
 
 	const tables = url.searchParams.getAll("table")

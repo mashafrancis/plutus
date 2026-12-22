@@ -37,6 +37,7 @@ const Model = Schema.Struct({
 	data: AsyncResult.Schema({ success: Schema.Unknown, error: Schema.String }),
 	showCompleted: Schema.Boolean,
 	dialogOpen: Schema.Boolean,
+	editingId: Schema.NullOr(Schema.String),
 	form: Schema.Record(Schema.String, Schema.String),
 	openMenu: Schema.NullOr(Schema.String),
 	deleteId: Schema.NullOr(Schema.String),
@@ -53,6 +54,7 @@ const Message = UiSchema.TaggedEnum({
 	Retry: {},
 	ToggleCompleted: {},
 	OpenDialog: {},
+	OpenEdit: { id: Schema.String },
 	CloseDialog: {},
 	FieldChanged: { name: Schema.String, value: Schema.String },
 	Submit: {},
@@ -81,30 +83,46 @@ const initialForm: Form = {
 	currentAmount: "0",
 	currency: "KES",
 	targetDate: "",
+	kind: "savings",
+	interestRate: "",
+	monthlyAmount: "",
+	paused: "false",
 }
 
 const Load = Command.make("LoadGoals", {}, () =>
 	attempt(loadData).pipe(Effect.map((result) => Message.Loaded({ result }))),
 )
 
-const Create = Command.make("CreateGoal", { args: { form: Schema.Record(Schema.String, Schema.String) } }, ({ form }) =>
-	Effect.promise(async () => {
-		try {
-			await goals.create({
-				name: (form.name ?? "").trim(),
-				targetAmount: numberFrom(form.targetAmount ?? ""),
-				currentAmount: numberFrom(form.currentAmount ?? "0"),
-				currency: form.currency ?? "KES",
-				targetDate: form.targetDate ? new Date(form.targetDate).toISOString() : null,
-				accountId: null,
-				icon: null,
-				color: null,
-			})
-			return Message.Saved()
-		} catch (error) {
-			return Message.SaveFailed({ error: errorMessage(error) })
-		}
-	}),
+const optionalNumber = (value: string | undefined): number | null => {
+	if (!value || !value.trim()) return null
+	const parsed = numberFrom(value)
+	return Number.isFinite(parsed) ? parsed : null
+}
+
+const Create = Command.make(
+	"CreateGoal",
+	{ args: { id: Schema.NullOr(Schema.String), form: Schema.Record(Schema.String, Schema.String) } },
+	({ id, form }) =>
+		Effect.promise(async () => {
+			try {
+				const input = {
+					name: (form.name ?? "").trim(),
+					targetAmount: numberFrom(form.targetAmount ?? ""),
+					currentAmount: numberFrom(form.currentAmount ?? "0"),
+					currency: form.currency ?? "KES",
+					targetDate: form.targetDate ? new Date(form.targetDate).toISOString() : null,
+					kind: form.kind === "debt" ? ("debt" as const) : ("savings" as const),
+					interestRate: form.kind === "debt" ? optionalNumber(form.interestRate) : null,
+					monthlyAmount: optionalNumber(form.monthlyAmount),
+					paused: form.paused === "true",
+				}
+				if (id) await goals.update(id, input)
+				else await goals.create({ ...input, accountId: null, icon: null, color: null })
+				return Message.Saved()
+			} catch (error) {
+				return Message.SaveFailed({ error: errorMessage(error) })
+			}
+		}),
 )
 
 const Mutate = Command.make("MutateGoal", { args: { id: Schema.String, action: Schema.String } }, ({ id, action }) =>
@@ -112,6 +130,8 @@ const Mutate = Command.make("MutateGoal", { args: { id: Schema.String, action: S
 		try {
 			if (action === "delete") await goals.delete(id)
 			else if (action === "complete") await goals.update(id, { isCompleted: true })
+			else if (action === "pause") await goals.update(id, { paused: true })
+			else if (action === "resume") await goals.update(id, { paused: false })
 			return Message.Loaded({ result: { _tag: "Success", value: await loadData() } })
 		} catch (error) {
 			return Message.Loaded({ result: failed(errorMessage(error)) })
@@ -136,6 +156,63 @@ const Contribute = Command.make(
 const progressOf = (goal: Goal): number =>
 	goal.targetAmount > 0 ? (goal.currentAmount / goal.targetAmount) * 100 : 0
 
+export interface GoalPaceView {
+	readonly status: "On track" | "Behind" | "Not started" | "Paused" | "Overdue" | "Reached" | "Paid off"
+	readonly monthlyNeeded: number | null
+	readonly monthsDifference: number | null
+	readonly payoffMonths: number | null
+}
+
+const dayMs = 86_400_000
+
+/** Months needed to pay off a balance with a monthly payment and annual interest. */
+export const debtPayoffMonths = (balance: number, monthlyPayment: number, annualRatePercent: number): number | null => {
+	if (balance <= 0) return 0
+	if (monthlyPayment <= 0) return null
+	const monthlyRate = annualRatePercent / 100 / 12
+	if (monthlyRate <= 0) return Math.ceil(balance / monthlyPayment)
+	if (monthlyPayment <= balance * monthlyRate) return null
+	return Math.ceil(-Math.log(1 - (monthlyRate * balance) / monthlyPayment) / Math.log(1 + monthlyRate))
+}
+
+/** Pacing for a goal or debt, matching the statuses shown on Insights. */
+export const goalPaceView = (goal: Goal, today = new Date()): GoalPaceView => {
+	const remaining = Math.max(0, goal.targetAmount - goal.currentAmount)
+	const debt = goal.kind === "debt"
+	const done = goal.isCompleted || remaining <= 0
+	const payoffMonths = debt ? debtPayoffMonths(remaining, goal.monthlyAmount ?? 0, goal.interestRate ?? 0) : null
+	if (done) return { status: debt ? "Paid off" : "Reached", monthlyNeeded: 0, monthsDifference: null, payoffMonths }
+	if (goal.paused) return { status: "Paused", monthlyNeeded: goal.monthlyAmount ?? null, monthsDifference: null, payoffMonths }
+	if (goal.currentAmount <= 0 && !goal.monthlyAmount) {
+		return { status: "Not started", monthlyNeeded: null, monthsDifference: null, payoffMonths }
+	}
+	const target = goal.targetDate ? new Date(goal.targetDate) : null
+	if (target && target.getTime() < today.getTime() - dayMs) {
+		return { status: "Overdue", monthlyNeeded: remaining, monthsDifference: null, payoffMonths }
+	}
+	const created = goal.createdAt ? new Date(goal.createdAt) : today
+	const elapsedDays = Math.max(1, (today.getTime() - created.getTime()) / dayMs)
+	const monthlyRate = goal.monthlyAmount ?? (goal.currentAmount / elapsedDays) * 30.4375
+	if (!target) {
+		return {
+			status: goal.currentAmount > 0 || (goal.monthlyAmount ?? 0) > 0 ? "On track" : "Not started",
+			monthlyNeeded: goal.monthlyAmount ?? null,
+			monthsDifference: null,
+			payoffMonths,
+		}
+	}
+	const monthsLeft = Math.max(1 / 30, (target.getTime() - today.getTime()) / dayMs / 30.4375)
+	const monthlyNeeded = remaining / monthsLeft
+	if (monthlyRate <= 0) return { status: "Not started", monthlyNeeded, monthsDifference: null, payoffMonths }
+	const monthsDifference = Math.round(monthsLeft - remaining / monthlyRate)
+	return {
+		status: monthlyRate + 1e-9 >= monthlyNeeded ? "On track" : "Behind",
+		monthlyNeeded,
+		monthsDifference,
+		payoffMonths,
+	}
+}
+
 export const GoalsPage = Html.component({
 	name: "GoalsPage",
 	model: Model,
@@ -145,6 +222,7 @@ export const GoalsPage = Html.component({
 		data: loading<GoalsData>(),
 		showCompleted: false,
 		dialogOpen: false,
+		editingId: null,
 		form: initialForm,
 		openMenu: null,
 		deleteId: null,
@@ -160,9 +238,30 @@ export const GoalsPage = Html.component({
 		ToggleCompleted: ($) => $.evolve({ showCompleted: !$.model.showCompleted }),
 		OpenDialog: ($) => {
 			const currency = valueOf($.model.data as Loaded<GoalsData>)?.settings.baseCurrency ?? "KES"
-			return $.evolve({ dialogOpen: true, form: { ...initialForm, currency }, formError: null })
+			return $.evolve({ dialogOpen: true, editingId: null, form: { ...initialForm, currency }, formError: null })
 		},
-		CloseDialog: ($) => $.evolve({ dialogOpen: false, formError: null }),
+		OpenEdit: ($, { id }) => {
+			const goal = valueOf($.model.data as Loaded<GoalsData>)?.goals.find((item) => item.id === id)
+			if (!goal) return $.evolve({ openMenu: null })
+			return $.evolve({
+				dialogOpen: true,
+				editingId: id,
+				openMenu: null,
+				formError: null,
+				form: {
+					name: goal.name,
+					targetAmount: String(goal.targetAmount),
+					currentAmount: String(goal.currentAmount),
+					currency: goal.currency,
+					targetDate: goal.targetDate ? goal.targetDate.slice(0, 10) : "",
+					kind: goal.kind ?? "savings",
+					interestRate: goal.interestRate === null || goal.interestRate === undefined ? "" : String(goal.interestRate),
+					monthlyAmount: goal.monthlyAmount === null || goal.monthlyAmount === undefined ? "" : String(goal.monthlyAmount),
+					paused: goal.paused ? "true" : "false",
+				},
+			})
+		},
+		CloseDialog: ($) => $.evolve({ dialogOpen: false, editingId: null, formError: null }),
 		FieldChanged: ($, { name, value }) => $.evolve({ form: { ...$.model.form, [name]: value } }),
 		Submit: ($) => {
 			const form = $.model.form
@@ -173,9 +272,9 @@ export const GoalsPage = Html.component({
 			if (numberFrom(form.currentAmount ?? "0") < 0) {
 				return $.evolve({ formError: "Current progress cannot be negative" })
 			}
-			return $.evolve({ pending: true, formError: null }).run(Create.make({ form }))
+			return $.evolve({ pending: true, formError: null }).run(Create.make({ id: $.model.editingId, form }))
 		},
-		Saved: ($) => $.evolve({ pending: false, dialogOpen: false, form: initialForm }).run(Load.make()),
+		Saved: ($) => $.evolve({ pending: false, dialogOpen: false, editingId: null, form: initialForm }).run(Load.make()),
 		SaveFailed: ($, { error }) => $.evolve({ pending: false, formError: error }),
 		MenuChanged: ($, { id }) => $.evolve({ openMenu: id }),
 		MenuPicked: ($, { id, action }) => {
@@ -183,6 +282,30 @@ export const GoalsPage = Html.component({
 				return $.evolve({ openMenu: null, progressId: id, progressAmount: "", progressError: null })
 			}
 			if (action === "delete") return $.evolve({ openMenu: null, deleteId: id })
+			if (action === "edit") {
+				const goal = valueOf($.model.data as Loaded<GoalsData>)?.goals.find((item) => item.id === id)
+				if (!goal) return $.evolve({ openMenu: null })
+				return $.evolve({
+					dialogOpen: true,
+					editingId: id,
+					openMenu: null,
+					formError: null,
+					form: {
+						name: goal.name,
+						targetAmount: String(goal.targetAmount),
+						currentAmount: String(goal.currentAmount),
+						currency: goal.currency,
+						targetDate: goal.targetDate ? goal.targetDate.slice(0, 10) : "",
+						kind: goal.kind ?? "savings",
+						interestRate: goal.interestRate === null || goal.interestRate === undefined ? "" : String(goal.interestRate),
+						monthlyAmount: goal.monthlyAmount === null || goal.monthlyAmount === undefined ? "" : String(goal.monthlyAmount),
+						paused: goal.paused ? "true" : "false",
+					},
+				})
+			}
+			if (action === "pause" || action === "resume") {
+				return $.evolve({ openMenu: null }).run(Mutate.make({ id, action }))
+			}
 			return $.evolve({ openMenu: null }).run(Mutate.make({ id, action }))
 		},
 		CancelDelete: ($) => $.evolve({ deleteId: null }),
@@ -236,10 +359,21 @@ export const GoalsPage = Html.component({
 			const items: MenuItemOption[] = isCompleted
 				? [{ value: "delete", label: "Delete", icon: "trash", destructive: true }]
 				: [
-						{ value: "progress", label: "Add Progress", icon: "plus" },
-						{ value: "complete", label: "Mark Complete", icon: "check" },
+						{ value: "progress", label: goal.kind === "debt" ? "Record Payment" : "Add Progress", icon: "plus" },
+						{ value: "edit", label: "Edit", icon: "pencil-simple" },
+						goal.paused
+							? { value: "resume", label: "Resume", icon: "play" }
+							: { value: "pause", label: "Pause", icon: "pause" },
+						{ value: "complete", label: goal.kind === "debt" ? "Mark Paid Off" : "Mark Complete", icon: "check" },
 						{ value: "delete", label: "Delete", icon: "trash", destructive: true },
 					]
+			const pace = goalPaceView(goal)
+			const paceVariant =
+				pace.status === "Behind" || pace.status === "Overdue"
+					? "destructive"
+					: pace.status === "On track" || pace.status === "Reached" || pace.status === "Paid off"
+						? "default"
+						: "secondary"
 			return Card(h, { className: cn(isCompleted && "opacity-60") }, [
 				CardHeader(h, { className: "flex flex-row items-center justify-between pb-2" }, [
 					h.div
@@ -247,9 +381,14 @@ export const GoalsPage = Html.component({
 						.children(
 							h.span
 								.class("flex size-8 items-center justify-center rounded-full bg-primary/10 text-primary")
-								.children(Icon(h, { name: "target", className: "size-4" })),
+								.children(Icon(h, { name: goal.kind === "debt" ? "credit-card" : "target", className: "size-4" })),
 							h.div.children(
-								CardTitle(h, { className: "text-base" }, [goal.name]),
+								h.div
+									.class("flex items-center gap-2")
+									.children(
+										CardTitle(h, { className: "text-base" }, [goal.name]),
+										goal.kind === "debt" ? Badge(h, { variant: "outline" }, ["Debt"]) : null,
+									),
 								goal.targetDate
 									? CardDescription(h, {}, [`Target: ${formatDate(goal.targetDate)}`])
 									: null,
@@ -283,7 +422,38 @@ export const GoalsPage = Html.component({
 							!isCompleted && remaining > 0
 								? h.span.children(`${formatCurrency(remaining, goal.currency)} to go`)
 								: null,
-							isCompleted ? Badge(h, { variant: "default" }, ["Completed"]) : null,
+							isCompleted ? Badge(h, { variant: "default" }, [goal.kind === "debt" ? "Paid off" : "Completed"]) : null,
+						),
+					h.div
+						.class("mt-3 flex flex-wrap items-center gap-2 text-xs")
+						.children(
+							Badge(h, { variant: paceVariant }, [pace.status]),
+							pace.monthsDifference !== null && pace.monthsDifference !== 0
+								? h.span
+										.class("text-muted-foreground")
+										.children(
+											pace.monthsDifference > 0
+												? `${pace.monthsDifference} month${pace.monthsDifference === 1 ? "" : "s"} early`
+												: `${-pace.monthsDifference} month${pace.monthsDifference === -1 ? "" : "s"} late`,
+										)
+								: null,
+							pace.monthlyNeeded !== null && pace.monthlyNeeded > 0 && !isCompleted
+								? h.span
+										.class("text-muted-foreground")
+										.children(`≈ ${formatCurrency(pace.monthlyNeeded, goal.currency)} a month`)
+								: null,
+							goal.kind === "debt" && goal.interestRate
+								? h.span.class("text-muted-foreground").children(`${goal.interestRate}% interest`)
+								: null,
+							goal.kind === "debt" && pace.payoffMonths !== null && pace.payoffMonths > 0 && !isCompleted
+								? h.span.class("text-muted-foreground").children(`Paid off in about ${pace.payoffMonths} months`)
+								: null,
+							goal.kind === "debt" &&
+							pace.payoffMonths === null &&
+							(goal.monthlyAmount ?? 0) > 0 &&
+							!isCompleted
+								? h.span.class("text-destructive").children("Monthly payment doesn't cover the interest")
+								: null,
 						),
 					model.progressId === goal.id
 						? h.form
@@ -333,7 +503,7 @@ export const GoalsPage = Html.component({
 		return Page(h, [
 			PageHeader(h, {
 				title: "Goals",
-				description: "Set and track your savings targets",
+				description: "Track savings targets and debts",
 				action: addButton("Create Goal"),
 			}),
 			Card(h, {}, [
@@ -405,8 +575,8 @@ export const GoalsPage = Html.component({
 			DialogView(h, {
 				key: "create-goal",
 				open: model.dialogOpen,
-				title: "Create Goal",
-				description: "Set a savings target to work toward.",
+				title: model.editingId ? "Edit Goal" : "Create Goal",
+				description: "Set a savings target or track a debt you're paying off.",
 				onClose: Message.CloseDialog(),
 				content: h.form
 					.class("flex flex-col gap-4")
@@ -418,10 +588,19 @@ export const GoalsPage = Html.component({
 							placeholder: "e.g., Emergency Fund",
 							onInput: (value) => Message.FieldChanged({ name: "name", value }),
 						})),
+						Field(h, { label: "Kind", for: "kind" }, NativeSelect(h, {
+							name: "kind",
+							value: model.form.kind ?? "savings",
+							options: [
+								{ value: "savings", label: "Savings goal" },
+								{ value: "debt", label: "Debt" },
+							],
+							onChange: (value) => Message.FieldChanged({ name: "kind", value }),
+						})),
 						h.div
 							.class("grid grid-cols-2 gap-4")
 							.children(
-								Field(h, { label: "Target Amount", for: "targetAmount" }, Input(h, {
+								Field(h, { label: model.form.kind === "debt" ? "Original Debt" : "Target Amount", for: "targetAmount" }, Input(h, {
 									name: "targetAmount",
 									type: "number",
 									min: "0",
@@ -430,7 +609,7 @@ export const GoalsPage = Html.component({
 									placeholder: "10000",
 									onInput: (value) => Message.FieldChanged({ name: "targetAmount", value }),
 								})),
-								Field(h, { label: "Current Progress", for: "currentAmount" }, Input(h, {
+								Field(h, { label: model.form.kind === "debt" ? "Paid So Far" : "Current Progress", for: "currentAmount" }, Input(h, {
 									name: "currentAmount",
 									type: "number",
 									min: "0",
@@ -452,14 +631,49 @@ export const GoalsPage = Html.component({
 							value: model.form.targetDate ?? "",
 							onInput: (value) => Message.FieldChanged({ name: "targetDate", value }),
 						})),
+						h.div
+							.class("grid grid-cols-2 gap-4")
+							.children(
+								Field(h, { label: model.form.kind === "debt" ? "Monthly Payment" : "Monthly Contribution", for: "monthlyAmount" }, Input(h, {
+									name: "monthlyAmount",
+									type: "number",
+									min: "0",
+									step: "0.01",
+									value: model.form.monthlyAmount ?? "",
+									placeholder: "Optional",
+									onInput: (value) => Message.FieldChanged({ name: "monthlyAmount", value }),
+								})),
+								model.form.kind === "debt"
+									? Field(h, { label: "Interest Rate (% per year)", for: "interestRate" }, Input(h, {
+											name: "interestRate",
+											type: "number",
+											min: "0",
+											step: "0.01",
+											value: model.form.interestRate ?? "",
+											placeholder: "0",
+											onInput: (value) => Message.FieldChanged({ name: "interestRate", value }),
+										}))
+									: null,
+							),
+						model.editingId
+							? Field(h, { label: "Status", for: "paused" }, NativeSelect(h, {
+									name: "paused",
+									value: model.form.paused ?? "false",
+									options: [
+										{ value: "false", label: "Active" },
+										{ value: "true", label: "Paused" },
+									],
+									onChange: (value) => Message.FieldChanged({ name: "paused", value }),
+								}))
+							: null,
 						model.formError ? Alert(h, { tone: "error", message: model.formError }) : null,
 						h.div
 							.class("-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end")
 							.children(
 								DialogFooterButtons(h, {
 									onCancel: Message.CloseDialog(),
-									submitLabel: "Create Goal",
-									pendingLabel: "Creating…",
+									submitLabel: model.editingId ? "Save Changes" : "Create Goal",
+									pendingLabel: model.editingId ? "Saving…" : "Creating…",
 									pending: model.pending,
 								}),
 							),

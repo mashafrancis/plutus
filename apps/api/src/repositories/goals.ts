@@ -25,6 +25,10 @@ const mapRow = (row: object): Goal => {
 		icon: r.icon as string | null,
 		color: r.color as string | null,
 		isCompleted: r.is_completed as boolean,
+		kind: r.kind === "debt" ? "debt" : "savings",
+		interestRate: r.interest_rate === null || r.interest_rate === undefined ? null : Number(r.interest_rate),
+		monthlyAmount: r.monthly_amount === null || r.monthly_amount === undefined ? null : Number(r.monthly_amount),
+		paused: r.paused === true,
 		createdAt: new Date(r.created_at as string),
 		updatedAt: new Date(r.updated_at as string),
 	}
@@ -78,11 +82,12 @@ export const createGoal = (userId: UserId, input: CreateGoalInput) =>
 		const rows = yield* sql`
 			INSERT INTO goals (
 				id, user_id, name, target_amount, current_amount, currency,
-				target_date, account_id, icon, color, is_completed, created_at, updated_at
+				target_date, account_id, icon, color, is_completed, kind, interest_rate, monthly_amount, paused, created_at, updated_at
 			)
 			VALUES (
 				${id}, ${userId}, ${input.name}, ${input.targetAmount}, ${currentAmount}, ${input.currency},
-				${input.targetDate ?? null}, ${input.accountId ?? null}, ${input.icon ?? null}, ${input.color ?? null}, ${isCompleted}, ${now}, ${now}
+				${input.targetDate ?? null}, ${input.accountId ?? null}, ${input.icon ?? null}, ${input.color ?? null}, ${isCompleted},
+				${input.kind ?? "savings"}, ${input.interestRate ?? null}, ${input.monthlyAmount ?? null}, ${input.paused ?? false}, ${now}, ${now}
 			)
 			RETURNING *
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "createGoal", message: String(e) })))
@@ -117,6 +122,10 @@ export const updateGoal = (userId: UserId, goalId: GoalId, input: UpdateGoalInpu
 			icon: "icon",
 			color: "color",
 			isCompleted: "is_completed",
+			kind: "kind",
+			interestRate: "interest_rate",
+			monthlyAmount: "monthly_amount",
+			paused: "paused",
 		})
 
 		if (Object.keys(changes).length === 0) {

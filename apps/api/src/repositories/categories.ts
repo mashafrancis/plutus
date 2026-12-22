@@ -6,7 +6,7 @@
 import { Effect } from "effect";
 import * as PgClient from "@effect/sql-pg/PgClient";
 import type { UserId, CategoryId, Category } from "@plutus/db/schema";
-import { NotFoundError, DatabaseError } from "../lib/errors.js";
+import { NotFoundError, DatabaseError, ValidationError } from "../lib/errors.js";
 import { createActivity } from "../lib/activity.js";
 import type { CreateCategoryInput, UpdateCategoryInput } from "../lib/schemas.js";
 
@@ -18,6 +18,7 @@ const mapRow = (row: Record<string, unknown>): Category => ({
   color: row.color as string,
   type: row.type as "expense" | "income",
   isDefault: row.is_default as boolean,
+  sortOrder: Number(row.sort_order ?? 0),
   createdAt: new Date(row.created_at as string),
   updatedAt: new Date(row.updated_at as string),
 });
@@ -69,7 +70,7 @@ export const listCategories = (userId: UserId, limit = 100, offset = 0) =>
     const rows = yield* sql`
 			SELECT * FROM categories
 			WHERE user_id = ${userId}
-			ORDER BY is_default DESC, name ASC
+			ORDER BY sort_order ASC, is_default DESC, name ASC
 			LIMIT ${limit} OFFSET ${offset}
 		`.pipe(
       Effect.mapError(
@@ -104,8 +105,12 @@ export const createCategory = (userId: UserId, input: CreateCategoryInput) =>
     const now = new Date().toISOString();
 
     const rows = yield* sql`
-			INSERT INTO categories (id, user_id, name, icon, color, type, is_default, created_at, updated_at)
-			VALUES (${id}, ${userId}, ${input.name}, ${input.icon}, ${input.color}, ${input.type}, ${input.isDefault ?? false}, ${now}, ${now})
+			INSERT INTO categories (id, user_id, name, icon, color, type, is_default, sort_order, created_at, updated_at)
+			VALUES (
+				${id}, ${userId}, ${input.name}, ${input.icon}, ${input.color}, ${input.type}, ${input.isDefault ?? false},
+				COALESCE((SELECT MAX(sort_order) + 1 FROM categories WHERE user_id = ${userId} AND type = ${input.type}), 0),
+				${now}, ${now}
+			)
 			RETURNING *
 		`.pipe(
       Effect.mapError(
@@ -158,6 +163,10 @@ export const updateCategory = (
       updates.push("is_default");
       values.push(input.isDefault);
     }
+    if (input.sortOrder !== undefined) {
+      updates.push("sort_order");
+      values.push(input.sortOrder);
+    }
 
     if (updates.length === 0) {
       return existing;
@@ -191,20 +200,63 @@ export const updateCategory = (
     return mapRow(rows[0]);
   });
 
-export const deleteCategory = (userId: UserId, categoryId: CategoryId) =>
+/**
+ * Deletes a category. Transactions, subscriptions and Quick Add templates that
+ * use it move to `reassignTo`. Without a target, deleting a category that is
+ * still in use fails so the caller can ask where to move them.
+ */
+export const deleteCategory = (userId: UserId, categoryId: CategoryId, reassignTo?: string | null) =>
   Effect.gen(function* () {
     const sql = yield* PgClient.PgClient;
 
     const existing = yield* getCategory(userId, categoryId);
 
-    yield* sql`
-			DELETE FROM categories
-			WHERE id = ${categoryId} AND user_id = ${userId}
-		`.pipe(
-      Effect.mapError(
-        (e) => new DatabaseError({ operation: "deleteCategory", message: String(e) }),
-      ),
-    );
+    const usage = yield* sql`
+			SELECT
+				(SELECT COUNT(*) FROM transactions WHERE user_id = ${userId} AND category_id = ${categoryId}) +
+				(SELECT COUNT(*) FROM subscriptions WHERE user_id = ${userId} AND category_id = ${categoryId}) +
+				(SELECT COUNT(*) FROM quick_add_templates WHERE user_id = ${userId} AND category_id = ${categoryId})
+				AS total
+		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "deleteCategory", message: String(e) })));
+    const inUse = Number(usage[0]?.total ?? 0) > 0;
+
+    if (reassignTo) {
+      if (reassignTo === categoryId) {
+        return yield* Effect.fail(
+          new ValidationError({ field: "reassignTo", message: "Choose a different category to move transactions to" }),
+        );
+      }
+      const target = yield* getCategory(userId, reassignTo as CategoryId);
+      if (target.type !== existing.type) {
+        return yield* Effect.fail(
+          new ValidationError({ field: "reassignTo", message: `Choose another ${existing.type} category` }),
+        );
+      }
+    } else if (inUse) {
+      return yield* Effect.fail(
+        new ValidationError({
+          field: "reassignTo",
+          message: "This category is used by transactions. Choose a category to move them to.",
+        }),
+      );
+    }
+
+    yield* sql
+      .withTransaction(
+        Effect.gen(function* () {
+          if (reassignTo) {
+            yield* sql`UPDATE transactions SET category_id = ${reassignTo}, updated_at = NOW() WHERE user_id = ${userId} AND category_id = ${categoryId}`;
+            yield* sql`UPDATE subscriptions SET category_id = ${reassignTo}, updated_at = NOW() WHERE user_id = ${userId} AND category_id = ${categoryId}`;
+            yield* sql`UPDATE quick_add_templates SET category_id = ${reassignTo}, updated_at = NOW() WHERE user_id = ${userId} AND category_id = ${categoryId}`;
+          }
+          yield* sql`DELETE FROM categories WHERE id = ${categoryId} AND user_id = ${userId}`;
+        }),
+      )
+      .pipe(
+        Effect.mapError(
+          (e) => new DatabaseError({ operation: "deleteCategory", message: String(e) }),
+        ),
+      );
 
     yield* createActivity({
       userId,
@@ -217,6 +269,21 @@ export const deleteCategory = (userId: UserId, categoryId: CategoryId) =>
     return { success: true };
   });
 
+export const reorderCategories = (userId: UserId, ids: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const sql = yield* PgClient.PgClient;
+    yield* sql
+      .withTransaction(
+        Effect.gen(function* () {
+          for (const [index, id] of ids.entries()) {
+            yield* sql`UPDATE categories SET sort_order = ${index} WHERE id = ${id} AND user_id = ${userId}`;
+          }
+        }),
+      )
+      .pipe(Effect.mapError((e) => new DatabaseError({ operation: "reorderCategories", message: String(e) })));
+    return yield* listCategories(userId);
+  });
+
 export const getCategoriesByType = (userId: UserId, type: "expense" | "income") =>
   Effect.gen(function* () {
     const sql = yield* PgClient.PgClient;
@@ -224,7 +291,7 @@ export const getCategoriesByType = (userId: UserId, type: "expense" | "income") 
     const rows = yield* sql`
 			SELECT * FROM categories
 			WHERE user_id = ${userId} AND type = ${type}
-			ORDER BY is_default DESC, name ASC
+			ORDER BY sort_order ASC, is_default DESC, name ASC
 		`.pipe(
       Effect.mapError(
         (e) => new DatabaseError({ operation: "getCategoriesByType", message: String(e) }),

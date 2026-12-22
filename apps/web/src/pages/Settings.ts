@@ -66,6 +66,7 @@ const Message = UiSchema.TaggedEnum({
 	SettingsFailed: { message: Schema.String },
 	ThemeChanged: { theme: Schema.String },
 	ThemeSynced: { theme: Schema.String },
+	PreferenceChanged: { name: Schema.String, value: Schema.String },
 })
 type Message = typeof Message.Type
 
@@ -313,6 +314,89 @@ const dateRanges = [
 	{ value: "90", label: "Last 90 days" },
 ]
 
+const weekdayOptions = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map(
+	(label, index) => ({ value: String(index), label }),
+)
+
+const ordinal = (day: number): string => {
+	const suffix = day % 10 === 1 && day !== 11 ? "st" : day % 10 === 2 && day !== 12 ? "nd" : day % 10 === 3 && day !== 13 ? "rd" : "th"
+	return `${day}${suffix}`
+}
+
+const monthStartOptions = [
+	...Array.from({ length: 28 }, (_, index) => ({ value: String(index + 1), label: ordinal(index + 1) })),
+	{ value: "31", label: "Last day of month" },
+]
+
+const booleanPreferences = new Set([
+	"showCents",
+	"showSign",
+	"privacyMode",
+	"calculatorEnabled",
+	"incomeTracking",
+	"noteSuggestions",
+	"dailyCheckIn",
+])
+const numberPreferences = new Set([
+	"firstWeekday",
+	"firstDayOfMonth",
+	"dailyCheckInHour",
+	"upcomingChargeDays",
+])
+
+const preferenceUpdate = (
+	name: string,
+	value: string,
+): { input: UpdateUserSettingsInput; message: string } | null => {
+	if (booleanPreferences.has(name)) return { input: { [name]: value === "true" }, message: "Preference updated" }
+	if (numberPreferences.has(name)) return { input: { [name]: numberFrom(value) }, message: "Preference updated" }
+	if (name === "goalReminderDay") {
+		return { input: { goalReminderDay: value === "" ? null : numberFrom(value) }, message: "Goal reminder updated" }
+	}
+	if (name === "numberEntry") {
+		return { input: { numberEntry: value === "pre-dotted" ? "pre-dotted" : "standard" }, message: "Number entry updated" }
+	}
+	return null
+}
+
+const preferenceRow = (
+	h: Html.H<Message>,
+	options: {
+		name: string
+		label: string
+		value: string
+		options?: ReadonlyArray<{ value: string; label: string }>
+		checked?: boolean
+		description?: string
+	},
+) =>
+	h.div
+		.class("flex items-center justify-between gap-4")
+		.children(
+			options.checked === undefined
+				? [
+						Label(h, { for: options.name }, [options.label]),
+						h.div.class("w-[200px]").children(
+							NativeSelect(h, {
+								name: options.name,
+								value: options.value,
+								options: options.options ?? [],
+								onChange: (value) => Message.PreferenceChanged({ name: options.name, value }),
+							}),
+						),
+					]
+				: [
+						CheckboxView(h, {
+							key: options.name,
+							checked: options.checked,
+							label: options.label,
+							description: options.description,
+							onToggle: (checked) =>
+								Message.PreferenceChanged({ name: options.name, value: String(checked) }),
+						}),
+					],
+		)
+
 const asTheme = (value: string): ThemePreference =>
 	value === "light" || value === "dark" ? value : "system"
 
@@ -420,6 +504,11 @@ export const SettingsPage = Html.component({
 		ThemeChanged: ($, { theme }) =>
 			$.evolve({ theme: asTheme(theme) }).run(ApplyTheme.make({ theme })),
 		ThemeSynced: ($, { theme }) => $.evolve({ theme: asTheme(theme) }),
+		PreferenceChanged: ($, { name, value }) => {
+			const change = preferenceUpdate(name, value)
+			if (!change) return $.model
+			return $.run(Save.make({ input: change.input, message: change.message }))
+		},
 	},
 	subscriptions: () => [
 		Subscription.make(
@@ -574,6 +663,86 @@ export const SettingsPage = Html.component({
 			settingsCard(
 				h,
 				{
+					icon: "calendar",
+					title: "Time Frames",
+					description: "Choose when weeks and months start for Insights and budgets",
+				},
+				[
+					preferenceRow(h, {
+						name: "firstWeekday",
+						label: "Start of Week",
+						value: String(settings.firstWeekday ?? 1),
+						options: weekdayOptions,
+					}),
+					preferenceRow(h, {
+						name: "firstDayOfMonth",
+						label: "Start of Month",
+						value: String(settings.firstDayOfMonth ?? 1),
+						options: monthStartOptions,
+					}),
+				],
+			),
+			settingsCard(
+				h,
+				{
+					icon: "currency-dollar",
+					title: "Number Entry and Display",
+					description: "Choose how amounts are entered and shown",
+				},
+				[
+					preferenceRow(h, {
+						name: "numberEntry",
+						label: "Number Entry",
+						value: settings.numberEntry ?? "standard",
+						options: [
+							{ value: "standard", label: "Standard" },
+							{ value: "pre-dotted", label: "Pre-dotted (cents shift in)" },
+						],
+					}),
+					preferenceRow(h, {
+						name: "calculatorEnabled",
+						label: "Calculator",
+						description: "Evaluate expressions such as 12 + 4.50 in amount fields",
+						value: "",
+						checked: settings.calculatorEnabled === true,
+					}),
+					preferenceRow(h, {
+						name: "showCents",
+						label: "Display Cents",
+						value: "",
+						checked: settings.showCents !== false,
+					}),
+					preferenceRow(h, {
+						name: "showSign",
+						label: "Display +/- Symbol",
+						value: "",
+						checked: settings.showSign !== false,
+					}),
+					preferenceRow(h, {
+						name: "privacyMode",
+						label: "Hide Amounts",
+						description: "Replace amounts with dots until you turn this off",
+						value: "",
+						checked: settings.privacyMode === true,
+					}),
+					preferenceRow(h, {
+						name: "incomeTracking",
+						label: "Income Tracking",
+						value: "",
+						checked: settings.incomeTracking !== false,
+					}),
+					preferenceRow(h, {
+						name: "noteSuggestions",
+						label: "Note Suggestions",
+						description: "Suggest past transactions while you add a new one",
+						value: "",
+						checked: settings.noteSuggestions !== false,
+					}),
+				],
+			),
+			settingsCard(
+				h,
+				{
 					icon: "bell",
 					title: "Notifications",
 					description: "Manage how you receive notifications",
@@ -600,6 +769,66 @@ export const SettingsPage = Html.component({
 								description: "Receive important updates via email",
 								onToggle: (checked) => Message.EmailChanged({ checked }),
 							}),
+						),
+					preferenceRow(h, {
+						name: "dailyCheckIn",
+						label: "Daily Check-in",
+						description: "A daily reminder to log your spending",
+						value: "",
+						checked: settings.dailyCheckIn === true,
+					}),
+					preferenceRow(h, {
+						name: "dailyCheckInHour",
+						label: "Check-in Time",
+						value: String(settings.dailyCheckInHour ?? 20),
+						options: Array.from({ length: 24 }, (_, hour) => ({
+							value: String(hour),
+							label: `${String(hour).padStart(2, "0")}:00 UTC`,
+						})),
+					}),
+					preferenceRow(h, {
+						name: "upcomingChargeDays",
+						label: "Upcoming Charges Alert",
+						value: String(settings.upcomingChargeDays ?? 3),
+						options: [
+							{ value: "0", label: "Off" },
+							...Array.from({ length: 7 }, (_, index) => ({
+								value: String(index + 1),
+								label: `${index + 1} day${index === 0 ? "" : "s"} ahead`,
+							})),
+						],
+					}),
+					preferenceRow(h, {
+						name: "goalReminderDay",
+						label: "Goal and Debt Reminder",
+						value: settings.goalReminderDay == null ? "" : String(settings.goalReminderDay),
+						options: [
+							{ value: "", label: "Off" },
+							...Array.from({ length: 28 }, (_, index) => ({
+								value: String(index + 1),
+								label: `Day ${index + 1} of each month`,
+							})),
+						],
+					}),
+				],
+			),
+			settingsCard(
+				h,
+				{
+					icon: "tag",
+					title: "Categories and Quick Add",
+					description: "Manage categories, emoji, colours and one-tap templates",
+				},
+				[
+					h.div
+						.class("flex flex-wrap gap-2")
+						.children(
+							h.a
+								.attrs({ href: "/categories", class: "inline-flex min-h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted" })
+								.children("Manage categories"),
+							h.a
+								.attrs({ href: "/quick-add", class: "inline-flex min-h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted" })
+								.children("Manage Quick Add"),
 						),
 				],
 			),

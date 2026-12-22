@@ -7,6 +7,8 @@ import { processSubscriptionRenewals } from "./subscription-renewals.js";
 import { processExchangeRatesRefresh } from "./exchange-rates.js";
 import { processInvestmentSnapshots } from "./investment-snapshots.js";
 import { processNotificationCleanup } from "./notification-cleanup.js";
+import { processBudgetAlerts } from "./budgets.js";
+import { processReminders } from "./reminders.js";
 
 type CronType =
   | "subscription-renewals"
@@ -80,7 +82,13 @@ export const dispatchCronJob = (
     const result = yield* (() => {
       switch (cronType) {
         case "subscription-renewals":
-          return runJob(processSubscriptionRenewals);
+          return runJob(
+            Effect.all({
+              subscriptions: processSubscriptionRenewals,
+              budgets: processBudgetAlerts,
+              reminders: processReminders,
+            }),
+          );
         case "exchange-rates":
           return runJob(processExchangeRatesRefresh);
         case "investment-snapshots":

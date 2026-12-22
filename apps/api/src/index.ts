@@ -50,6 +50,10 @@ import * as ExchangeRatesRoutes from "./routes/exchange-rates.js";
 import * as ActivitiesRoutes from "./routes/activities.js";
 import * as DashboardRoutes from "./routes/dashboard.js";
 import * as DataRoutes from "./routes/data.js";
+import * as InsightsRoutes from "./routes/insights.js";
+import * as BudgetsRoutes from "./routes/budgets.js";
+import * as QuickAddRoutes from "./routes/quick-add.js";
+import * as AiRoutes from "./routes/ai.js";
 import { dispatchCronJob } from "./cron/index.js";
 import {
   UnauthorizedError,
@@ -110,6 +114,7 @@ interface Env {
   ASSETS?: Fetcher;
   ELECTRIC_SYNC?: Fetcher;
   ELECTRIC_SYNC_URL?: string;
+  AI?: AiRoutes.AiBinding;
 }
 
 function getOrigin(request: Request, env: Env): string {
@@ -341,13 +346,15 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     if (resource === "categories") {
       const userId = yield* requireAuth();
       if (method === "GET" && !id) return yield* CategoriesRoutes.handleListCategories(userId, url);
+      if (method === "PUT" && id === "order")
+        return yield* CategoriesRoutes.handleReorderCategories(userId, request);
       if (method === "GET" && id) return yield* CategoriesRoutes.handleGetCategory(userId, id);
       if (method === "POST" && !id)
         return yield* CategoriesRoutes.handleCreateCategory(userId, request);
       if (method === "PUT" && id)
         return yield* CategoriesRoutes.handleUpdateCategory(userId, id, request);
       if (method === "DELETE" && id)
-        return yield* CategoriesRoutes.handleDeleteCategory(userId, id);
+        return yield* CategoriesRoutes.handleDeleteCategory(userId, id, url);
     }
 
     if (resource === "accounts") {
@@ -548,6 +555,42 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         );
       if (method === "GET" && id === "export") return yield* DataRoutes.handleExportData(userId);
       if (method === "DELETE" && !id) return yield* DataRoutes.handleEraseData(userId);
+    }
+
+    if (resource === "insights") {
+      const userId = yield* requireAuth();
+      if (method === "GET" && id === "cashflow")
+        return yield* InsightsRoutes.handleGetInsightsCashflow(userId, url);
+      if (method === "GET" && !id) return yield* InsightsRoutes.handleGetInsights(userId, url);
+    }
+
+    if (resource === "budgets") {
+      const userId = yield* requireAuth();
+      if (method === "GET" && id === "status")
+        return yield* BudgetsRoutes.handleGetBudgetStatus(userId, url);
+      if (method === "PUT" && id === "order")
+        return yield* BudgetsRoutes.handleReorderBudgets(userId, request);
+      if (method === "GET" && !id) return yield* BudgetsRoutes.handleListBudgets(userId);
+      if (method === "POST" && !id) return yield* BudgetsRoutes.handleCreateBudget(userId, request);
+      if (method === "PUT" && id) return yield* BudgetsRoutes.handleUpdateBudget(userId, id, request);
+      if (method === "DELETE" && id) return yield* BudgetsRoutes.handleDeleteBudget(userId, id);
+    }
+
+    if (resource === "quick-add") {
+      const userId = yield* requireAuth();
+      if (method === "GET" && !id) return yield* QuickAddRoutes.handleListTemplates(userId);
+      if (method === "POST" && !id) return yield* QuickAddRoutes.handleCreateTemplate(userId, request);
+      if (method === "POST" && id && action === "log")
+        return yield* QuickAddRoutes.handleLogTemplate(userId, id);
+      if (method === "PUT" && id) return yield* QuickAddRoutes.handleUpdateTemplate(userId, id, request);
+      if (method === "DELETE" && id) return yield* QuickAddRoutes.handleDeleteTemplate(userId, id);
+    }
+
+    if (resource === "ai") {
+      const userId = yield* requireAuth();
+      if (method === "POST" && id === "receipt") return yield* AiRoutes.handleScanReceipt(userId, request, env.AI);
+      if (method === "POST" && id === "categorize")
+        return yield* AiRoutes.handleCategorize(userId, request, env.AI);
     }
 
     if (resource === "dashboard") {

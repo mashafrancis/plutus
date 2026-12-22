@@ -22,6 +22,7 @@ const mapRow = (row: object): Subscription => {
 		amount: Number(r.amount),
 		currency: r.currency as string,
 		frequency: r.frequency as Subscription["frequency"],
+		intervalCount: Math.max(1, Number(r.interval_count ?? 1)),
 		startDate: new Date(r.start_date as string),
 		nextRenewalDate: new Date(r.next_renewal_date as string),
 		status: r.status as Subscription["status"],
@@ -81,12 +82,12 @@ export const createSubscription = (userId: UserId, input: CreateSubscriptionInpu
 			INSERT INTO subscriptions (
 				id, user_id, name, account_id, category_id, amount, currency,
 				frequency, start_date, next_renewal_date, status, description,
-				notify_days_before, auto_renew, created_at, updated_at
+				notify_days_before, auto_renew, interval_count, created_at, updated_at
 			)
 			VALUES (
 				${id}, ${userId}, ${input.name}, ${input.accountId}, ${input.categoryId}, ${input.amount}, ${input.currency},
 				${input.frequency}, ${input.startDate}, ${input.nextRenewalDate}, ${input.status ?? "active"}, ${input.description ?? null},
-				${input.notifyDaysBefore ?? 3}, ${input.autoRenew ?? true}, ${now}, ${now}
+				${input.notifyDaysBefore ?? 3}, ${input.autoRenew ?? true}, ${input.intervalCount ?? 1}, ${now}, ${now}
 			)
 			RETURNING *
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "createSubscription", message: String(e) })))
@@ -124,6 +125,7 @@ export const updateSubscription = (userId: UserId, subscriptionId: SubscriptionI
 			description: "description",
 			notifyDaysBefore: "notify_days_before",
 			autoRenew: "auto_renew",
+			intervalCount: "interval_count",
 		})
 
 		if (Object.keys(changes).length === 0) {
@@ -219,7 +221,7 @@ export const getSubscriptionsSummary = (userId: UserId) =>
 					WHEN 'quarterly' THEN amount / 3
 					WHEN 'yearly' THEN amount / 12
 					WHEN 'once' THEN 0
-				END
+				END / GREATEST(COALESCE(interval_count, 1), 1)
 			) as monthly_total
 			FROM subscriptions
 			WHERE user_id = ${userId} AND status = 'active'
@@ -234,7 +236,7 @@ export const getSubscriptionsSummary = (userId: UserId) =>
 					WHEN 'quarterly' THEN amount * 4
 					WHEN 'yearly' THEN amount
 					WHEN 'once' THEN 0
-				END
+				END / GREATEST(COALESCE(interval_count, 1), 1)
 			) as yearly_total
 			FROM subscriptions
 			WHERE user_id = ${userId} AND status = 'active'
@@ -267,7 +269,7 @@ export const advanceNextRenewalDate = (subscriptionId: SubscriptionId, frequency
 
 		yield* sql`
 			UPDATE subscriptions
-			SET next_renewal_date = next_renewal_date + ${intervalMap[frequency]}::interval,
+			SET next_renewal_date = next_renewal_date + (${intervalMap[frequency]}::interval * GREATEST(COALESCE(interval_count, 1), 1)),
 				updated_at = ${new Date().toISOString()}
 			WHERE id = ${subscriptionId}
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "advanceNextRenewalDate", message: String(e) })))

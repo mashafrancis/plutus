@@ -82,7 +82,10 @@ export const categories = {
 		api<{ category: Category }>("/categories", { method: "POST", body: input }),
 	update: (id: string, input: UpdateCategoryInput) =>
 		api<{ category: Category }>(`/categories/${id}`, { method: "PUT", body: input }),
-	delete: (id: string) => api<{ success: boolean }>(`/categories/${id}`, { method: "DELETE" }),
+	delete: (id: string, reassignTo?: string) =>
+		api<{ success: boolean }>(`/categories/${id}`, { method: "DELETE", params: { reassignTo } }),
+	reorder: (ids: string[]) =>
+		api<{ categories: Category[] }>("/categories/order", { method: "PUT", body: { ids } }),
 }
 
 export const accounts = {
@@ -246,6 +249,262 @@ export const activities = {
 	summary: (days = 7) => api<{ summary: ActivitySummary[] }>("/activities/summary", { params: { days } }),
 }
 
+export interface InsightsBucket {
+	start: string
+	end: string
+	label: string
+	unit: "day" | "week" | "month" | "year"
+	value: number
+}
+
+export interface InsightsTotals {
+	spent: number
+	income: number
+	transfers: number
+	transfersIn: number
+	transfersOut: number
+	net: number
+}
+
+export interface InsightsCategory {
+	categoryId: string
+	name: string
+	icon: string
+	color: string
+	amount: number
+	percentage: number
+	count: number
+	previousAmount: number
+	changePercent: number | null
+	buckets: InsightsBucket[]
+}
+
+export interface GoalPace {
+	id: string
+	name: string
+	kind: "savings" | "debt"
+	status: "On track" | "Behind" | "Not started" | "Paused" | "Overdue" | "Reached" | "Paid off"
+	progress: number
+	monthlyNeeded: number | null
+	monthsDifference: number | null
+	targetAmount: number
+	currentAmount: number
+}
+
+export interface Insights {
+	currency: string
+	period: { kind: PeriodKind; start: string; end: string; title: string; isCurrent: boolean }
+	previousPeriod: { start: string; end: string; title: string }
+	view: "expense" | "income" | "transfer"
+	accountId: string | null
+	totals: InsightsTotals
+	previousTotals: InsightsTotals
+	comparison: {
+		compares: boolean
+		current: number
+		previous: number
+		percent: number | null
+		previousLabel: string
+	}
+	buckets: InsightsBucket[]
+	average: number
+	averageUnit: string
+	forecast: number | null
+	categories: InsightsCategory[]
+	byAccount: { accountId: string; name: string; amount: number; percentage: number; count: number }[]
+	largest: {
+		id: string
+		description: string
+		amount: number
+		date: string
+		categoryName: string
+		categoryIcon: string
+		accountName: string
+	}[]
+	recurring: {
+		items: {
+			id: string
+			name: string
+			amount: number
+			frequency: string
+			intervalCount: number
+			monthly: number
+			yearly: number
+			nextRenewalDate: string
+		}[]
+		monthly: number
+		yearly: number
+	}
+	transfers: {
+		buckets: { start: string; end: string; label: string; incoming: number; outgoing: number }[]
+		list: { id: string; description: string; amount: number; date: string; from: string; to: string | null }[]
+	}
+	netWorth: { current: number; start: number; change: number; series: number[]; previousSeries: number[] }
+	savingsRate: number | null
+	setAside: { amount: number; percentOfIncome: number | null }
+	pace: GoalPace[]
+}
+
+export type PeriodKind = "day" | "week" | "month" | "quarter" | "year" | "custom"
+
+export interface InsightsParams {
+	kind: PeriodKind
+	anchor?: string
+	end?: string
+	accountId?: string
+	view?: "expense" | "income" | "transfer"
+}
+
+const localToday = (): string => {
+	const now = new Date()
+	return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
+}
+
+export const insights = {
+	get: (params: InsightsParams) =>
+		api<{ insights: Insights }>("/insights", {
+			params: {
+				...params,
+				today: localToday(),
+				tzOffset: new Date().getTimezoneOffset(),
+			},
+		}),
+	cashflow: (params: { kind: PeriodKind; anchor?: string; accountId?: string; periods?: number }) =>
+		api<{
+			cashflow: {
+				currency: string
+				points: { start: string; end: string; label: string; income: number; spent: number; net: number }[]
+			}
+		}>("/insights/cashflow", {
+			params: { ...params, today: localToday(), tzOffset: new Date().getTimezoneOffset() },
+		}),
+}
+
+export type BudgetPeriod = "day" | "week" | "month" | "year"
+
+export interface Budget {
+	id: string
+	categoryId: string | null
+	amount: number
+	currency: string
+	period: BudgetPeriod
+	resetAnchor: string
+	accountIds: string[] | null
+	rolloverEnabled: boolean
+	rolloverBalance: number
+	rolloverAnchor: string | null
+	sortOrder: number
+}
+
+export interface BudgetInput {
+	categoryId?: string | null
+	amount?: number
+	currency?: string
+	period?: BudgetPeriod
+	resetAnchor?: string
+	accountIds?: string[] | null
+	rolloverEnabled?: boolean
+	sortOrder?: number
+}
+
+export interface BudgetStatus {
+	budget: Budget
+	category: { id: string; name: string; icon: string; color: string } | null
+	currency: string
+	periodStart: string
+	periodEnd: string
+	limit: number
+	baseAmount: number
+	carryIn: number | null
+	spent: number
+	remaining: number
+	share: number
+	elapsed: number
+	daysLeft: number
+	dailyAllowance: number
+	forecast: number
+	status: "onTrack" | "abovePace" | "nearLimit" | "over" | "ended" | "fresh"
+	daily: { date: string; spent: number; cumulative: number }[]
+	history: { start: string; end: string; limit: number; spent: number; over: boolean }[]
+}
+
+const tzParams = () => {
+	const now = new Date()
+	return {
+		today: new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10),
+		tzOffset: now.getTimezoneOffset(),
+	}
+}
+
+export const budgets = {
+	list: () => api<{ budgets: Budget[] }>("/budgets"),
+	status: (anchor?: string) =>
+		api<{ currency: string; budgets: BudgetStatus[] }>("/budgets/status", {
+			params: { ...tzParams(), anchor },
+		}),
+	create: (input: BudgetInput) =>
+		api<{ budget: Budget }>(`/budgets?tzOffset=${new Date().getTimezoneOffset()}&today=${tzParams().today}`, {
+			method: "POST",
+			body: input,
+		}),
+	update: (id: string, input: BudgetInput) =>
+		api<{ budget: Budget }>(`/budgets/${id}?tzOffset=${new Date().getTimezoneOffset()}&today=${tzParams().today}`, {
+			method: "PUT",
+			body: input,
+		}),
+	delete: (id: string) => api<{ success: boolean }>(`/budgets/${id}`, { method: "DELETE" }),
+	reorder: (ids: string[]) => api<{ budgets: Budget[] }>("/budgets/order", { method: "PUT", body: { ids } }),
+}
+
+export interface QuickAddTemplate {
+	id: string
+	name: string
+	accountId: string
+	categoryId: string
+	type: "expense" | "income" | "transfer"
+	amount: number
+	currency: string
+	note: string | null
+	sortOrder: number
+}
+
+export interface QuickAddInput {
+	name?: string
+	accountId?: string
+	categoryId?: string
+	type?: "expense" | "income"
+	amount?: number
+	currency?: string
+	note?: string | null
+	sortOrder?: number
+}
+
+export const quickAdd = {
+	list: () => api<{ templates: QuickAddTemplate[] }>("/quick-add"),
+	create: (input: QuickAddInput) =>
+		api<{ template: QuickAddTemplate }>("/quick-add", { method: "POST", body: input }),
+	update: (id: string, input: QuickAddInput) =>
+		api<{ template: QuickAddTemplate }>(`/quick-add/${id}`, { method: "PUT", body: input }),
+	delete: (id: string) => api<{ success: boolean }>(`/quick-add/${id}`, { method: "DELETE" }),
+	log: (id: string) => api<{ transaction: Transaction }>(`/quick-add/${id}/log`, { method: "POST" }),
+}
+
+export const ai = {
+	categorize: (description: string, type: "expense" | "income") =>
+		api<{ categoryId: string | null; source: string }>("/ai/categorize", {
+			method: "POST",
+			body: { description, type },
+		}),
+	receipt: (image: string, type: "expense" | "income") =>
+		api<{
+			available: boolean
+			merchant: string
+			amount: number | null
+			date: string | null
+			categoryId: string | null
+		}>("/ai/receipt", { method: "POST", body: { image, type } }),
+}
+
 export const dashboard = {
 	summary: (dateRange = 30) => api<{ summary: DashboardSummary }>("/dashboard/summary", { params: { dateRange } }),
 	charts: (dateRange = 30) => api<{ charts: DashboardCharts }>("/dashboard/charts", { params: { dateRange } }),
@@ -260,6 +519,7 @@ export interface Category {
 	color: string
 	type: "expense" | "income"
 	isDefault: boolean
+	sortOrder?: number
 }
 
 export interface CreateCategoryInput {
@@ -365,6 +625,7 @@ export interface UpdateTransactionInput {
 	description?: string
 	date?: string
 	notes?: string | null
+	toAccountId?: string | null
 }
 
 export interface TransactionsSummary {
@@ -406,6 +667,7 @@ export interface Subscription {
 	description: string | null
 	notifyDaysBefore: number
 	autoRenew: boolean
+	intervalCount?: number
 }
 
 export interface CreateSubscriptionInput {
@@ -421,6 +683,7 @@ export interface CreateSubscriptionInput {
 	description?: string | null
 	notifyDaysBefore?: number
 	autoRenew?: boolean
+	intervalCount?: number
 }
 
 export interface UpdateSubscriptionInput {
@@ -435,6 +698,7 @@ export interface UpdateSubscriptionInput {
 	description?: string | null
 	notifyDaysBefore?: number
 	autoRenew?: boolean
+	intervalCount?: number
 }
 
 export interface SubscriptionsSummary {
@@ -524,6 +788,11 @@ export interface Goal {
 	icon: string | null
 	color: string | null
 	isCompleted: boolean
+	kind?: "savings" | "debt"
+	interestRate?: number | null
+	monthlyAmount?: number | null
+	paused?: boolean
+	createdAt?: string
 }
 
 export interface CreateGoalInput {
@@ -535,6 +804,10 @@ export interface CreateGoalInput {
 	accountId?: string | null
 	icon?: string | null
 	color?: string | null
+	kind?: "savings" | "debt"
+	interestRate?: number | null
+	monthlyAmount?: number | null
+	paused?: boolean
 }
 
 export interface UpdateGoalInput {
@@ -547,6 +820,10 @@ export interface UpdateGoalInput {
 	icon?: string | null
 	color?: string | null
 	isCompleted?: boolean
+	kind?: "savings" | "debt"
+	interestRate?: number | null
+	monthlyAmount?: number | null
+	paused?: boolean
 }
 
 export interface GoalsSummary {
@@ -577,6 +854,19 @@ export interface UserSettings {
 	dashboardDateRange: number
 	onboardingCompleted: boolean
 	onboardingStep: number
+	firstWeekday?: number
+	firstDayOfMonth?: number
+	showCents?: boolean
+	showSign?: boolean
+	privacyMode?: boolean
+	numberEntry?: "standard" | "pre-dotted"
+	calculatorEnabled?: boolean
+	incomeTracking?: boolean
+	noteSuggestions?: boolean
+	dailyCheckIn?: boolean
+	dailyCheckInHour?: number
+	upcomingChargeDays?: number
+	goalReminderDay?: number | null
 }
 
 export interface UpdateUserSettingsInput {
@@ -587,6 +877,19 @@ export interface UpdateUserSettingsInput {
 	dashboardDateRange?: number
 	onboardingCompleted?: boolean
 	onboardingStep?: number
+	firstWeekday?: number
+	firstDayOfMonth?: number
+	showCents?: boolean
+	showSign?: boolean
+	privacyMode?: boolean
+	numberEntry?: "standard" | "pre-dotted"
+	calculatorEnabled?: boolean
+	incomeTracking?: boolean
+	noteSuggestions?: boolean
+	dailyCheckIn?: boolean
+	dailyCheckInHour?: number
+	upcomingChargeDays?: number
+	goalReminderDay?: number | null
 }
 
 export interface Notification {
@@ -634,6 +937,10 @@ export interface DashboardSummary {
 	netWorthChangePercent: number
 	totalIncome: number
 	totalExpenses: number
+	previousIncome?: number
+	previousExpenses?: number
+	incomeChangePercent?: number | null
+	expenseChangePercent?: number | null
 	totalSavings: number
 	totalInvestments: number
 	upcomingSubscriptions: number

@@ -15,5 +15,25 @@
   ],
   "theme_color": "#ffffff",
   "background_color": "#ffffff",
-  "display": "standalone"
+  "display": "standalone",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "id": "/",
+  "shortcuts": [
+    {
+      "name": "New expense",
+      "url": "/transactions?new=expense",
+      "icons": [{ "src": "/android-chrome-192x192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Insights",
+      "url": "/insights",
+      "icons": [{ "src": "/android-chrome-192x192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Budgets",
+      "url": "/budgets",
+      "icons": [{ "src": "/android-chrome-192x192.png", "sizes": "192x192" }]
+    }
+  ]
 }

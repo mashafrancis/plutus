@@ -103,6 +103,7 @@ const initialForm = (): Form => ({
 	categoryId: "",
 	amount: "",
 	frequency: "monthly",
+	intervalCount: "1",
 	currency: "",
 	startDate: todayInput(),
 })
@@ -166,6 +167,7 @@ const Save = Command.make(
 					nextRenewalDate: new Date(start).toISOString(),
 					status: "active",
 					description: null,
+					intervalCount: frequency === "once" ? 1 : Math.min(30, Math.max(1, Math.round(numberFrom(form.intervalCount ?? "1")) || 1)),
 				})
 				return Message.Saved()
 			} catch (error) {
@@ -402,7 +404,19 @@ export const SubscriptionsPage = Html.component({
 																.children(
 																	subscription.frequency === "once"
 																		? `${formatCurrency(subscription.amount, subscription.currency)} · one-time`
-																		: `${formatCurrency(subscription.amount, subscription.currency)} / ${subscription.frequency}`,
+																		: `${formatCurrency(subscription.amount, subscription.currency)} / ${
+																				(subscription.intervalCount ?? 1) > 1
+																					? `every ${subscription.intervalCount} ${
+																							{
+																								daily: "days",
+																								weekly: "weeks",
+																								monthly: "months",
+																								quarterly: "quarters",
+																								yearly: "years",
+																							}[subscription.frequency]
+																						}`
+																					: subscription.frequency
+																			}`,
 																),
 															subscription.frequency === "once"
 																? h.p
@@ -537,6 +551,16 @@ export const SubscriptionsPage = Html.component({
 									onChange: (value) => Message.FieldChanged({ name: "frequency", value }),
 								})),
 							),
+						model.form.frequency === "once"
+							? null
+							: Field(h, { label: "Repeat every", for: "intervalCount" }, Input(h, {
+									name: "intervalCount",
+									type: "number",
+									min: "1",
+									step: "1",
+									value: model.form.intervalCount ?? "1",
+									onInput: (value) => Message.FieldChanged({ name: "intervalCount", value }),
+								})),
 						Field(h, { label: "Start Date", for: "startDate" }, Input(h, {
 							name: "startDate",
 							type: "date",

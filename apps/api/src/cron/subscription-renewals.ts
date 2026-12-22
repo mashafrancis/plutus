@@ -23,6 +23,7 @@ interface SubscriptionWithUser {
 	nextRenewalDate: Date
 	autoRenew: boolean
 	notifyDaysBefore: number
+	intervalCount: number
 }
 
 const mapRow = (row: Record<string, unknown>): SubscriptionWithUser => ({
@@ -37,15 +38,20 @@ const mapRow = (row: Record<string, unknown>): SubscriptionWithUser => ({
 	nextRenewalDate: new Date(row.next_renewal_date as string),
 	autoRenew: row.auto_renew as boolean,
 	notifyDaysBefore: Number(row.notify_days_before),
+	intervalCount: Math.min(30, Math.max(1, Math.round(Number(row.interval_count ?? 1)) || 1)),
 })
 
-const getFrequencyInterval = (frequency: Exclude<Subscription["frequency"], "once">): string => {
+export const getFrequencyInterval = (
+	frequency: Exclude<Subscription["frequency"], "once">,
+	intervalCount = 1,
+): string => {
+	const count = Math.min(30, Math.max(1, Math.round(intervalCount) || 1))
 	const intervals: Record<Exclude<Subscription["frequency"], "once">, string> = {
-		daily: "1 day",
-		weekly: "1 week",
-		monthly: "1 month",
-		quarterly: "3 months",
-		yearly: "1 year",
+		daily: `${count} days`,
+		weekly: `${count} weeks`,
+		monthly: `${count} months`,
+		quarterly: `${3 * count} months`,
+		yearly: `${count} years`,
 	}
 	return intervals[frequency]
 }
@@ -134,7 +140,7 @@ export const processSubscriptionRenewals = Effect.gen(function* () {
 				WHERE id = ${sub.id} AND user_id = ${sub.userId}
 			`.pipe(Effect.mapError((e) => new Error(`Failed to end one-time subscription: ${String(e)}`)))
 		} else {
-			const interval = getFrequencyInterval(sub.frequency)
+			const interval = getFrequencyInterval(sub.frequency, sub.intervalCount)
 			yield* sql`
 				UPDATE subscriptions
 				SET next_renewal_date = next_renewal_date + ${interval}::interval,

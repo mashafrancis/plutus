@@ -16,6 +16,10 @@ export const AppRoute = Route.union(
 			params: { accountId: Schema.String },
 		}),
 		Transactions: Route.make("/transactions"),
+		Insights: Route.make("/insights"),
+		Budgets: Route.make("/budgets"),
+		Categories: Route.make("/categories"),
+		QuickAdd: Route.make("/quick-add"),
 		Subscriptions: Route.make("/subscriptions"),
 		Investments: Route.make("/investments"),
 		Goals: Route.make("/goals"),
@@ -43,6 +47,14 @@ export const routeTitle = (route: AppRoute): string => {
 			return "Account"
 		case "Transactions":
 			return "Transactions"
+		case "Insights":
+			return "Insights"
+		case "Budgets":
+			return "Budgets"
+		case "Categories":
+			return "Categories"
+		case "QuickAdd":
+			return "Quick Add"
 		case "Subscriptions":
 			return "Subscriptions"
 		case "Investments":
@@ -61,6 +73,10 @@ const protectedRoutes = new Set<RouteTag>([
 	"Accounts",
 	"AccountDetail",
 	"Transactions",
+	"Insights",
+	"Budgets",
+	"Categories",
+	"QuickAdd",
 	"Subscriptions",
 	"Investments",
 	"Goals",
@@ -76,6 +92,10 @@ export const href = {
 	accounts: AppRoute.Accounts.href(),
 	account: (accountId: string) => AppRoute.AccountDetail.href({ params: { accountId } }),
 	transactions: AppRoute.Transactions.href(),
+	insights: AppRoute.Insights.href(),
+	budgets: AppRoute.Budgets.href(),
+	categories: AppRoute.Categories.href(),
+	quickAdd: AppRoute.QuickAdd.href(),
 	subscriptions: AppRoute.Subscriptions.href(),
 	investments: AppRoute.Investments.href(),
 	goals: AppRoute.Goals.href(),

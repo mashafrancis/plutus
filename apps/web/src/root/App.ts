@@ -4,11 +4,12 @@ import { Html } from "effect/ui/html"
 import {
 	activities,
 	notifications,
+	user,
 	type Activity,
 	type Notification,
 } from "../data/client"
 import { cn } from "../kit/cn"
-import { formatRelativeDate, initialsOf } from "../kit/format"
+import { formatRelativeDate, initialsOf, setAmountPreferences, getAmountPreferences } from "../kit/format"
 import { Icon, type IconName } from "../kit/Icon"
 import { Logo } from "../kit/Logo"
 import { Button, buttonClass } from "../kit/primitives/Button"
@@ -27,6 +28,10 @@ import { NotFoundPage } from "../pages/NotFound"
 import { SettingsPage } from "../pages/Settings"
 import { SubscriptionsPage } from "../pages/Subscriptions"
 import { TransactionsPage } from "../pages/Transactions"
+import { InsightsPage } from "../pages/Insights"
+import { BudgetsPage } from "../pages/Budgets"
+import { CategoriesPage } from "../pages/Categories"
+import { QuickAddPage } from "../pages/QuickAdd"
 import { fetchCurrentUser, signOut } from "../platform/auth"
 import {
 	applyTheme,
@@ -37,6 +42,7 @@ import {
 	type ThemePreference,
 } from "../platform/theme"
 import { AppRoute, href, isAuthRequired, routeTitle, type RouteTag } from "../route"
+import { SHORTCUT_EVENT, SHORTCUT_STORAGE } from "../platform/shortcuts"
 import { loadStream, valueOf, type Loaded } from "../pages/data"
 import { AsyncResult } from "effect/reactivity"
 
@@ -63,6 +69,7 @@ const Model = Schema.Struct({
 	themeMenuOpen: Schema.Boolean,
 	theme: Schema.Literals(["light", "dark", "system"]),
 	shell: AsyncResult.Schema({ success: Schema.Unknown, error: Schema.String }),
+	preferencesKey: Schema.String,
 })
 type Model = typeof Model.Type
 
@@ -83,10 +90,13 @@ const Message = UiSchema.TaggedEnum({
 	MarkRead: { id: Schema.String },
 	MarkAllRead: {},
 	DeleteNotification: { id: Schema.String },
+	PreferencesLoaded: { key: Schema.String },
+	ShortcutNewExpense: {},
 })
 type Message = typeof Message.Type
 
 const routeOf = (model: Model): AppRoute => model.route as AppRoute
+
 
 const LoadSession = Command.make("LoadSession", {}, () =>
 	Effect.promise(async () => Message.SessionResolved({ user: await fetchCurrentUser() })),
@@ -174,6 +184,8 @@ const asTheme = (value: string): ThemePreference =>
 const navLinks: ReadonlyArray<{ tag: RouteTag; href: string; label: string; icon: IconName }> = [
 	{ tag: "Dashboard", href: href.dashboard, label: "Dashboard", icon: "chart-line-up" },
 	{ tag: "Transactions", href: href.transactions, label: "Transactions", icon: "receipt" },
+	{ tag: "Insights", href: href.insights, label: "Insights", icon: "chart-bar" },
+	{ tag: "Budgets", href: href.budgets, label: "Budgets", icon: "wallet" },
 	{ tag: "Accounts", href: href.accounts, label: "Accounts", icon: "credit-card" },
 	{ tag: "Subscriptions", href: href.subscriptions, label: "Subscriptions", icon: "credit-card" },
 	{ tag: "Investments", href: href.investments, label: "Investments", icon: "trend-up" },
@@ -280,6 +292,16 @@ const AppComponent = Html.component({
 				route._tag === "Transactions" && signedIn
 					? Component.child(TransactionsPage, { key: "transactions" })
 					: null,
+			insights:
+				route._tag === "Insights" && signedIn ? Component.child(InsightsPage, { key: "insights" }) : null,
+			budgets:
+				route._tag === "Budgets" && signedIn ? Component.child(BudgetsPage, { key: "budgets" }) : null,
+			categories:
+				route._tag === "Categories" && signedIn ? Component.child(CategoriesPage, { key: "categories" }) : null,
+			quickAdd:
+				route._tag === "QuickAdd" && signedIn
+					? Component.child(QuickAddPage, { key: `quick-add-${(model as Model).preferencesKey}` })
+					: null,
 			subscriptions:
 				route._tag === "Subscriptions" && signedIn
 					? Component.child(SubscriptionsPage, { key: "subscriptions" })
@@ -305,6 +327,7 @@ const AppComponent = Html.component({
 			themeMenuOpen: false,
 			theme: readTheme(),
 			shell: AsyncResult.initial<ShellData, string>(true),
+			preferencesKey: "",
 		}).run(LoadSession.make()),
 	update: {
 		Navigated: ($, { route }) => {
@@ -353,6 +376,8 @@ const AppComponent = Html.component({
 		MarkRead: ($, { id }) => $.run(NotificationAction.make({ action: "read", id })),
 		MarkAllRead: ($) => $.run(NotificationAction.make({ action: "all", id: "" })),
 		DeleteNotification: ($, { id }) => $.run(NotificationAction.make({ action: "delete", id })),
+		PreferencesLoaded: ($, { key }) => $.evolve({ preferencesKey: key }),
+		ShortcutNewExpense: ($) => $.run(navigate(AppRoute.Transactions())),
 	},
 	subscriptions: ({ model }) => {
 		const route = routeOf(model)
@@ -377,7 +402,70 @@ const AppComponent = Html.component({
 				),
 			),
 		]
+		list.push(
+			Subscription.make(
+				"keyboard-shortcuts",
+				Stream.callback<Message>((queue) =>
+					Effect.gen(function* () {
+						const onKey = (event: KeyboardEvent) => {
+							if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return
+							const target = event.target as HTMLElement | null
+							const typing =
+								target !== null &&
+								(target.tagName === "INPUT" ||
+									target.tagName === "TEXTAREA" ||
+									target.tagName === "SELECT" ||
+									target.isContentEditable)
+							if (typing) return
+							if (window.location.pathname === "/" || window.location.pathname === "/login") return
+							if (document.querySelector('[role="dialog"]')) return
+							if (event.key === "n" || event.key === "N") {
+								event.preventDefault()
+								if (window.location.pathname === href.transactions) {
+									window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: "new" }))
+									return
+								}
+								sessionStorage.setItem(SHORTCUT_STORAGE, "new")
+								Queue.offerUnsafe(queue, Message.ShortcutNewExpense())
+							} else if (event.key === "/") {
+								event.preventDefault()
+								const search = document.querySelector<HTMLInputElement>('input[name="search"]')
+								if (search) {
+									search.focus()
+									return
+								}
+								if (window.location.pathname === href.transactions) {
+									window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: "search" }))
+									return
+								}
+								sessionStorage.setItem(SHORTCUT_STORAGE, "search")
+								Queue.offerUnsafe(queue, Message.ShortcutNewExpense())
+							}
+						}
+						window.addEventListener("keydown", onKey)
+						yield* Effect.addFinalizer(() => Effect.sync(() => window.removeEventListener("keydown", onKey)))
+					}),
+				),
+			),
+		)
 		if (model.session === "signed-in") {
+			list.push(
+				Subscription.make(
+					"amount-preferences",
+					loadStream(async () => {
+						const { settings } = await user.settings()
+						setAmountPreferences({
+							showCents: settings.showCents,
+							showSign: settings.showSign,
+							privacyMode: settings.privacyMode,
+						})
+						const preferences = getAmountPreferences()
+						return `${preferences.showCents}:${preferences.showSign}:${preferences.privacyMode}`
+					}, ["user_settings"]).pipe(
+						Stream.map((result) => Message.PreferencesLoaded({ key: valueOf(result) ?? "" })),
+					),
+				),
+			)
 			list.push(
 				Subscription.make(
 					"shell-data",
@@ -424,7 +512,15 @@ const AppComponent = Html.component({
 						? h.children.accountDetail()
 						: route._tag === "Transactions"
 							? h.children.transactions()
-							: route._tag === "Subscriptions"
+							: route._tag === "Insights"
+								? h.children.insights()
+								: route._tag === "Budgets"
+									? h.children.budgets()
+									: route._tag === "Categories"
+										? h.children.categories()
+										: route._tag === "QuickAdd"
+											? h.children.quickAdd()
+											: route._tag === "Subscriptions"
 								? h.children.subscriptions()
 								: route._tag === "Investments"
 									? h.children.investments()

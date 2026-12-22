@@ -7,6 +7,8 @@ export interface AreaSeries {
   readonly label: string;
   readonly color?: string;
   readonly values: ReadonlyArray<number>;
+  /** Draws the series as a dashed line without a fill, for comparison with an earlier period. */
+  readonly dashed?: boolean;
 }
 
 export interface AreaChartOptions {
@@ -123,7 +125,7 @@ export const AreaChart = <M>(h: Html.H<M>, options: AreaChartOptions) => {
                 ? ""
                 : `${line} L${round(end.x)},${round(baseline)} L${round(start.x)},${round(baseline)} Z`;
             return h.g.key(series.key).children(
-              area
+              area && !series.dashed
                 ? h.path.attrs({ d: area, fill: `url(#${gradientId(series.key)})`, stroke: "none" })
                 : null,
               points.length === 1
@@ -137,7 +139,9 @@ export const AreaChart = <M>(h: Html.H<M>, options: AreaChartOptions) => {
                     d: line,
                     fill: "none",
                     stroke: color,
-                    "stroke-width": "2",
+                    "stroke-width": series.dashed ? "1.5" : "2",
+                    "stroke-dasharray": series.dashed ? "5 4" : undefined,
+                    opacity: series.dashed ? "0.6" : "1",
                     "stroke-linecap": "round",
                     "stroke-linejoin": "round",
                     "vector-effect": "non-scaling-stroke",

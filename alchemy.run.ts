@@ -120,6 +120,7 @@ export default Alchemy.Stack(
 				GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID ?? "",
 				GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET ?? "",
 				ELECTRIC_SYNC: syncWorker,
+				AI: Cloudflare.Workers.AI(),
 				...(database ? { HYPERDRIVE: database } : {}),
 			},
 		})
