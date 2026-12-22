@@ -48,7 +48,8 @@
     "typescript": "catalog:",
     "ultracite": "catalog:",
     "vite": "catalog:",
-    "vite-plus": "catalog:"
+    "vite-plus": "catalog:",
+    "wrangler": "catalog:"
   },
   "packageManager": "pnpm@12.4.2"
 }
