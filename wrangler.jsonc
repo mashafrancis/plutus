@@ -3,7 +3,7 @@
   "name": "plutus",
   "main": "./worker-stub.js",
   "compatibility_date": "2025-06-01",
-  "compatibility_flags": ["nodejs_compat_v2"],
+  "compatibility_flags": ["nodejs_compat"],
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,
