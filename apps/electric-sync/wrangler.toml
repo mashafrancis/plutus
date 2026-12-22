@@ -9,7 +9,7 @@ ELECTRIC_URL = "http://localhost:3000"
 API_URL = "http://localhost:8787"
 
 [env.production]
-vars = { ENVIRONMENT = "production", ELECTRIC_URL = "https://electric.plutus.money", API_URL = "https://api.plutus.money" }
+vars = { ENVIRONMENT = "production", ELECTRIC_URL = "https://electric.plutus.francismasha.dev", API_URL = "https://plutus.francismasha.dev" }
 
 [env.preview]
 vars = { ENVIRONMENT = "preview" }
