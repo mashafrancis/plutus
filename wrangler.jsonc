@@ -1,19 +1,11 @@
 {
-  "$schema": "./apps/web/node_modules/wrangler/config-schema.json",
+  "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "plutus",
-  "main": "./apps/web/.output/server/index.mjs",
-  "compatibility_date": "2026-03-31",
-  "compatibility_flags": ["nodejs_compat"],
-  "no_bundle": true,
-  "rules": [
-    {
-      "type": "ESModule",
-      "globs": ["**/*.mjs", "**/*.js"]
-    }
-  ],
-  "assets": {
-    "binding": "ASSETS",
-    "directory": "./apps/web/.output/public"
+  "main": "./apps/api/dist/worker.js",
+  "compatibility_date": "2025-06-01",
+  "compatibility_flags": ["nodejs_compat_v2"],
+  "vars": {
+    "ENVIRONMENT": "production"
   },
   "observability": {
     "enabled": true,
@@ -30,7 +22,11 @@
       "head_sampling_rate": 1
     }
   },
-  // Workers Builds runs from the repository root by default. Keep this aligned
-  // with apps/web/wrangler.jsonc so `wrangler preview` can find the built Worker.
-  "previews": {}
+  // Workers Builds runs from the repository root by default.
+  // This config deploys the API worker. The web app is deployed to Vercel as a static SPA.
+  "build": {
+    "command": "cd apps/api && bun run build",
+    "cwd": ".",
+    "watch_dir": "apps/api/src"
+  }
 }
