@@ -27,6 +27,15 @@ import {
 	type ThemePreference,
 } from "../platform/theme"
 import { attempt, errorMessage, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
+import {
+	DataMessage,
+	DataModel,
+	dataActions,
+	dataDialogs,
+	exportMessage,
+	initialDataModel,
+	updateData,
+} from "./SettingsData"
 
 interface SettingsData {
 	readonly settings: UserSettings
@@ -39,10 +48,12 @@ const Model = Schema.Struct({
 	status: Schema.NullOr(Schema.String),
 	statusTone: Schema.Literals(["success", "error"]),
 	detecting: Schema.Boolean,
+	dataTools: DataModel,
 })
 type Model = typeof Model.Type
 
 const Message = UiSchema.TaggedEnum({
+	Data: { message: DataMessage },
 	Loaded: { result: Schema.Unknown },
 	Retry: {},
 	CurrencyChanged: { value: Schema.String },
@@ -174,8 +185,38 @@ export const SettingsPage = Html.component({
 		status: null,
 		statusTone: "success",
 		detecting: false,
+		dataTools: initialDataModel(),
 	}),
 	update: {
+		Data: ($, { message }) => {
+			const settings = valueOf($.model.data as Loaded<SettingsData>)?.settings
+			const result = updateData($.model.dataTools, message, {
+				defaultAccountId: settings?.defaultAccountId ?? null,
+			})
+			const commands = result.commands as ReadonlyArray<never>
+			let next = $.evolve({ dataTools: result.model }).run(...commands)
+			if (message._tag === "ExportFinished") {
+				next = next.evolve({
+					status: exportMessage(message.format, message.count),
+					statusTone: "success",
+				})
+			}
+			if (message._tag === "EraseFinished") {
+				next = next
+					.evolve({ status: "All your data has been erased.", statusTone: "success" })
+					.run(Load.make())
+			}
+			if (message._tag === "ImportFinished") {
+				next = next.evolve({
+					status: `Imported ${message.result.imported} transaction${message.result.imported === 1 ? "" : "s"}.`,
+					statusTone: "success",
+				})
+			}
+			if (message._tag === "DataFailed" && $.model.dataTools.dialog === "none") {
+				next = next.evolve({ status: message.message, statusTone: "error" })
+			}
+			return next
+		},
 		Loaded: ($, { result }) => $.evolve({ data: result as Loaded<SettingsData> }),
 		Retry: ($) => $.evolve({ data: loading<SettingsData>() }).run(Load.make()),
 		CurrencyChanged: ($, { value }) =>
@@ -428,6 +469,16 @@ export const SettingsPage = Html.component({
 						),
 				],
 			),
+			settingsCard(
+				h,
+				{
+					icon: "download",
+					title: "Data",
+					description: "Import, export, or erase your financial data",
+				},
+				[dataActions(h, (message) => Message.Data({ message }))],
+			),
+			...dataDialogs(h, model.dataTools, (message) => Message.Data({ message })),
 		])
 	},
 })

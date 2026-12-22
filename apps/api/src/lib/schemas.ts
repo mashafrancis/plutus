@@ -187,6 +187,28 @@ export const UpdateUserSettingsInput = Schema.Struct({
 })
 export type UpdateUserSettingsInput = typeof UpdateUserSettingsInput.Type
 
+export const ImportDataInput = Schema.Struct({
+	accountId: Schema.String,
+	rows: Schema.Array(
+		Schema.Struct({
+			date: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/)),
+			note: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500)),
+			amount: Schema.Number.check(Schema.isGreaterThan(0), Schema.isFinite()),
+			category: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(255)),
+			type: Schema.Literals(["expense", "income"]),
+		}),
+	).check(Schema.isMinLength(1), Schema.isMaxLength(5000)),
+	subscriptions: Schema.Array(
+		Schema.Struct({
+			name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(255)),
+			amount: Schema.Number.check(Schema.isGreaterThan(0), Schema.isFinite()),
+			frequency: SubscriptionFrequency,
+			rowIndexes: Schema.Array(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+		}),
+	).check(Schema.isMaxLength(500)),
+})
+export type ImportDataInput = typeof ImportDataInput.Type
+
 export const MarkNotificationReadInput = Schema.Struct({
 	notificationIds: Schema.Array(Schema.String),
 })

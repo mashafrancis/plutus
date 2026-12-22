@@ -49,6 +49,7 @@ import * as NotificationsRoutes from "./routes/notifications.js";
 import * as ExchangeRatesRoutes from "./routes/exchange-rates.js";
 import * as ActivitiesRoutes from "./routes/activities.js";
 import * as DashboardRoutes from "./routes/dashboard.js";
+import * as DataRoutes from "./routes/data.js";
 import { dispatchCronJob } from "./cron/index.js";
 import {
   UnauthorizedError,
@@ -537,6 +538,16 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         return yield* ActivitiesRoutes.handleListRecentActivities(userId, url);
       if (method === "GET" && id === "summary")
         return yield* ActivitiesRoutes.handleGetActivitySummary(userId, url);
+    }
+
+    if (resource === "data") {
+      const userId = yield* requireAuth();
+      if (method === "POST" && id === "import")
+        return yield* DataRoutes.handleImportData(userId, request).pipe(
+          Effect.withSpan("data.import", { attributes: { "user.id": userId } }),
+        );
+      if (method === "GET" && id === "export") return yield* DataRoutes.handleExportData(userId);
+      if (method === "DELETE" && !id) return yield* DataRoutes.handleEraseData(userId);
     }
 
     if (resource === "dashboard") {

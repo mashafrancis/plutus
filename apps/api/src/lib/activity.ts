@@ -30,6 +30,7 @@ export type ActivityType =
 	| "category.updated"
 	| "category.deleted"
 	| "settings.updated"
+	| "data.imported"
 	| "profile.updated"
 
 export type EntityType =

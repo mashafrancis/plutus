@@ -164,6 +164,50 @@ export const user = {
 		api<{ settings: UserSettings }>("/user/settings", { method: "PUT", body: input }),
 }
 
+export const data = {
+	import: (input: ImportDataRequest) =>
+		api<{ result: ImportDataResult }>("/data/import", { method: "POST", body: input }),
+	export: () => api<{ transactions: ExportTransaction[] }>("/data/export"),
+	erase: () => api<{ success: boolean }>("/data", { method: "DELETE" }),
+}
+
+export interface ImportDataRequest {
+	accountId: string
+	rows: {
+		date: string
+		note: string
+		amount: number
+		category: string
+		type: "income" | "expense"
+	}[]
+	subscriptions: {
+		name: string
+		amount: number
+		frequency: Subscription["frequency"]
+		rowIndexes: number[]
+	}[]
+}
+
+export interface ImportDataResult {
+	imported: number
+	skipped: number
+	categoriesCreated: number
+	subscriptionsCreated: number
+	subscriptionsMatched: number
+	subscriptionsLinked: number
+}
+
+export interface ExportTransaction {
+	date: string
+	description: string
+	amount: number
+	currency: string
+	category: string
+	type: "expense" | "income" | "transfer"
+	account: string
+	notes: string | null
+}
+
 export const notifications = {
 	list: (unreadOnly = false, limit = 50) =>
 		api<{ notifications: Notification[] }>("/notifications", { params: { unreadOnly, limit } }),
