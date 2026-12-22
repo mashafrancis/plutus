@@ -5,7 +5,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
 
-import { initBrowserObservability } from "@/shared/lib/observability.browser";
+import { initMapleBrowserObservability } from "@/shared/lib/observability.maple.browser";
 
 import { routeTree } from "./routeTree.gen";
 
@@ -44,7 +44,7 @@ export function getRouter() {
   });
 
   if (!router.isServer) {
-    initBrowserObservability();
+    initMapleBrowserObservability();
     Sentry.init({
       dsn: "https://cffb9ca2b0b24bb1bef9ca6d4a038571@o319034.ingest.us.sentry.io/1807584",
       integrations: [
