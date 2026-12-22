@@ -230,7 +230,7 @@ export const ImportDataInput = Schema.Struct({
 		Schema.Struct({
 			name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(255)),
 			amount: Schema.Number.check(Schema.isGreaterThan(0), Schema.isFinite()),
-			frequency: SubscriptionFrequency,
+			frequency: Schema.Literals(["daily", "weekly", "monthly", "quarterly", "yearly"]),
 			rowIndexes: Schema.Array(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
 		}),
 	).check(Schema.isMaxLength(500)),

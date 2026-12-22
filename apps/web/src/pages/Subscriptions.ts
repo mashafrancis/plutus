@@ -21,7 +21,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "../kit/primitives/Card
 import { NativeSelect } from "../kit/primitives/Controls"
 import { DialogView } from "../kit/primitives/Dialog"
 import { Alert, EmptyState, Page, PageHeader } from "../kit/primitives/EmptyState"
-import { Field, Input } from "../kit/primitives/Input"
+import { Field, Input, inputClass } from "../kit/primitives/Input"
+import { SuggestionList } from "../kit/primitives/SuggestionList"
+import { planName, pricesAsOf, suggestPlans, suggestionLabel, type Suggestion } from "../subscriptions/catalog"
 import { MenuView, type MenuItemOption } from "../kit/primitives/Menu"
 import {
 	currencies,
@@ -51,6 +53,8 @@ const Model = Schema.Struct({
 	deleteId: Schema.NullOr(Schema.String),
 	pending: Schema.Boolean,
 	formError: Schema.NullOr(Schema.String),
+	suggestOpen: Schema.Boolean,
+	activeSuggestion: Schema.Number,
 })
 type Model = typeof Model.Type
 
@@ -68,6 +72,10 @@ const Message = UiSchema.TaggedEnum({
 	AskDelete: { id: Schema.String },
 	CancelDelete: {},
 	ConfirmDelete: {},
+	SuggestionsOpened: {},
+	SuggestionsClosed: {},
+	SuggestionMoved: { delta: Schema.Number },
+	SuggestionPicked: { index: Schema.Number },
 })
 type Message = typeof Message.Type
 
@@ -95,8 +103,37 @@ const initialForm = (): Form => ({
 	categoryId: "",
 	amount: "",
 	frequency: "monthly",
+	currency: "",
 	startDate: todayInput(),
 })
+
+const frequencyValues = ["daily", "weekly", "monthly", "quarterly", "yearly", "once"] as const
+type Frequency = (typeof frequencyValues)[number]
+
+const frequencies: ReadonlyArray<{ value: Frequency; label: string }> = [
+	{ value: "daily", label: "Daily" },
+	{ value: "weekly", label: "Weekly" },
+	{ value: "monthly", label: "Monthly" },
+	{ value: "quarterly", label: "Quarterly" },
+	{ value: "yearly", label: "Yearly" },
+	{ value: "once", label: "Once" },
+]
+
+const suggestionListId = "subscription-name-suggestions"
+const suggestionId = (index: number) => `${suggestionListId}-${index}`
+
+const suggestionsFor = (form: Form, data: SubscriptionsData | null): ReadonlyArray<Suggestion> =>
+	suggestPlans(
+		form.name ?? "",
+		(data?.subscriptions ?? []).map((subscription) => subscription.name),
+	)
+
+const suggestionDetail = (suggestion: Suggestion): string | undefined => {
+	if (suggestion._tag === "Previous") return "Saved before"
+	const { plan } = suggestion
+	const price = formatCurrency(plan.amount, plan.currency)
+	return plan.frequency === "once" ? `${price} · one-time` : `${price} / ${plan.frequency}`
+}
 
 const Load = Command.make("LoadSubscriptions", {}, () =>
 	attempt(loadData).pipe(Effect.map((result) => Message.Loaded({ result }))),
@@ -117,16 +154,13 @@ const Save = Command.make(
 		Effect.promise(async () => {
 			try {
 				const start = form.startDate ?? todayInput()
-				const frequency =
-					(["daily", "weekly", "monthly", "quarterly", "yearly"] as const).find(
-						(value) => value === form.frequency,
-					) ?? "monthly"
+				const frequency = frequencyValues.find((value) => value === form.frequency) ?? "monthly"
 				await subscriptions.create({
 					name: (form.name ?? "").trim(),
 					accountId: form.accountId ?? "",
 					categoryId: form.categoryId ?? "",
 					amount: numberFrom(form.amount ?? ""),
-					currency,
+					currency: form.currency || currency,
 					frequency,
 					startDate: new Date(start).toISOString(),
 					nextRenewalDate: new Date(start).toISOString(),
@@ -157,19 +191,18 @@ const Mutate = Command.make(
 		}),
 )
 
-const frequencies = [
-	{ value: "daily", label: "Daily" },
-	{ value: "weekly", label: "Weekly" },
-	{ value: "monthly", label: "Monthly" },
-	{ value: "quarterly", label: "Quarterly" },
-	{ value: "yearly", label: "Yearly" },
-]
-
 const statusVariant = (status: SubscriptionItem["status"]) =>
 	status === "active" ? "default" : status === "paused" ? "secondary" : "outline"
 
-const statusActions = (status: SubscriptionItem["status"]): MenuItemOption[] => {
+const statusLabel = (subscription: SubscriptionItem): string =>
+	subscription.frequency === "once" && subscription.status === "cancelled" ? "ended" : subscription.status
+
+const statusActions = (subscription: SubscriptionItem): MenuItemOption[] => {
+	const { status } = subscription
 	const items: MenuItemOption[] = []
+	if (subscription.frequency === "once") {
+		return [{ value: "delete", label: "Delete", icon: "trash", destructive: true }]
+	}
 	if (status === "active") items.push({ value: "paused", label: "Pause", icon: "pause" })
 	if (status === "paused") items.push({ value: "active", label: "Resume", icon: "play" })
 	if (status !== "cancelled") items.push({ value: "cancelled", label: "Cancel", icon: "x" })
@@ -190,14 +223,63 @@ export const SubscriptionsPage = Html.component({
 		deleteId: null,
 		pending: false,
 		formError: null,
+		suggestOpen: false,
+		activeSuggestion: -1,
 	}),
 	update: {
 		Loaded: ($, { result }) => $.evolve({ data: result as Loaded<SubscriptionsData>, pending: false }),
 		Retry: ($) => $.evolve({ data: loading<SubscriptionsData>() }).run(Load.make()),
-		OpenDialog: ($) => $.evolve({ dialogOpen: true, form: initialForm(), formError: null }),
-		CloseDialog: ($) => $.evolve({ dialogOpen: false, formError: null }),
-		FieldChanged: ($, { name, value }) => $.evolve({ form: { ...$.model.form, [name]: value } }),
+		OpenDialog: ($) =>
+			$.evolve({
+				dialogOpen: true,
+				form: initialForm(),
+				formError: null,
+				suggestOpen: false,
+				activeSuggestion: -1,
+			}),
+		CloseDialog: ($) => $.evolve({ dialogOpen: false, formError: null, suggestOpen: false }),
+		FieldChanged: ($, { name, value }) => {
+			const form = { ...$.model.form, [name]: value }
+			if (name === "name") {
+				return $.evolve({
+					form: value.trim() === ($.model.form.name ?? "").trim() ? form : { ...form, currency: "" },
+					suggestOpen: true,
+					activeSuggestion: -1,
+				})
+			}
+			return $.evolve({ form })
+		},
+		SuggestionsOpened: ($) => $.evolve({ suggestOpen: true, activeSuggestion: -1 }),
+		SuggestionsClosed: ($) => $.evolve({ suggestOpen: false, activeSuggestion: -1 }),
+		SuggestionMoved: ($, { delta }) => {
+			const count = suggestionsFor($.model.form, valueOf($.model.data as Loaded<SubscriptionsData>)).length
+			if (count === 0) return $.model
+			const current = $.model.activeSuggestion
+			const next =
+				current < 0
+					? delta > 0
+						? 0
+						: count - 1
+					: (current + delta + count) % count
+			return $.evolve({ suggestOpen: true, activeSuggestion: next })
+		},
+		SuggestionPicked: ($, { index }) => {
+			const suggestion = suggestionsFor($.model.form, valueOf($.model.data as Loaded<SubscriptionsData>))[index]
+			if (!suggestion) return $.evolve({ suggestOpen: false, activeSuggestion: -1 })
+			const form =
+				suggestion._tag === "Known"
+					? {
+							...$.model.form,
+							name: planName(suggestion.plan),
+							amount: String(suggestion.plan.amount),
+							frequency: suggestion.plan.frequency,
+							currency: suggestion.plan.currency,
+						}
+					: { ...$.model.form, name: suggestion.name }
+			return $.evolve({ form, suggestOpen: false, activeSuggestion: -1 })
+		},
 		Submit: ($) => {
+			if ($.model.suggestOpen && $.model.activeSuggestion >= 0) return $.model
 			const form = $.model.form
 			if (!(form.name ?? "").trim()) return $.evolve({ formError: "Name is required" })
 			if (!form.accountId) return $.evolve({ formError: "Select an account" })
@@ -209,7 +291,8 @@ export const SubscriptionsPage = Html.component({
 				)?.currency ?? "KES"
 			return $.evolve({ pending: true, formError: null }).run(Save.make({ form, currency }))
 		},
-		Saved: ($) => $.evolve({ pending: false, dialogOpen: false, form: initialForm() }).run(Load.make()),
+		Saved: ($) =>
+			$.evolve({ pending: false, dialogOpen: false, form: initialForm(), suggestOpen: false }).run(Load.make()),
 		SaveFailed: ($, { error }) => $.evolve({ pending: false, formError: error }),
 		MenuChanged: ($, { id }) => $.evolve({ openMenu: id }),
 		StatusChanged: ($, { id, status }) =>
@@ -251,6 +334,11 @@ export const SubscriptionsPage = Html.component({
 				Message.OpenDialog(),
 			)
 		const deleteTarget = data.subscriptions.find((item) => item.id === model.deleteId)
+		const suggestions = suggestionsFor(model.form, data)
+		const listOpen = model.dialogOpen && model.suggestOpen && suggestions.length > 0
+		const accountCurrency =
+			data.accounts.find((account) => account.id === model.form.accountId)?.currency ?? data.settings.baseCurrency
+		const amountCurrency = model.form.currency || accountCurrency
 
 		return Page(h, [
 			PageHeader(h, {
@@ -306,19 +394,25 @@ export const SubscriptionsPage = Html.component({
 																.children(
 																	h.p.class("font-medium").children(subscription.name),
 																	Badge(h, { variant: statusVariant(subscription.status) }, [
-																		subscription.status,
+																		statusLabel(subscription),
 																	]),
 																),
 															h.p
 																.class("text-muted-foreground text-sm")
 																.children(
-																	`${formatCurrency(subscription.amount, subscription.currency)} / ${subscription.frequency}`,
+																	subscription.frequency === "once"
+																		? `${formatCurrency(subscription.amount, subscription.currency)} · one-time`
+																		: `${formatCurrency(subscription.amount, subscription.currency)} / ${subscription.frequency}`,
 																),
-															subscription.status === "active"
+															subscription.frequency === "once"
 																? h.p
 																		.class("text-muted-foreground text-xs")
-																		.children(`Next: ${formatDate(subscription.nextRenewalDate)}`)
-																: null,
+																		.children(`Paid: ${formatDate(subscription.startDate)}`)
+																: subscription.status === "active"
+																	? h.p
+																			.class("text-muted-foreground text-xs")
+																			.children(`Next: ${formatDate(subscription.nextRenewalDate)}`)
+																	: null,
 														),
 													),
 												MenuView(h, {
@@ -327,7 +421,7 @@ export const SubscriptionsPage = Html.component({
 													triggerLabel: "Subscription options",
 													triggerClassName: menuTriggerClass,
 													trigger: Icon(h, { name: "dots-three", weight: "bold" }),
-													items: statusActions(subscription.status),
+													items: statusActions(subscription),
 													onOpenChange: (open) =>
 														Message.MenuChanged({ id: open ? subscription.id : null }),
 													onPick: (action) =>
@@ -349,18 +443,64 @@ export const SubscriptionsPage = Html.component({
 				key: "create-subscription",
 				open: model.dialogOpen,
 				title: "Add Subscription",
-				description: "Track a recurring payment.",
+				description: "Track a recurring or one-time payment.",
 				onClose: Message.CloseDialog(),
 				content: h.form
 					.class("flex flex-col gap-4")
 					.on("submit", Message.Submit())
 					.children(
-						Field(h, { label: "Name", for: "name" }, Input(h, {
-							name: "name",
-							value: model.form.name ?? "",
-							placeholder: "e.g., Netflix",
-							onInput: (value) => Message.FieldChanged({ name: "name", value }),
-						})),
+						Field(h, { label: "Name", for: "name" }, [
+							h.input
+								.attrs({
+									type: "text",
+									name: "name",
+									id: "name",
+									placeholder: "Search popular subscriptions, e.g. Netflix",
+									class: inputClass,
+									autocomplete: "off",
+									role: "combobox",
+									"aria-autocomplete": "list",
+									"aria-expanded": listOpen ? "true" : "false",
+									"aria-controls": suggestionListId,
+									"aria-activedescendant":
+										listOpen && model.activeSuggestion >= 0 ? suggestionId(model.activeSuggestion) : undefined,
+									"data-slot": "input",
+								})
+								.value(model.form.name ?? "")
+								.on("input", ((payload: { readonly value: string }) =>
+									Message.FieldChanged({ name: "name", value: payload.value })) as never)
+								.on("focus", () => Message.SuggestionsOpened())
+								.on("blur", () => Message.SuggestionsClosed())
+								.on(
+									"keydown",
+									(payload: { readonly key: string }) => {
+										if (payload.key === "ArrowDown") return Message.SuggestionMoved({ delta: 1 })
+										if (payload.key === "ArrowUp") return Message.SuggestionMoved({ delta: -1 })
+										if (payload.key === "Escape" && model.suggestOpen) return Message.SuggestionsClosed()
+										if (payload.key === "Enter" && listOpen && model.activeSuggestion >= 0) {
+											return Message.SuggestionPicked({ index: model.activeSuggestion })
+										}
+										return undefined
+									},
+									{ preventDefault: true },
+								),
+							...(listOpen
+								? [
+										SuggestionList(h, {
+											id: suggestionListId,
+											query: model.form.name ?? "",
+											activeIndex: model.activeSuggestion,
+											options: suggestions.map((suggestion, index) => ({
+												id: suggestionId(index),
+												label: suggestionLabel(suggestion),
+												detail: suggestionDetail(suggestion),
+											})),
+											footer: `Not listed? Keep typing to add it yourself. Prices as of ${pricesAsOf}.`,
+											onPick: (index) => Message.SuggestionPicked({ index }),
+										}),
+									]
+								: []),
+						]),
 						Field(h, { label: "Account", for: "accountId" }, NativeSelect(h, {
 							name: "accountId",
 							value: model.form.accountId ?? "",
@@ -381,7 +521,7 @@ export const SubscriptionsPage = Html.component({
 						h.div
 							.class("grid grid-cols-2 gap-4")
 							.children(
-								Field(h, { label: "Amount", for: "amount" }, Input(h, {
+								Field(h, { label: `Amount (${amountCurrency})`, for: "amount" }, Input(h, {
 									name: "amount",
 									type: "number",
 									min: "0",

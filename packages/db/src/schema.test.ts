@@ -70,6 +70,7 @@ describe("Enum Types", () => {
 		expect(decode("monthly")).toBe("monthly")
 		expect(decode("quarterly")).toBe("quarterly")
 		expect(decode("yearly")).toBe("yearly")
+		expect(decode("once")).toBe("once")
 	})
 
 	it("SubscriptionStatus accepts valid values", () => {

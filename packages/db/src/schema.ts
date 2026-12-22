@@ -45,7 +45,7 @@ export type TransactionType = typeof TransactionType.Type
 export const CategoryType = Schema.Literals(["expense", "income"])
 export type CategoryType = typeof CategoryType.Type
 
-export const SubscriptionFrequency = Schema.Literals(["daily", "weekly", "monthly", "quarterly", "yearly"])
+export const SubscriptionFrequency = Schema.Literals(["daily", "weekly", "monthly", "quarterly", "yearly", "once"])
 export type SubscriptionFrequency = typeof SubscriptionFrequency.Type
 
 export const SubscriptionStatus = Schema.Literals(["active", "paused", "cancelled"])

@@ -39,8 +39,8 @@ const mapRow = (row: Record<string, unknown>): SubscriptionWithUser => ({
 	notifyDaysBefore: Number(row.notify_days_before),
 })
 
-const getFrequencyInterval = (frequency: Subscription["frequency"]): string => {
-	const intervals: Record<Subscription["frequency"], string> = {
+const getFrequencyInterval = (frequency: Exclude<Subscription["frequency"], "once">): string => {
+	const intervals: Record<Exclude<Subscription["frequency"], "once">, string> = {
 		daily: "1 day",
 		weekly: "1 week",
 		monthly: "1 month",
@@ -97,7 +97,7 @@ export const processSubscriptionRenewals = Effect.gen(function* () {
 						)
 						SELECT
 							${txId}, ${sub.userId}, ${sub.accountId}, ${sub.categoryId}, 'expense', ${sub.amount}, ${sub.currency},
-							${convertedAmount}, ${`${sub.name} subscription renewal`}, ${txNow}, ${sub.id}, ${txNow}, ${txNow}
+							${convertedAmount}, ${sub.frequency === "once" ? `${sub.name} one-time payment` : `${sub.name} subscription renewal`}, ${txNow}, ${sub.id}, ${txNow}, ${txNow}
 						WHERE EXISTS (
 							SELECT 1 FROM accounts WHERE id = ${sub.accountId} AND user_id = ${sub.userId}
 						)
@@ -126,19 +126,31 @@ export const processSubscriptionRenewals = Effect.gen(function* () {
 			})
 		}
 
-		const interval = getFrequencyInterval(sub.frequency)
-		yield* sql`
-			UPDATE subscriptions
-			SET next_renewal_date = next_renewal_date + ${interval}::interval,
-				updated_at = ${new Date().toISOString()}
-			WHERE id = ${sub.id} AND user_id = ${sub.userId}
-		`.pipe(Effect.mapError((e) => new Error(`Failed to advance renewal date: ${String(e)}`)))
+		if (sub.frequency === "once") {
+			yield* sql`
+				UPDATE subscriptions
+				SET status = 'cancelled',
+					updated_at = ${new Date().toISOString()}
+				WHERE id = ${sub.id} AND user_id = ${sub.userId}
+			`.pipe(Effect.mapError((e) => new Error(`Failed to end one-time subscription: ${String(e)}`)))
+		} else {
+			const interval = getFrequencyInterval(sub.frequency)
+			yield* sql`
+				UPDATE subscriptions
+				SET next_renewal_date = next_renewal_date + ${interval}::interval,
+					updated_at = ${new Date().toISOString()}
+				WHERE id = ${sub.id} AND user_id = ${sub.userId}
+			`.pipe(Effect.mapError((e) => new Error(`Failed to advance renewal date: ${String(e)}`)))
+		}
 
 		yield* createNotification({
 			userId: sub.userId,
 			type: "subscription_renewal",
-			title: "Subscription Renewed",
-			message: `Your "${sub.name}" subscription (${sub.currency} ${sub.amount.toFixed(2)}) has been ${sub.autoRenew ? "automatically renewed" : "processed"}.`,
+			title: sub.frequency === "once" ? "One-time Payment Recorded" : "Subscription Renewed",
+			message:
+				sub.frequency === "once"
+					? `Your one-time payment for "${sub.name}" (${sub.currency} ${sub.amount.toFixed(2)}) has been ${sub.autoRenew ? "recorded" : "processed"}.`
+					: `Your "${sub.name}" subscription (${sub.currency} ${sub.amount.toFixed(2)}) has been ${sub.autoRenew ? "automatically renewed" : "processed"}.`,
 			relatedId: sub.id,
 		})
 		notificationsCreated++
@@ -152,6 +164,7 @@ export const processSubscriptionRenewals = Effect.gen(function* () {
 	const upcomingSubscriptions = yield* sql`
 		SELECT * FROM subscriptions
 		WHERE status = 'active'
+			AND frequency <> 'once'
 			AND next_renewal_date > ${now.toISOString()}
 			AND next_renewal_date <= ${upcomingNotifyDate.toISOString()}
 			AND DATE(next_renewal_date) - ${todayStr}::date <= notify_days_before

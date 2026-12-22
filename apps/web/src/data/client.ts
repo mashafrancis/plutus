@@ -399,7 +399,7 @@ export interface Subscription {
 	categoryId: string
 	amount: number
 	currency: string
-	frequency: "daily" | "weekly" | "monthly" | "quarterly" | "yearly"
+	frequency: "daily" | "weekly" | "monthly" | "quarterly" | "yearly" | "once"
 	startDate: string
 	nextRenewalDate: string
 	status: "active" | "paused" | "cancelled"

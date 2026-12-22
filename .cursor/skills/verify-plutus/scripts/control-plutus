@@ -97,7 +97,9 @@ EOF
 	psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$db" -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS \"uuid-ossp\"" >/dev/null
 	# packages/db/package.json points db:migrate at src/migrate.ts, and that file is absent on this commit.
 	# Apply the committed schema directly so an empty database can reach a usable state.
-	psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$db" -v ON_ERROR_STOP=1 -f "$ROOT/packages/db/migrations/0001_initial_schema.sql" >"$state/logs/migrate.log"
+	for migration in "$ROOT"/packages/db/migrations/*.sql; do
+		psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$db" -v ON_ERROR_STOP=1 -f "$migration" >>"$state/logs/migrate.log"
+	done
 
 	if [[ ! -f "$TOOLS/node_modules/playwright-core/package.json" ]]; then
 		(cd "$TOOLS" && bun add playwright-core@1.49.1 >/dev/null)

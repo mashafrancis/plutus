@@ -186,6 +186,7 @@ export const getUpcomingRenewals = (userId: UserId, daysAhead = 7) =>
 			SELECT * FROM subscriptions
 			WHERE user_id = ${userId}
 				AND status = 'active'
+				AND frequency <> 'once'
 				AND next_renewal_date >= ${now.toISOString()}
 				AND next_renewal_date <= ${futureDate.toISOString()}
 			ORDER BY next_renewal_date ASC
@@ -217,6 +218,7 @@ export const getSubscriptionsSummary = (userId: UserId) =>
 					WHEN 'monthly' THEN amount
 					WHEN 'quarterly' THEN amount / 3
 					WHEN 'yearly' THEN amount / 12
+					WHEN 'once' THEN 0
 				END
 			) as monthly_total
 			FROM subscriptions
@@ -231,6 +233,7 @@ export const getSubscriptionsSummary = (userId: UserId) =>
 					WHEN 'monthly' THEN amount * 12
 					WHEN 'quarterly' THEN amount * 4
 					WHEN 'yearly' THEN amount
+					WHEN 'once' THEN 0
 				END
 			) as yearly_total
 			FROM subscriptions
@@ -251,9 +254,10 @@ export const getSubscriptionsSummary = (userId: UserId) =>
 
 export const advanceNextRenewalDate = (subscriptionId: SubscriptionId, frequency: Subscription["frequency"]) =>
 	Effect.gen(function* () {
+		if (frequency === "once") return
 		const sql = yield* PgClient.PgClient
 
-		const intervalMap: Record<Subscription["frequency"], string> = {
+		const intervalMap: Record<Exclude<Subscription["frequency"], "once">, string> = {
 			daily: "1 day",
 			weekly: "1 week",
 			monthly: "1 month",
