@@ -11,6 +11,7 @@
 	},
 	"dependencies": {
 		"@effect/platform-browser": "catalog:effect",
+		"@electric-sql/client": "^1.0.3",
 		"@plutus/db": "workspace:*",
 		"@sentry/browser": "^9.33.0",
 		"d3-array": "^3.2.5",

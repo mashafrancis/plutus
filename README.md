@@ -1,153 +1,132 @@
-# tanstack-effect-convex
+# Plutus
 
-Monorepo for a TanStack Start web app with a Convex backend. Tooling is standardized on Vite+.
+Personal finance management platform built with Effect, TypeScript, and Cloudflare Workers.
 
 ## Stack
 
-- TypeScript
-- TanStack Start (React + SSR)
-- Convex backend + Better Auth integration
-- Tailwind CSS + shadcn/ui
-- Vite+ (`vp`) for install, dev, checks, testing, build, start, and task running
+- **TypeScript 7.1** with Effect v4
+- **effect/ui** for DOM-based rendering (zero React)
+- **bklit** charts (d3-based, zero Recharts)
+- **Cloudflare Workers** for API and sync proxy
+- **Neon Postgres** via Cloudflare Hyperdrive
+- **ElectricSQL** for real-time data sync
+- **TanStack DB** for client-side collections
+- **Tailwind CSS v4** with OKLCH tokens
 
 ## Project Structure
 
 ```text
-tanstack-effect-convex/
+plutus/
 ├── apps/
-│   └── web/         # TanStack Start web app
+│   ├── api/           # Effect HttpApi Worker (Postgres via Hyperdrive)
+│   ├── electric-sync/ # Auth-gated ElectricSQL shape proxy
+│   └── web/           # Pure effect/ui Vite SPA
 └── packages/
-    ├── backend/     # Convex functions and schema
-    ├── config/      # Shared config package
-    └── env/         # Shared typed env package
+    └── db/            # Effect Schema definitions and SQL client
 ```
+
+## Infrastructure
+
+- **Neon Project**: `late-night-33604430`
+- **Hyperdrive ID**: `7d1c346be9d0495a97e48b226806f77b`
+- **Tables**: 12 domain tables + 2 auth tables (all ElectricSQL-compatible)
 
 ## Local Development
 
-### 1) Install dependencies
+### 1. Install dependencies
 
 ```bash
-vp install
+bun install
 ```
 
-### 2) Configure Convex
+### 2. Configure environment
+
+Copy `.env.example` to `.env` and configure:
+- Neon database credentials
+- Google OAuth credentials
+- Cloudflare account/API tokens
+- Maple observability keys (optional)
+
+### 3. Start development
 
 ```bash
-vp run dev:setup
+# All apps
+bun run dev
+
+# Individual apps
+bun run dev:api   # API worker on :8787
+bun run dev:web   # Web app on :3000
 ```
 
-### 3) Start development
+## Scripts
+
+- `bun run build` - Build all workspaces
+- `bun run dev` - Start all dev servers
+- `bun run typecheck` - Type check all workspaces
+- `bun run lint` - Lint with oxlint
+- `bun run test` - Run tests with Vitest
+- `bun run db:migrate` - Run database migrations
+- `bun run db:generate` - Generate migration files
+
+## Deployment
+
+### Cloudflare Workers
 
 ```bash
-vp run dev
+# Deploy API
+cd apps/api && bun run deploy
+
+# Deploy Electric Sync proxy
+cd apps/electric-sync && bun run deploy
+
+# Deploy Web (Workers Builds)
+cd apps/web && bun run build
 ```
 
-App runs at `http://localhost:3000`.
-
-## Vite+ Workflow
-
-Common commands:
-
-- `vp install` - install workspace dependencies (uses pnpm under the hood)
-- `vp run dev` - run workspace dev tasks
-- `vp run check` - format + lint + type checks
-- `vp run check-types` - workspace type checks only
-- `vp run build` - cached recursive workspace build
-- `vp run build:web` - build web package only
-- `vp run start` - serve Node SSR output (after `vp run build`)
-- `vp run cached-build` - explicit cached build task
-
-Vite+ specific notes:
-
-- Use `vp run <task>` for package scripts and workspace tasks at the repo root.
-- Inside `apps/web`, `vp build` / `vp dev` run the Vite app directly.
-- Root task orchestration lives in `vite.config.ts` under `run.tasks`.
-- Git hooks are configured through `vp config`.
-
-## Turbo Migration Note
-
-Turbo/Turbopack usage has been removed:
-
-- Root Turbo scripts were replaced with `vp run` equivalents.
-- `turbo` dependency and workspace catalog entry were removed.
-- `turbo.json` was removed.
-
-## Deploy targets
-
-The web app can deploy to **Vercel** (Nitro `vercel` preset when `VERCEL` is set) or **Cloudflare Workers** (`DEPLOY_CLOUDFLARE=1` → `cloudflare_module` preset). Convex remains the backend source of truth in both cases.
-
-### Vercel
-
-[`apps/web/vercel.json`](apps/web/vercel.json) bootstraps Vite+ and runs `vp build`. Set the Vercel project Root Directory to `apps/web`.
-
-### Cloudflare Publish
-
-#### Prerequisites
-
-1. Cloudflare account (already available)
-2. Wrangler auth on your machine:
-
-   ```bash
-   vp run --filter=web exec wrangler login
-   ```
-
-3. Convex production deployment configured
-4. Required runtime env vars set for the web app
-
-#### Required Environment Variables
-
-Set these in your Cloudflare Worker settings (or via Wrangler secrets/vars):
-
-- `VITE_CONVEX_URL` - Convex API URL
-- `VITE_CONVEX_SITE_URL` - Convex `.site` URL
-
-Optional frontend vars (if used in your environment):
-
-- `VITE_OP_CLIENT_ID`
-- `VITE_DATABUDDY_CLIENT_ID`
-- `SENTRY_AUTH_TOKEN` (for sourcemap upload in Sentry plugin flows)
-
-#### Deployment Commands
-
-From the repository root:
+### Alchemy (Infrastructure as Code)
 
 ```bash
-vp run build:cloudflare
-vp run deploy:cloudflare
+# Deploy infrastructure
+bun run alchemy:deploy
+
+# Local preview
+bun run alchemy:dev
 ```
 
-Package-level equivalents:
+## API Endpoints
 
-```bash
-vp run --filter=web build:cf
-vp run --filter=web deploy:cf
-```
+| Route | Description |
+|-------|-------------|
+| `GET /api/health` | Health check |
+| `/api/auth/*` | Google OAuth flow |
+| `/api/categories/*` | Category CRUD |
+| `/api/accounts/*` | Account CRUD + summary |
+| `/api/transactions/*` | Transaction CRUD + analytics |
+| `/api/subscriptions/*` | Subscription CRUD + renewals |
+| `/api/investments/*` | Investment CRUD + snapshots |
+| `/api/goals/*` | Goals CRUD + contributions |
+| `/api/user/*` | Profile + settings |
+| `/api/notifications/*` | Notifications management |
+| `/api/exchange-rates/*` | Currency conversion |
+| `/api/activities/*` | Activity log |
+| `/api/dashboard/*` | Dashboard aggregations |
 
-For Cloudflare Workers Builds in the dashboard, use install/build like:
+## Cron Jobs
 
-```bash
-vp install --frozen-lockfile
-vp run build:cloudflare
-```
+| Schedule | Job |
+|----------|-----|
+| `0 6 * * *` | Subscription renewals |
+| `0 */6 * * *` | Exchange rates refresh |
+| `0 0 * * *` | Investment snapshots |
+| `0 3 * * 0` | Notification cleanup |
 
-Preview locally in Worker runtime:
+## Observability
 
-```bash
-vp run preview:cloudflare
-```
+- **Maple** - Traces, logs, and metrics via OpenTelemetry
+- **Sentry** - Error tracking (`@sentry/browser`)
+- **OpenPanel** - Product analytics
+- **Databuddy** - Additional analytics
 
-#### First Deploy Checklist
+## License
 
-1. Ensure Convex production env is healthy.
-2. Set required Worker env vars.
-3. Run `vp run check`.
-4. Run `vp run deploy:cloudflare`.
-5. Open the deployed URL and validate:
-   - homepage loads
-   - auth endpoints under `/api/auth/*` respond
-   - app can query Convex successfully
-
-#### Rollback / Recovery
-
-- Redeploy the previous known-good commit.
-- If env regressions are suspected, restore previous Worker secrets/vars and redeploy.
+Private - All rights reserved

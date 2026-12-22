@@ -2,9 +2,12 @@
  * Data Store
  * 
  * Reactive data store with optimistic updates.
- * Uses direct API calls, with ElectricSQL fallback when configured.
+ * When VITE_ELECTRIC_URL is configured, collections stream live Postgres
+ * changes via ElectricSQL. Falls back to the HTTP API when Electric is
+ * unavailable or unreachable.
  */
 import * as client from "./client.js"
+import { isElectricAvailable, startShapeSync, getShapeData, type SupportedTable } from "./electric.js"
 
 export type LoadingState = "idle" | "loading" | "success" | "error"
 
@@ -101,47 +104,146 @@ export const loadDashboard = async (dateRange = 30) => {
 	])
 }
 
-export const loadCategories = () =>
-	categoriesStore.fetch(async () => {
+const tryElectricSync = <T>(
+	table: SupportedTable,
+	store: ReactiveStore<T>,
+	transform?: (data: Record<string, unknown>[]) => T,
+): boolean => {
+	if (!isElectricAvailable()) {
+		return false
+	}
+
+	const existingData = getShapeData(table)
+	if (existingData && existingData.length > 0) {
+		const data = transform 
+			? transform(existingData as Record<string, unknown>[])
+			: (existingData as T)
+		store.setState({ data, loading: "success", lastFetched: Date.now() })
+		return true
+	}
+
+	startShapeSync(table, (newData) => {
+		if (newData && newData.length > 0) {
+			const data = transform 
+				? transform(newData as Record<string, unknown>[])
+				: (newData as T)
+			store.setState({ data, loading: "success", lastFetched: Date.now() })
+		}
+	})
+
+	return false
+}
+
+export const loadCategories = async (preferElectric = true): Promise<client.Category[] | null> => {
+	if (preferElectric && tryElectricSync<client.Category[]>("categories", categoriesStore)) {
+		return categoriesStore.getState().data
+	}
+	return categoriesStore.fetch(async () => {
 		const result = await client.categories.list()
 		return result.categories
 	})
+}
 
-export const loadAccounts = (includeArchived = false) =>
-	accountsStore.fetch(async () => {
+export const loadAccounts = async (includeArchived = false, preferElectric = true): Promise<client.Account[] | null> => {
+	if (preferElectric && !includeArchived) {
+		const synced = tryElectricSync<client.Account[]>(
+			"accounts",
+			accountsStore,
+			(data) => (data as unknown as client.Account[]).filter((a) => !a.isArchived),
+		)
+		if (synced) {
+			return accountsStore.getState().data
+		}
+	}
+	return accountsStore.fetch(async () => {
 		const result = await client.accounts.list(includeArchived)
 		return result.accounts
 	})
+}
 
-export const loadTransactions = (filters?: client.TransactionFilters) =>
-	transactionsStore.fetch(async () => {
+export const loadTransactions = async (filters?: client.TransactionFilters, preferElectric = true): Promise<{ transactions: client.Transaction[]; total: number } | null> => {
+	if (preferElectric && !filters) {
+		const synced = tryElectricSync<{ transactions: client.Transaction[]; total: number }>(
+			"transactions",
+			transactionsStore,
+			(data) => {
+				const transactions = data as unknown as client.Transaction[]
+				return { transactions, total: transactions.length }
+			},
+		)
+		if (synced) {
+			return transactionsStore.getState().data
+		}
+	}
+	return transactionsStore.fetch(async () => {
 		const result = await client.transactions.list(filters)
 		return { transactions: result.transactions, total: result.total }
 	})
+}
 
-export const loadSubscriptions = (status?: client.Subscription["status"]) =>
-	subscriptionsStore.fetch(async () => {
+export const loadSubscriptions = async (status?: client.Subscription["status"], preferElectric = true): Promise<client.Subscription[] | null> => {
+	if (preferElectric && !status) {
+		const synced = tryElectricSync<client.Subscription[]>("subscriptions", subscriptionsStore)
+		if (synced) {
+			return subscriptionsStore.getState().data
+		}
+	}
+	return subscriptionsStore.fetch(async () => {
 		const result = await client.subscriptions.list(status)
 		return result.subscriptions
 	})
+}
 
-export const loadInvestments = () =>
-	investmentsStore.fetch(async () => {
+export const loadInvestments = async (preferElectric = true): Promise<client.Investment[] | null> => {
+	if (preferElectric) {
+		const synced = tryElectricSync<client.Investment[]>("investments", investmentsStore)
+		if (synced) {
+			return investmentsStore.getState().data
+		}
+	}
+	return investmentsStore.fetch(async () => {
 		const result = await client.investments.list()
 		return result.investments
 	})
+}
 
-export const loadGoals = (includeCompleted = false) =>
-	goalsStore.fetch(async () => {
+export const loadGoals = async (includeCompleted = false, preferElectric = true): Promise<client.Goal[] | null> => {
+	if (preferElectric) {
+		const synced = tryElectricSync<client.Goal[]>(
+			"goals",
+			goalsStore,
+			includeCompleted
+				? undefined
+				: (data) => (data as unknown as client.Goal[]).filter((g) => !g.isCompleted),
+		)
+		if (synced) {
+			return goalsStore.getState().data
+		}
+	}
+	return goalsStore.fetch(async () => {
 		const result = await client.goals.list(includeCompleted)
 		return result.goals
 	})
+}
 
-export const loadNotifications = (unreadOnly = false) =>
-	notificationsStore.fetch(async () => {
+export const loadNotifications = async (unreadOnly = false, preferElectric = true): Promise<client.Notification[] | null> => {
+	if (preferElectric) {
+		const synced = tryElectricSync<client.Notification[]>(
+			"notifications",
+			notificationsStore,
+			unreadOnly
+				? (data) => (data as unknown as client.Notification[]).filter((n) => !n.isRead)
+				: undefined,
+		)
+		if (synced) {
+			return notificationsStore.getState().data
+		}
+	}
+	return notificationsStore.fetch(async () => {
 		const result = await client.notifications.list(unreadOnly)
 		return result.notifications
 	})
+}
 
 export const loadUserProfile = () =>
 	userProfileStore.fetch(async () => {

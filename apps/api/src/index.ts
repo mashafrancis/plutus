@@ -50,14 +50,15 @@ interface Env {
 	GOOGLE_CLIENT_ID: string
 	GOOGLE_CLIENT_SECRET: string
 	ENVIRONMENT: string
+	APP_ORIGIN?: string
+	ASSETS?: Fetcher
 }
 
 function getOrigin(request: Request, env: Env): string {
-	const url = new URL(request.url)
-	if (env.ENVIRONMENT === "production") {
-		return "https://plutus.money"
+	if (env.APP_ORIGIN) {
+		return env.APP_ORIGIN
 	}
-	return url.origin
+	return new URL(request.url).origin
 }
 
 function getCookie(request: Request, name: string): string | null {
@@ -317,8 +318,14 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
 	return exit.value
 }
 
+function isApiRoute(pathname: string): boolean {
+	return pathname.startsWith("/api/") || pathname === "/api" || pathname === "/health"
+}
+
 export default {
 	async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
+		const url = new URL(request.url)
+
 		if (request.method === "OPTIONS") {
 			return new Response(null, {
 				headers: {
@@ -328,6 +335,10 @@ export default {
 					"Access-Control-Max-Age": "86400",
 				},
 			})
+		}
+
+		if (!isApiRoute(url.pathname) && env.ASSETS) {
+			return env.ASSETS.fetch(request)
 		}
 
 		const response = await handleRequest(request, env)

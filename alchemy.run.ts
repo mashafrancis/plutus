@@ -55,7 +55,7 @@ export default Alchemy.Stack(
 	Effect.gen(function* () {
 		const rawStage = yield* Alchemy.Stage
 		const stage = parsePlutusStage(rawStage)
-		const baseDomain = process.env.PLUTUS_BASE_DOMAIN ?? "plutus.finance"
+		const baseDomain = process.env.PLUTUS_BASE_DOMAIN ?? "plutus.francismasha.dev"
 
 		const domains = {
 			api: resolveDomain("api", stage, baseDomain),
