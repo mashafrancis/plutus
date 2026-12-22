@@ -18,7 +18,7 @@
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@effect/language-service": "catalog:",
+    "@effect/tsgo": "catalog:",
     "@tanstack-effect-convex/config": "workspace:*",
     "@types/node": "catalog:",
     "typescript": "catalog:",
