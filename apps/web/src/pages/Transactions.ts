@@ -753,16 +753,16 @@ export const TransactionsPage = Html.component({
 						.class(cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-full", transactionBgClass(transaction.type)))
 						.children(TransactionIcon(h, transaction.type)),
 					h.button
-						.attrs({ type: "button", class: "flex min-w-0 flex-1 flex-col items-start text-left", "aria-label": `Edit ${transaction.description}` })
+						.attrs({ type: "button", class: "flex min-w-0 flex-1 flex-col text-left", "aria-label": `Edit ${transaction.description}` })
 						.on("click", Message.OpenEdit({ id: transaction.id }))
 						.children(
-							h.span.class("flex items-center gap-2 truncate font-medium").children(
-								transaction.description,
+							h.span.class("flex w-full min-w-0 items-center gap-2 font-medium").children(
+								h.span.class("min-w-0 truncate").children(transaction.description),
 								transaction.subscriptionId
-									? Icon(h, { name: "arrows-clockwise", className: "size-3.5 text-muted-foreground" })
+									? Icon(h, { name: "arrows-clockwise", className: "size-3.5 shrink-0 text-muted-foreground" })
 									: null,
 							),
-							h.span.class("truncate text-muted-foreground text-xs").children(
+							h.span.class("w-full min-w-0 truncate text-muted-foreground text-xs").children(
 								[
 									category ? `${category.icon} ${category.name}` : null,
 									transaction.type === "transfer" && destination
@@ -946,9 +946,9 @@ export const TransactionsPage = Html.component({
 												h.a
 													.attrs({ href: "/subscriptions", class: "flex min-w-0 flex-1 flex-col" })
 													.children(
-														h.span.class("truncate font-medium").children(item.name),
+														h.span.class("w-full min-w-0 truncate font-medium").children(item.name),
 														h.span
-															.class("text-muted-foreground text-xs")
+															.class("w-full min-w-0 truncate text-muted-foreground text-xs")
 															.children(`Due ${formatDate(item.nextRenewalDate)} · ${accountMap.get(item.accountId)?.name ?? ""}`),
 													),
 												h.span

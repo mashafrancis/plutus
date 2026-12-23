@@ -888,7 +888,7 @@ export const DashboardPage = Html.component({
                 .class("text-muted-foreground text-sm")
                 .children("Your financial overview at a glance"),
             ),
-            h.p.class("text-muted-foreground text-sm").children(`Last ${days} days`),
+            h.p.class("shrink-0 whitespace-nowrap text-muted-foreground text-sm").children(`Last ${days} days`),
           ),
         h.div.class("flex flex-wrap items-center gap-2").attrs({ "aria-label": "Quick Add" }).children(
           ...data.templates.slice(0, 4).map((template) => {
