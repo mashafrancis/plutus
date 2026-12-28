@@ -12,6 +12,7 @@ import { Effect, Metric, Option } from "effect"
 import * as HttpHeaders from "effect/http/Headers"
 import * as HttpTraceContext from "effect/http/HttpTraceContext"
 import * as MapleCloudflareSDK from "@maple-dev/effect-sdk/cloudflare"
+import { createWorkerTelemetry } from "../../api/src/lib/worker-otlp"
 
 const telemetry = MapleCloudflareSDK.make({
 	serviceName: "plutus-electric-sync",
@@ -37,6 +38,12 @@ const knownTables = new Set([
 	"user_profiles",
 	"user_settings",
 ])
+
+const workerTelemetry = createWorkerTelemetry({
+	maple: telemetry,
+	serviceName: "plutus-electric-sync",
+	serviceVersion: "0.0.0",
+})
 
 const telemetryEnv = (env: Env): Record<string, unknown> => ({
 	...env,
@@ -260,7 +267,8 @@ export default {
 		)
 
 		try {
-			return await Effect.runPromise(
+			return await workerTelemetry.runPromise(
+				env,
 				handleFetch(request, env).pipe(
 					Effect.tap((response) =>
 						Effect.gen(function* () {
@@ -303,11 +311,13 @@ export default {
 							"shape.public": requestedTable === "exchange_rates",
 						},
 					}),
-					Effect.provide(telemetry.layer),
 				),
 			)
+		} catch (error) {
+			await workerTelemetry.recordUnhandled(env, error)
+			throw error
 		} finally {
-			ctx.waitUntil(telemetry.flush(telemetryEnv(env)))
+			ctx.waitUntil(workerTelemetry.flush(env, telemetryEnv(env)))
 		}
 	},
 }

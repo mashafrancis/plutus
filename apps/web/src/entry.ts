@@ -6,18 +6,10 @@
 import "./styles/index.css"
 import { Effect } from "effect"
 import { BrowserHost, BrowserRouter } from "effect/ui/html"
-import { Maple } from "@maple-dev/effect-sdk/client"
 import { App, initialRoute } from "./root/App"
 import { applyTheme, readTheme } from "./platform/theme"
+import { browserTelemetryLayer } from "./platform/telemetry"
 import { AppRoute } from "./route"
-
-const TracerLive = Maple.layer({
-	serviceName: "plutus-web",
-	serviceVersion: "0.0.0",
-	endpoint: "https://ingest.maple.dev",
-	ingestKey: "maple_pk_Fm-4vxgt-mPWv39JOBA4jg2oX9_9qiUV",
-	environment: import.meta.env.MODE,
-})
 
 applyTheme(readTheme())
 
@@ -35,6 +27,6 @@ const program = Effect.gen(function* () {
 	)
 	// The mount lives for the lifetime of this scope, so keep the scope open.
 	yield* Effect.never
-}).pipe(Effect.provide(BrowserRouter.layer({ routes: AppRoute })), Effect.provide(TracerLive))
+}).pipe(Effect.provide(BrowserRouter.layer({ routes: AppRoute })), Effect.provide(browserTelemetryLayer))
 
 Effect.runFork(Effect.scoped(program))

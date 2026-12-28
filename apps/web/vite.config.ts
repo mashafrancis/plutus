@@ -60,6 +60,10 @@ export default defineConfig(({ mode }) => {
 					target: apiTarget,
 					changeOrigin: false,
 				},
+				"/otlp": {
+					target: apiTarget,
+					changeOrigin: false,
+				},
 				"/v1/shape": {
 					target: electricTarget,
 					changeOrigin: true,

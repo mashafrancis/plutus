@@ -100,6 +100,14 @@ export default Alchemy.Stack(
 				ELECTRIC_URL: process.env.ELECTRIC_URL ?? "https://electric.plutus.francismasha.dev",
 				API_URL: appOrigin || apiOrigin,
 				APP_ORIGIN: appOrigin,
+				OTEL_EXPORTER_OTLP_ENDPOINT: "https://otel.loglane.dev",
+				OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf",
+				OTEL_TRACES_EXPORTER: "otlp",
+				OTEL_LOGS_EXPORTER: "otlp",
+				OTEL_METRICS_EXPORTER: "otlp",
+				OTEL_SERVICE_NAME: "plutus-electric-sync",
+				OTEL_RESOURCE_ATTRIBUTES: `deployment.environment=${stage === "prd" ? "production" : stage},service.version=0.0.0`,
+				LOGLANE_DATASET: "my-app",
 			},
 		})
 
@@ -111,7 +119,7 @@ export default Alchemy.Stack(
 			assets: {
 				directory: "./apps/web/dist",
 				notFoundHandling: "single-page-application",
-				runWorkerFirst: ["/api/*", "/health", "/v1/shape", "/v1/shape/*"],
+				runWorkerFirst: ["/api/*", "/health", "/v1/shape", "/v1/shape/*", "/otlp", "/otlp/*"],
 			},
 			crons: ["0 6 * * *", "0 */6 * * *", "0 0 * * *", "0 3 * * SUN"],
 			env: {
@@ -121,6 +129,14 @@ export default Alchemy.Stack(
 				GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET ?? "",
 				ELECTRIC_SYNC: syncWorker,
 				AI: Cloudflare.Workers.AI(),
+				OTEL_EXPORTER_OTLP_ENDPOINT: "https://otel.loglane.dev",
+				OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf",
+				OTEL_TRACES_EXPORTER: "otlp",
+				OTEL_LOGS_EXPORTER: "otlp",
+				OTEL_METRICS_EXPORTER: "otlp",
+				OTEL_SERVICE_NAME: "plutus-api",
+				OTEL_RESOURCE_ATTRIBUTES: `deployment.environment=${stage === "prd" ? "production" : stage},service.version=0.0.0`,
+				LOGLANE_DATASET: "my-app",
 				...(database ? { HYPERDRIVE: database } : {}),
 			},
 		})
