@@ -14,6 +14,7 @@
 		"test": "turbo test",
 		"typecheck": "turbo typecheck",
 		"lint": "oxlint -c .oxlintrc.json .",
+		"audit:design": "bun apps/web/scripts/audit-design.ts",
 		"lint:fix": "oxlint -c .oxlintrc.json --fix .",
 		"format": "oxfmt .",
 		"format:check": "oxfmt --check .",
