@@ -42,6 +42,16 @@ type AuditScan = {
   };
   readonly rawPalette: Readonly<Record<string, number>>;
   readonly hoverOnlyOpacityRows: number;
+  readonly tokens: {
+    readonly spacePage: string;
+    readonly spacePageLg: string;
+    readonly spaceCard: string;
+    readonly controlH: string;
+    readonly iconSm: string;
+    readonly iconMd: string;
+    readonly iconLg: string;
+    readonly edgeSurface: string;
+  };
 };
 
 type BundleSizes = {
@@ -110,6 +120,19 @@ const HOVER_REVEAL_BARE = `${"hover"}:${OPACITY_SHOWN}`;
 const FOCUS_VISIBLE = `${"focus"}-${"visible"}:`;
 const DEFAULT_ICON_SIZE = token("size", "4");
 const ROUNDED = `${"round"}${"ed"}`;
+const REQUIRED_TOKENS = [
+  ["spacePage", "--space-page"],
+  ["spacePageLg", "--space-page-lg"],
+  ["spaceCard", "--space-card"],
+  ["controlH", "--control-h"],
+  ["iconSm", "--icon-sm"],
+  ["iconMd", "--icon-md"],
+  ["iconLg", "--icon-lg"],
+  ["edgeSurface", "--edge-surface"],
+] as const;
+
+const cssVar = (css: string, name: string): string =>
+  css.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1]?.trim() ?? "";
 
 const walk = (dir: string, files: string[]): void => {
   for (const name of readdirSync(dir)) {
@@ -326,6 +349,16 @@ const scan = (): AuditScan => {
     },
     rawPalette: freezeCounts(rawPalette).tokens,
     hoverOnlyOpacityRows,
+    tokens: {
+      spacePage: cssVar(css, "--space-page"),
+      spacePageLg: cssVar(css, "--space-page-lg"),
+      spaceCard: cssVar(css, "--space-card"),
+      controlH: cssVar(css, "--control-h"),
+      iconSm: cssVar(css, "--icon-sm"),
+      iconMd: cssVar(css, "--icon-md"),
+      iconLg: cssVar(css, "--icon-lg"),
+      edgeSurface: cssVar(css, "--edge-surface"),
+    },
   };
 };
 
@@ -484,6 +517,10 @@ const printHuman = (
     PALETTE.map((token) => `${token} ${scanResult.rawPalette[token] ?? 0}`).join(", "),
   );
   line("hover-only opacity rows", String(scanResult.hoverOnlyOpacityRows));
+  line(
+    "tokens",
+    REQUIRED_TOKENS.map(([key, name]) => `${name} ${scanResult.tokens[key] || "missing"}`).join(", "),
+  );
   if (bundle) {
     line(
       "bundle",
@@ -496,6 +533,11 @@ const printHuman = (
 
 const args = new Set(process.argv.slice(2));
 const scanResult = scan();
+const missingTokens = REQUIRED_TOKENS.filter(([key]) => scanResult.tokens[key] === "");
+if (missingTokens.length > 0) {
+  for (const [, name] of missingTokens) console.error(`missing token ${name}`);
+  process.exit(1);
+}
 
 if (args.has("--write-baseline")) {
   const baseline: Baseline = { scan: scanResult, bundle: measureBundle() };

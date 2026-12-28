@@ -238,12 +238,22 @@
       "#text-red-500": 4,
       "#text-red-600": 4
     },
-    "hoverOnlyOpacityRows": 1
+    "hoverOnlyOpacityRows": 1,
+    "tokens": {
+      "#spacePage": "1rem",
+      "#spacePageLg": "1.5rem",
+      "#spaceCard": "1rem",
+      "#controlH": "2rem",
+      "#iconSm": "0.75rem",
+      "#iconMd": "1rem",
+      "#iconLg": "1.25rem",
+      "#edgeSurface": "color-mix(in oklch, var(--foreground) 10%, transparent)"
+    }
   },
   "bundle": {
-    "cssBytes": 65280,
+    "cssBytes": 65563,
     "jsBytes": 2936386,
-    "jsGzipBytes": 896284,
+    "jsGzipBytes": 896283,
     "fontBytes": 126804
   }
 }

@@ -93,6 +93,14 @@
   --chart-tooltip-background: oklch(1 0 0);
   --chart-tooltip-foreground: oklch(0.148 0.004 228.8);
   --chart-tooltip-muted: oklch(0.56 0.021 213.5);
+  --space-page: 1rem;
+  --space-page-lg: 1.5rem;
+  --space-card: 1rem;
+  --control-h: 2rem;
+  --icon-sm: 0.75rem;
+  --icon-md: 1rem;
+  --icon-lg: 1.25rem;
+  --edge-surface: color-mix(in oklch, var(--foreground) 10%, transparent);
 }
 
 .dark {
