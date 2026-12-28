@@ -18,15 +18,15 @@ describe("OTLP proxy env", () => {
   it("reads the ingest token from Worker env and defaults the dataset", () => {
     expect(ingestHeadersFromEnv({ LOGLANE_INGEST_TOKEN: TOKEN })).toEqual({
       "x-loglane-token": TOKEN,
-      "x-loglane-dataset": "my-app",
+      "x-loglane-dataset": "plutus",
     });
     expect(
       ingestHeadersFromEnv({
-        OTEL_EXPORTER_OTLP_HEADERS: `x-loglane-token=${TOKEN},x-loglane-dataset=my-app`,
+        OTEL_EXPORTER_OTLP_HEADERS: `x-loglane-token=${TOKEN},x-loglane-dataset=plutus`,
       }),
     ).toEqual({
       "x-loglane-token": TOKEN,
-      "x-loglane-dataset": "my-app",
+      "x-loglane-dataset": "plutus",
     });
     expect(ingestHeadersFromEnv({ ENVIRONMENT: "development" })).toBeUndefined();
   });
@@ -66,7 +66,7 @@ describe("proxyOtlpRequest", () => {
 
     const response = await proxyOtlpRequest(
       protobufRequest("/otlp/v1/traces", { "x-loglane-token": "spoofed-browser-token" }),
-      { LOGLANE_INGEST_TOKEN: TOKEN, LOGLANE_DATASET: "my-app" },
+      { LOGLANE_INGEST_TOKEN: TOKEN, LOGLANE_DATASET: "plutus" },
     );
 
     expect(response.status).toBe(200);
@@ -76,7 +76,7 @@ describe("proxyOtlpRequest", () => {
       {
         url: "https://otel.loglane.dev/v1/traces",
         token: TOKEN,
-        dataset: "my-app",
+        dataset: "plutus",
         contentType: "application/x-protobuf",
       },
     ]);

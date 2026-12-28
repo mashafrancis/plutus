@@ -107,7 +107,7 @@ export default Alchemy.Stack(
 				OTEL_METRICS_EXPORTER: "otlp",
 				OTEL_SERVICE_NAME: "plutus-electric-sync",
 				OTEL_RESOURCE_ATTRIBUTES: `deployment.environment=${stage === "prd" ? "production" : stage},service.version=0.0.0`,
-				LOGLANE_DATASET: "my-app",
+				LOGLANE_DATASET: "plutus",
 			},
 		})
 
@@ -136,7 +136,7 @@ export default Alchemy.Stack(
 				OTEL_METRICS_EXPORTER: "otlp",
 				OTEL_SERVICE_NAME: "plutus-api",
 				OTEL_RESOURCE_ATTRIBUTES: `deployment.environment=${stage === "prd" ? "production" : stage},service.version=0.0.0`,
-				LOGLANE_DATASET: "my-app",
+				LOGLANE_DATASET: "plutus",
 				...(database ? { HYPERDRIVE: database } : {}),
 			},
 		})

@@ -14,10 +14,10 @@ OTEL_LOGS_EXPORTER = "otlp"
 OTEL_METRICS_EXPORTER = "otlp"
 OTEL_SERVICE_NAME = "plutus-electric-sync"
 OTEL_RESOURCE_ATTRIBUTES = "deployment.environment=development,service.version=0.0.0"
-LOGLANE_DATASET = "my-app"
+LOGLANE_DATASET = "plutus"
 
 [env.production]
-vars = { ENVIRONMENT = "production", ELECTRIC_URL = "https://electric.plutus.francismasha.dev", API_URL = "https://plutus.francismasha.dev", OTEL_EXPORTER_OTLP_ENDPOINT = "https://otel.loglane.dev", OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf", OTEL_TRACES_EXPORTER = "otlp", OTEL_LOGS_EXPORTER = "otlp", OTEL_METRICS_EXPORTER = "otlp", OTEL_SERVICE_NAME = "plutus-electric-sync", OTEL_RESOURCE_ATTRIBUTES = "deployment.environment=production,service.version=0.0.0", LOGLANE_DATASET = "my-app" }
+vars = { ENVIRONMENT = "production", ELECTRIC_URL = "https://electric.plutus.francismasha.dev", API_URL = "https://plutus.francismasha.dev", OTEL_EXPORTER_OTLP_ENDPOINT = "https://otel.loglane.dev", OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf", OTEL_TRACES_EXPORTER = "otlp", OTEL_LOGS_EXPORTER = "otlp", OTEL_METRICS_EXPORTER = "otlp", OTEL_SERVICE_NAME = "plutus-electric-sync", OTEL_RESOURCE_ATTRIBUTES = "deployment.environment=production,service.version=0.0.0", LOGLANE_DATASET = "plutus" }
 
 [env.preview]
-vars = { ENVIRONMENT = "preview", OTEL_EXPORTER_OTLP_ENDPOINT = "https://otel.loglane.dev", OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf", OTEL_TRACES_EXPORTER = "otlp", OTEL_LOGS_EXPORTER = "otlp", OTEL_METRICS_EXPORTER = "otlp", OTEL_SERVICE_NAME = "plutus-electric-sync", OTEL_RESOURCE_ATTRIBUTES = "deployment.environment=preview,service.version=0.0.0", LOGLANE_DATASET = "my-app" }
+vars = { ENVIRONMENT = "preview", OTEL_EXPORTER_OTLP_ENDPOINT = "https://otel.loglane.dev", OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf", OTEL_TRACES_EXPORTER = "otlp", OTEL_LOGS_EXPORTER = "otlp", OTEL_METRICS_EXPORTER = "otlp", OTEL_SERVICE_NAME = "plutus-electric-sync", OTEL_RESOURCE_ATTRIBUTES = "deployment.environment=preview,service.version=0.0.0", LOGLANE_DATASET = "plutus" }

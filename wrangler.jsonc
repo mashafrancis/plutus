@@ -25,7 +25,7 @@
     "OTEL_METRICS_EXPORTER": "otlp",
     "OTEL_SERVICE_NAME": "plutus-api",
     "OTEL_RESOURCE_ATTRIBUTES": "deployment.environment=production,service.version=0.0.0",
-    "LOGLANE_DATASET": "my-app",
+    "LOGLANE_DATASET": "plutus",
   },
 
   // Hyperdrive binding for Neon Postgres

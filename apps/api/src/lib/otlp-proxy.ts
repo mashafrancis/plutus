@@ -12,7 +12,7 @@ export type OtlpSignal = "traces" | "logs" | "metrics";
 const MAX_BODY_BYTES = 10 * 1024 * 1024;
 const UPSTREAM_TIMEOUT_MS = 10_000;
 const DEFAULT_OTLP_ENDPOINT = "https://otel.loglane.dev";
-const DEFAULT_DATASET = "my-app";
+const DEFAULT_DATASET = "plutus";
 
 const jsonError = (status: number, error: string): Response =>
   new Response(JSON.stringify({ error }), {

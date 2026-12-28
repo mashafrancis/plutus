@@ -189,7 +189,7 @@ describe("createWorkerTelemetry", () => {
       ENVIRONMENT: "development",
       OTEL_EXPORTER_OTLP_ENDPOINT: "https://otel.loglane.dev",
       OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf",
-      OTEL_EXPORTER_OTLP_HEADERS: "x-loglane-dataset=my-app",
+      OTEL_EXPORTER_OTLP_HEADERS: "x-loglane-dataset=plutus",
       OTEL_TRACES_EXPORTER: "otlp",
       OTEL_LOGS_EXPORTER: "otlp",
       OTEL_METRICS_EXPORTER: "otlp",
