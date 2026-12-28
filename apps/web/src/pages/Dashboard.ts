@@ -858,7 +858,7 @@ export const DashboardPage = Html.component({
             ),
           ),
           h.div
-            .class("min-h-0 max-h-[620px] flex-1 overflow-y-auto p-6")
+            .class("min-h-0 max-h-[620px] flex-1 overflow-y-auto px-6 py-2")
             .children(
               h.div.class("min-h-[300px]").children(onboardingContent()),
               model.formError ? Alert(h, { tone: "error", message: model.formError }) : null,

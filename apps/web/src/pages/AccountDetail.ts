@@ -109,7 +109,7 @@ export const AccountDetailPage = Html.component({
 							onRetry: Message.Retry(),
 						}),
 						h.div
-							.class("flex justify-center py-8")
+							.class("flex justify-center pb-2")
 							.children(LinkButton(h, { href: href.accounts, variant: "outline" }, ["Back to accounts"])),
 					)
 			}
