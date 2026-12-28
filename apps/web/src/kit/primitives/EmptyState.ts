@@ -14,7 +14,7 @@ export interface EmptyStateOptions<M> {
 export const EmptyState = <M>(h: Html.H<M>, options: EmptyStateOptions<M>) =>
 	h.div
 		.attrs({
-			class: cn("flex flex-col items-center justify-center py-12 text-center", options.className),
+			class: cn("flex flex-col items-center justify-center py-8 text-center", options.className),
 			"data-slot": "empty",
 		})
 		.children(

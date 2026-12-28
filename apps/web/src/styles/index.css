@@ -101,6 +101,11 @@
   --icon-md: 1rem;
   --icon-lg: 1.25rem;
   --edge-surface: color-mix(in oklch, var(--foreground) 10%, transparent);
+  --tab-inset: 3px;
+}
+
+@utility p-tab-inset {
+  padding: var(--tab-inset);
 }
 
 .dark {

@@ -804,10 +804,10 @@ export const DashboardPage = Html.component({
         title: "Get Started with Plutus",
         description: "Let's set up your financial tracking in just a few steps",
         className:
-          "flex max-h-[90vh] max-w-4xl flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl [&>div:first-child]:px-6 [&>div:first-child]:pt-6 [&>div:first-child_h2]:text-2xl",
+          "flex max-h-[90vh] max-w-4xl flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl [&>div:first-child]:px-6 [&>div:first-child]:pt-4 [&>div:first-child_h2]:text-2xl",
         onClose: Message.CloseOnboarding(),
         content: h.div.class("flex min-h-0 flex-1 flex-col").children(
-          h.div.class("flex shrink-0 items-center justify-center px-6 py-6").children(
+          h.div.class("flex shrink-0 items-center justify-center px-6 py-4").children(
             h.div.class("flex w-full max-w-2xl items-center").children(
               steps.map((title, index) =>
                 h.div
@@ -858,7 +858,7 @@ export const DashboardPage = Html.component({
             ),
           ),
           h.div
-            .class("min-h-0 max-h-[620px] flex-1 overflow-y-auto px-6 pb-4")
+            .class("min-h-0 max-h-[620px] flex-1 overflow-y-auto p-6")
             .children(
               h.div.class("min-h-[300px]").children(onboardingContent()),
               model.formError ? Alert(h, { tone: "error", message: model.formError }) : null,

@@ -69,7 +69,7 @@ export const TabsView = <M>(h: Html.H<M>, options: TabsViewOptions<M>) =>
 				.list(
 					h.div.class(
 						cn(
-							"group/tabs-list inline-flex h-8 w-fit items-center justify-center rounded-lg bg-muted p-[3px] text-muted-foreground",
+							"group/tabs-list inline-flex h-8 w-fit items-center justify-center rounded-lg bg-muted p-tab-inset text-muted-foreground",
 							options.className,
 						),
 					),
@@ -81,7 +81,7 @@ export const TabsView = <M>(h: Html.H<M>, options: TabsViewOptions<M>) =>
 								element: h.button
 									.key(tab.value)
 									.class(
-										"relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-1.5 py-0.5 font-medium text-foreground/60 text-sm transition-all hover:text-foreground focus-visible:border-ring focus-visible:outline-1 focus-visible:outline-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 data-active:bg-background data-active:text-foreground data-active:shadow-sm dark:text-muted-foreground dark:hover:text-foreground dark:data-active:border-input dark:data-active:bg-input/30 dark:data-active:text-foreground",
+										"relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-2 py-0.5 font-medium text-foreground/60 text-sm transition-all hover:text-foreground focus-visible:border-ring focus-visible:outline-1 focus-visible:outline-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 data-active:bg-background data-active:text-foreground data-active:shadow-sm dark:text-muted-foreground dark:hover:text-foreground dark:data-active:border-input dark:data-active:bg-input/30 dark:data-active:text-foreground",
 									),
 								value: tab.value,
 							})

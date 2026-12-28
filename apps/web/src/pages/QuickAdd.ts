@@ -282,7 +282,7 @@ export const QuickAddPage = Html.component({
 				: null,
 			data.templates.length === 0
 				? Card(h, {}, [
-						CardContent(h, { className: "flex flex-col items-center justify-center py-12" }, [
+						CardContent(h, { className: "flex flex-col items-center justify-center py-8" }, [
 							Icon(h, { name: "lightning", className: "size-10 text-muted-foreground" }),
 							h.p.class("mt-4 text-muted-foreground").children("No Quick Add templates yet"),
 							h.div

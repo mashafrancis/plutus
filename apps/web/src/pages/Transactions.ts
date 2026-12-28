@@ -748,7 +748,7 @@ export const TransactionsPage = Html.component({
 			const destination = transaction.toAccountId ? accountMap.get(transaction.toAccountId) : undefined
 			return h.div
 				.key(transaction.id)
-				.class("flex items-center gap-3 border-b px-1 py-3 last:border-0")
+				.class("flex items-center gap-3 border-b px-2 py-3 last:border-0")
 				.children(
 					h.div
 						.class(cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-full", transactionBgClass(transaction.type)))
@@ -867,7 +867,7 @@ export const TransactionsPage = Html.component({
 								onSelect: (filter) => Message.FilterChanged({ filter }),
 							}),
 						),
-					h.div.class("grid gap-3 pt-3 sm:grid-cols-2 lg:grid-cols-5").children(
+					h.div.class("grid gap-3 pt-4 sm:grid-cols-2 lg:grid-cols-5").children(
 						NativeSelect(h, {
 							name: "accountFilter",
 							value: model.accountFilter,
@@ -911,7 +911,7 @@ export const TransactionsPage = Html.component({
 						}),
 					),
 					hasFilters
-						? h.div.class("flex flex-wrap items-center gap-2 pt-3").children(
+						? h.div.class("flex flex-wrap items-center gap-2 pt-4").children(
 								parsed.start
 									? h.span
 											.class("rounded-full bg-muted px-2.5 py-1 text-xs")
@@ -939,7 +939,7 @@ export const TransactionsPage = Html.component({
 									...upcomingCharges.map((item) =>
 										h.div
 											.key(`upcoming-${item.id}`)
-											.class("flex items-center gap-3 border-b px-1 py-3 last:border-0")
+											.class("flex items-center gap-3 border-b px-2 py-3 last:border-0")
 											.children(
 												h.div
 													.class("flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground")
@@ -961,7 +961,7 @@ export const TransactionsPage = Html.component({
 						: null,
 					filtered.length === 0
 						? h.div
-								.class("flex flex-col items-center justify-center py-12 text-center")
+								.class("flex flex-col items-center justify-center py-8 text-center")
 								.children(
 									Icon(h, { name: "funnel", weight: "bold", className: "size-12 text-muted-foreground" }),
 									h.p.class("mt-4 text-muted-foreground").children("No transactions found"),
@@ -1064,7 +1064,7 @@ export const TransactionsPage = Html.component({
 						),
 						model.calculatorOpen
 							? h.div.class("flex flex-col gap-2 rounded-lg border bg-muted/30 p-2").children(
-									h.div.class("flex items-center justify-between px-1 text-sm").children(
+									h.div.class("flex items-center justify-between px-2 text-sm").children(
 										h.span.class("text-muted-foreground").children(model.expression || "0"),
 										h.span.class("font-medium tabular-nums").children(expressionValue === null ? "" : `= ${expressionValue}`),
 									),
@@ -1131,7 +1131,7 @@ export const TransactionsPage = Html.component({
 											suggestions.map((suggestion, index) =>
 												h.button
 													.key(`${suggestion.description}-${index}`)
-													.attrs({ type: "button", role: "option", class: "flex items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left hover:bg-accent" })
+													.attrs({ type: "button", role: "option", class: "flex items-center justify-between gap-3 rounded-md px-2 py-1 text-left hover:bg-accent" })
 													.on("mousedown", Message.PickSuggestion({ index }), { preventDefault: true } as never)
 													.on("click", Message.PickSuggestion({ index }))
 													.children(
