@@ -69,7 +69,7 @@ const SPACE_VALUE =
   /^(?:auto|px|full|screen|svw|lvw|dvw|svh|lvh|dvh|min|max|fit|\d+(?:\.\d+)?|\d+\/\d+|\[.+\])$/;
 const PAD = /^(p|px|py|pt|pr|pb|pl|ps|pe)-(.+)$/;
 const MAR = /^(m|mx|my|mt|mr|mb|ml|ms|me)-(.+)$/;
-const GAP = /^(gap|gap-x|gap-y)-(.+)$/;
+const GAP = /^(gap-x|gap-y|gap)-(.+)$/;
 const NEG =
   /^-(?:inset-x|inset-y|gap-x|gap-y|mx|my|mt|mr|mb|ml|ms|me|px|py|pt|pr|pb|pl|ps|pe|inset|gap|top|right|bottom|left|start|end|m|p)-(.+)$/;
 const TEXT_SIZE = new RegExp(
@@ -87,6 +87,7 @@ const BORDER_CSS_PROPS = new Set([
   token("border", "right"),
   token("border", "style"),
   token("border", "width"),
+  token("border", "radius"),
 ]);
 const PALETTE = [
   token("text", "green", "500"),
@@ -251,6 +252,7 @@ const scan = (): AuditScan => {
     }
 
     for (const raw of text.split(/[\s"'`]+/)) {
+      if (raw.replace(/[;,]+$/, "").endsWith(":")) continue;
       const original = cleanToken(raw);
       if (!original) continue;
       const utility = stripVariants(original);
@@ -378,7 +380,7 @@ const encodeBaseline = (baseline: Baseline): string =>
   `${JSON.stringify(
     mapTokenKeys(baseline, (key) => `${FILE_KEY_PREFIX}${key}`),
     null,
-    "\t",
+    2,
   )}\n`;
 
 const readBaseline = (): Baseline | null => {

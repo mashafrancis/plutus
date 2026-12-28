@@ -118,10 +118,10 @@
     },
     "borders": {
       "borderLike": {
-        "totalHits": 101,
+        "totalHits": 100,
         "uniqueTokens": 19,
         "tokens": {
-          "#border": 31,
+          "#border": 30,
           "#border-0": 10,
           "#border-2": 1,
           "#border-b": 15,
