@@ -4,7 +4,6 @@ import { Command, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { accounts, user, type Account, type UserSettings } from "../data/client"
 import { href } from "../route"
-import { cn } from "../kit/cn"
 import { formatCurrency } from "../kit/format"
 import { Icon } from "../kit/Icon"
 import { Button } from "../kit/primitives/Button"
@@ -18,6 +17,7 @@ import {
 	accountTypeIcon,
 	currencies,
 	DialogFooterButtons,
+	dialogFooterClass,
 	ErrorState,
 	menuTriggerClass,
 	PageSkeleton,
@@ -206,48 +206,40 @@ export const AccountsPage = Html.component({
 			Button(h, { variant }, [Icon(h, { name: "plus" }), label]).on("click", Message.OpenDialog())
 
 		const accountCard = (account: Account) =>
-			h.div
-				.key(account.id)
-				.class(
-					cn(
-						"group/card flex flex-col gap-4 overflow-hidden rounded-xl bg-card py-4 text-card-foreground text-sm ring-1 ring-foreground/10",
-						account.isArchived && "opacity-60",
-					),
-				)
-				.children(
-					CardHeader(h, { className: "flex flex-row items-center justify-between pb-2" }, [
-						h.a
-							.attrs({ href: href.account(account.id), class: "flex items-center gap-3 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50" })
-							.children(
-								h.div
-									.class("flex h-10 w-10 items-center justify-center rounded-full bg-primary/10")
-									.children(Icon(h, { name: accountTypeIcon(account.type), className: "size-5 text-primary" })),
-								h.div.children(
-									CardTitle(h, { className: "text-base" }, [account.name]),
-									CardDescription(h, { className: "capitalize" }, [account.type]),
-								),
+			Card(h, { className: account.isArchived ? "opacity-60" : undefined }, [
+				CardHeader(h, { className: "flex flex-row items-center justify-between pb-2" }, [
+					h.a
+						.attrs({ href: href.account(account.id), class: "flex items-center gap-3 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50" })
+						.children(
+							h.div
+								.class("flex h-10 w-10 items-center justify-center rounded-full bg-primary/10")
+								.children(Icon(h, { name: accountTypeIcon(account.type), className: "size-5 text-primary" })),
+							h.div.children(
+								CardTitle(h, { className: "text-base" }, [account.name]),
+								CardDescription(h, { className: "capitalize" }, [account.type]),
 							),
-						MenuView(h, {
-							key: `account-menu-${account.id}`,
-							open: model.openMenu === account.id,
-							triggerLabel: "Account options",
-							triggerClassName: menuTriggerClass,
-							trigger: Icon(h, { name: "dots-three", weight: "bold" }),
-							items: [
-								account.isArchived
-									? { value: "restore", label: "Restore", icon: "arrow-counter-clockwise" }
-									: { value: "archive", label: "Archive", icon: "archive", },
-								{ value: "delete", label: "Delete", icon: "trash", destructive: true },
-							],
-							onOpenChange: (open) => Message.MenuChanged({ id: open ? account.id : null }),
-							onPick: (action) => Message.MenuPicked({ id: account.id, action }),
-						}),
-					]),
-					CardContent(h, {}, [
-						h.div.class("font-bold text-2xl").children(formatCurrency(account.balance, account.currency)),
-						h.p.class("text-muted-foreground text-xs").children(account.currency),
-					]),
-				)
+						),
+					MenuView(h, {
+						key: `account-menu-${account.id}`,
+						open: model.openMenu === account.id,
+						triggerLabel: "Account options",
+						triggerClassName: menuTriggerClass,
+						trigger: Icon(h, { name: "dots-three", weight: "bold" }),
+						items: [
+							account.isArchived
+								? { value: "restore", label: "Restore", icon: "arrow-counter-clockwise" }
+								: { value: "archive", label: "Archive", icon: "archive", },
+							{ value: "delete", label: "Delete", icon: "trash", destructive: true },
+						],
+						onOpenChange: (open) => Message.MenuChanged({ id: open ? account.id : null }),
+						onPick: (action) => Message.MenuPicked({ id: account.id, action }),
+					}),
+				]),
+				CardContent(h, {}, [
+					h.div.class("font-bold text-2xl").children(formatCurrency(account.balance, account.currency)),
+					h.p.class("text-muted-foreground text-xs").children(account.currency),
+				]),
+			]).key(account.id)
 
 		const deleteTarget = data.accounts.find((account) => account.id === model.deleteId)
 
@@ -329,7 +321,7 @@ export const AccountsPage = Html.component({
 						})),
 						model.formError ? Alert(h, { tone: "error", message: model.formError }) : null,
 						h.div
-							.class("-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end")
+							.class(dialogFooterClass)
 							.children(
 								DialogFooterButtons(h, {
 									onCancel: Message.CloseDialog(),

@@ -1,8 +1,8 @@
 {
   "scan": {
     "padding": {
-      "totalHits": 173,
-      "uniqueTokens": 47,
+      "totalHits": 159,
+      "uniqueTokens": 46,
       "tokens": {
         "#p-0": 3,
         "#p-1": 3,
@@ -10,7 +10,7 @@
         "#p-2": 9,
         "#p-2.5": 1,
         "#p-3": 9,
-        "#p-4": 23,
+        "#p-4": 14,
         "#p-6": 2,
         "#p-8": 4,
         "#p-[3px]": 1,
@@ -38,7 +38,6 @@
         "#px-3.5": 2,
         "#px-4": 9,
         "#px-6": 6,
-        "#py-0": 4,
         "#py-0.5": 2,
         "#py-1": 9,
         "#py-1.5": 2,
@@ -48,7 +47,7 @@
         "#py-2.5": 4,
         "#py-24": 1,
         "#py-3": 7,
-        "#py-4": 3,
+        "#py-4": 2,
         "#py-6": 2,
         "#py-8": 2
       },
@@ -81,7 +80,7 @@
       }
     },
     "gap": {
-      "totalHits": 248,
+      "totalHits": 238,
       "uniqueTokens": 11,
       "tokens": {
         "#gap-0": 1,
@@ -89,16 +88,16 @@
         "#gap-1": 22,
         "#gap-1.5": 12,
         "#gap-16": 1,
-        "#gap-2": 80,
+        "#gap-2": 71,
         "#gap-2.5": 1,
         "#gap-3": 40,
-        "#gap-4": 77,
+        "#gap-4": 76,
         "#gap-6": 10,
         "#gap-8": 1
       }
     },
     "negativeSpacing": {
-      "totalHits": 33,
+      "totalHits": 15,
       "uniqueTokens": 13,
       "tokens": {
         "#-inset-x-3": 1,
@@ -107,9 +106,9 @@
         "#-left-28": 1,
         "#-left-32": 2,
         "#-left-44": 1,
-        "#-mb-4": 10,
+        "#-mb-4": 1,
         "#-mx-1": 1,
-        "#-mx-4": 10,
+        "#-mx-4": 1,
         "#-right-1": 1,
         "#-top-1": 2,
         "#-top-10": 1,
@@ -118,7 +117,7 @@
     },
     "borders": {
       "borderLike": {
-        "totalHits": 100,
+        "totalHits": 91,
         "uniqueTokens": 19,
         "tokens": {
           "#border": 30,
@@ -138,24 +137,24 @@
           "#border-r": 1,
           "#border-ring": 4,
           "#border-success/30": 1,
-          "#border-t": 13,
+          "#border-t": 4,
           "#border-transparent": 3
         }
       },
       "ringAsBorder": {
-        "totalHits": 20,
+        "totalHits": 18,
         "uniqueTokens": 5,
         "tokens": {
-          "#ring-1": 8,
+          "#ring-1": 7,
           "#ring-2": 2,
           "#ring-foreground": 1,
-          "#ring-foreground/10": 7,
+          "#ring-foreground/10": 6,
           "#ring-primary": 2
         }
       }
     },
     "radius": {
-      "totalHits": 112,
+      "totalHits": 102,
       "uniqueTokens": 12,
       "tokens": {
         "#rounded-4xl": 1,
@@ -163,13 +162,13 @@
         "#rounded-[inherit]": 1,
         "#rounded-[min(var(--radius-md),10px)]": 2,
         "#rounded-[min(var(--radius-md),12px)]": 2,
-        "#rounded-b-xl": 11,
+        "#rounded-b-xl": 2,
         "#rounded-full": 43,
         "#rounded-lg": 24,
         "#rounded-md": 19,
         "#rounded-sm": 1,
         "#rounded-t-xl": 1,
-        "#rounded-xl": 6
+        "#rounded-xl": 5
       },
       "arbitraryValues": 6
     },
@@ -178,7 +177,7 @@
       "fontSans": "\"OpenMono\", \"OpenMono Fallback\", ui-monospace, \"SF Mono\", monospace",
       "fontMono": "\"OpenMono\", \"OpenMono Fallback\", ui-monospace, \"SF Mono\", monospace",
       "textSizes": {
-        "totalHits": 238,
+        "totalHits": 237,
         "uniqueTokens": 12,
         "tokens": {
           "#text-2xl": 9,
@@ -190,7 +189,7 @@
           "#text-[10px]": 3,
           "#text-base": 6,
           "#text-lg": 15,
-          "#text-sm": 134,
+          "#text-sm": 133,
           "#text-xl": 4,
           "#text-xs": 56
         }
@@ -211,9 +210,11 @@
       "fmtCalls": 44
     },
     "icons": {
-      "totalPaths": 165,
-      "unusedPaths": ["clock-counter-clockwise", "coins", "repeat", "user", "x-circle"],
-      "unusedPathCount": 5,
+      "totalPaths": 153,
+      "unusedPaths": [
+        "repeat"
+      ],
+      "unusedPathCount": 1,
       "callsByWeight": {
         "regular": 69,
         "bold": 28,
@@ -240,9 +241,9 @@
     "hoverOnlyOpacityRows": 1
   },
   "bundle": {
-    "cssBytes": 65380,
-    "jsBytes": 2942980,
-    "jsGzipBytes": 898312,
+    "cssBytes": 65280,
+    "jsBytes": 2936386,
+    "jsGzipBytes": 896284,
     "fontBytes": 126804
   }
 }

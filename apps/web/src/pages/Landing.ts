@@ -35,7 +35,7 @@ export const LandingPage = <M>(h: Html.H<M>, options: { readonly signedIn: boole
 		.children(
 			h.section
 				.class(
-					"container relative mx-auto grid grid-cols-12 px-6 py-0 sm:py-0 md:py-0 lg:px-16 lg:py-0",
+					"container relative mx-auto grid grid-cols-12 px-6 lg:px-16",
 				)
 				.children(
 					h.div

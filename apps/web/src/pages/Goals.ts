@@ -19,6 +19,7 @@ import { RingChart } from "../kit/charts/RingChart"
 import {
 	currencies,
 	DialogFooterButtons,
+	dialogFooterClass,
 	ErrorState,
 	menuTriggerClass,
 	PageSkeleton,
@@ -668,7 +669,7 @@ export const GoalsPage = Html.component({
 							: null,
 						model.formError ? Alert(h, { tone: "error", message: model.formError }) : null,
 						h.div
-							.class("-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end")
+							.class(dialogFooterClass)
 							.children(
 								DialogFooterButtons(h, {
 									onCancel: Message.CloseDialog(),

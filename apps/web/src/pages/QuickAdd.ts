@@ -19,7 +19,7 @@ import { DialogView } from "../kit/primitives/Dialog"
 import { Alert, Page, PageHeader } from "../kit/primitives/EmptyState"
 import { Field, Input } from "../kit/primitives/Input"
 import { MenuView } from "../kit/primitives/Menu"
-import { DialogFooterButtons, ErrorState, menuTriggerClass, PageSkeleton } from "../kit/composites/shared"
+import { DialogFooterButtons, dialogFooterClass, ErrorState, menuTriggerClass, PageSkeleton } from "../kit/composites/shared"
 import { attempt, errorMessage, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
 
 const MAX_TEMPLATES = 4
@@ -390,7 +390,7 @@ export const QuickAddPage = Html.component({
 							onInput: (value) => Message.FieldChanged({ name: "note", value }),
 						})),
 						h.div
-							.class("-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end")
+							.class(dialogFooterClass)
 							.children(
 								DialogFooterButtons(h, {
 									onCancel: Message.CloseDialog(),

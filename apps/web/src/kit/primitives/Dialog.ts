@@ -2,6 +2,7 @@ import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { Dialog } from "effect/ui/kit/Dialog"
 import { cn } from "../cn"
+import { dialogFooterClass } from "../composites/shared"
 import { withoutRequirements } from "../view-requirement"
 import { Icon } from "../Icon"
 import { buttonClass } from "./Button"
@@ -62,9 +63,7 @@ export const DialogView = <M>(h: Html.H<M>, options: DialogViewOptions<M>) =>
 								...(options.content === null ? [] : Array.isArray(options.content) ? options.content : [options.content]),
 								options.footer
 									? h.div
-											.class(
-												"-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end",
-											)
+											.class(dialogFooterClass)
 											.children(...(Array.isArray(options.footer) ? options.footer : [options.footer]))
 									: null,
 								dialog
