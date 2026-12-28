@@ -6,6 +6,14 @@ compatibility_flags = ["nodejs_compat_v2"]
 [vars]
 ENVIRONMENT = "development"
 ELECTRIC_SYNC_URL = "http://localhost:8788"
+OTEL_EXPORTER_OTLP_ENDPOINT = "https://otel.loglane.dev"
+OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
+OTEL_TRACES_EXPORTER = "otlp"
+OTEL_LOGS_EXPORTER = "otlp"
+OTEL_METRICS_EXPORTER = "otlp"
+OTEL_SERVICE_NAME = "plutus-api"
+OTEL_RESOURCE_ATTRIBUTES = "deployment.environment=development,service.version=0.0.0"
+LOGLANE_DATASET = "plutus"
 
 # Hyperdrive bindings - configured per environment
 # Local development connects to the local database instead of production.
@@ -24,14 +32,14 @@ crons = [
 ]
 
 [env.production]
-vars = { ENVIRONMENT = "production" }
+vars = { ENVIRONMENT = "production", OTEL_EXPORTER_OTLP_ENDPOINT = "https://otel.loglane.dev", OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf", OTEL_TRACES_EXPORTER = "otlp", OTEL_LOGS_EXPORTER = "otlp", OTEL_METRICS_EXPORTER = "otlp", OTEL_SERVICE_NAME = "plutus-api", OTEL_RESOURCE_ATTRIBUTES = "deployment.environment=production,service.version=0.0.0", LOGLANE_DATASET = "plutus" }
 
 [[env.production.hyperdrive]]
 binding = "HYPERDRIVE"
 id = "7d1c346be9d0495a97e48b226806f77b"
 
 [env.preview]
-vars = { ENVIRONMENT = "preview" }
+vars = { ENVIRONMENT = "preview", OTEL_EXPORTER_OTLP_ENDPOINT = "https://otel.loglane.dev", OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf", OTEL_TRACES_EXPORTER = "otlp", OTEL_LOGS_EXPORTER = "otlp", OTEL_METRICS_EXPORTER = "otlp", OTEL_SERVICE_NAME = "plutus-api", OTEL_RESOURCE_ATTRIBUTES = "deployment.environment=preview,service.version=0.0.0", LOGLANE_DATASET = "plutus" }
 
 # Preview deployments receive the Hyperdrive connection that Alchemy creates
 # for the preview's Neon branch. The production database is not bound here.

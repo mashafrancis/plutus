@@ -63,6 +63,8 @@ import {
   DatabaseError,
 } from "./lib/errors.js";
 import { withCorsHeaders } from "./lib/http.js";
+import { isOtlpProxyPath, proxyOtlpRequest } from "./lib/otlp-proxy.js";
+import { createWorkerTelemetry } from "./lib/worker-otlp.js";
 
 const telemetry = MapleCloudflareSDK.make({
   serviceName: "plutus-api",
@@ -75,6 +77,12 @@ const telemetry = MapleCloudflareSDK.make({
 const authLogins = Metric.counter("plutus.auth.logins", { incremental: true });
 const transactionMutations = Metric.counter("plutus.transactions.mutations", {
   incremental: true,
+});
+
+const workerTelemetry = createWorkerTelemetry({
+  maple: telemetry,
+  serviceName: "plutus-api",
+  serviceVersion: "0.0.0",
 });
 
 const telemetryEnv = (env: Env): Record<string, unknown> => ({
@@ -115,6 +123,13 @@ interface Env {
   ELECTRIC_SYNC?: Fetcher;
   ELECTRIC_SYNC_URL?: string;
   AI?: AiRoutes.AiBinding;
+  OTEL_EXPORTER_OTLP_ENDPOINT?: string;
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT?: string;
+  OTEL_EXPORTER_OTLP_LOGS_ENDPOINT?: string;
+  OTEL_EXPORTER_OTLP_METRICS_ENDPOINT?: string;
+  OTEL_EXPORTER_OTLP_HEADERS?: string;
+  LOGLANE_INGEST_TOKEN?: string;
+  LOGLANE_DATASET?: string;
 }
 
 function getOrigin(request: Request, env: Env): string {
@@ -239,7 +254,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
   };
 
   if (method === "GET" && (path === "/api/health" || path === "/health")) {
-    return Effect.runPromise(
+    return workerTelemetry.runPromise(
+      env,
       handleHealth.pipe(
         Effect.map(
           (result) =>
@@ -252,7 +268,6 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         ),
         Effect.flatMap(withTraceparent),
         Effect.withSpan("http.request", requestSpan),
-        Effect.provide(telemetry.layer),
       ),
     );
   }
@@ -260,7 +275,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
   const connectionString = env.HYPERDRIVE?.connectionString ?? env.DATABASE_URL;
 
   if (!connectionString) {
-    return Effect.runPromise(
+    return workerTelemetry.runPromise(
+      env,
       Effect.logError("Database not configured").pipe(
         Effect.as(
           new Response(JSON.stringify({ error: "Database not configured" }), {
@@ -270,7 +286,6 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         ),
         Effect.flatMap(withTraceparent),
         Effect.withSpan("http.request", requestSpan),
-        Effect.provide(telemetry.layer),
       ),
     );
   }
@@ -614,7 +629,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     Error
   >;
 
-  return Effect.runPromise(
+  return workerTelemetry.runPromise(
+    env,
     runnable.pipe(
       Effect.exit,
       Effect.flatMap((exit) =>
@@ -625,7 +641,6 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       ),
       Effect.flatMap(withTraceparent),
       Effect.withSpan("http.request", requestSpan),
-      Effect.provide(telemetry.layer),
     ),
   );
 }
@@ -638,12 +653,14 @@ function isApiRoute(pathname: string): boolean {
     pathname.startsWith("/api/") ||
     pathname === "/api" ||
     pathname === "/health" ||
-    isShapeRoute(pathname)
+    isShapeRoute(pathname) ||
+    isOtlpProxyPath(pathname)
   );
 }
 
 async function forwardShapeRequest(request: Request, env: Env): Promise<Response> {
-  return Effect.runPromise(
+  return workerTelemetry.runPromise(
+    env,
     Effect.tryPromise(() => forwardShape(request, env)).pipe(
       Effect.tap((response) =>
         Effect.annotateCurrentSpan("http.response.status_code", response.status),
@@ -658,7 +675,6 @@ async function forwardShapeRequest(request: Request, env: Env): Promise<Response
           "shape.table": new URL(request.url).searchParams.get("table") ?? "",
         },
       }),
-      Effect.provide(telemetry.layer),
     ),
   );
 }
@@ -702,7 +718,7 @@ export default {
           headers: {
             "Access-Control-Allow-Origin": "*",
             "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-            "Access-Control-Allow-Headers": "Content-Type, Authorization, traceparent",
+            "Access-Control-Allow-Headers": "Content-Type, Content-Encoding, Authorization, traceparent",
             "Access-Control-Max-Age": "86400",
           },
         });
@@ -712,6 +728,10 @@ export default {
         return await forwardShapeRequest(request, env);
       }
 
+      if (isOtlpProxyPath(url.pathname)) {
+        return withCorsHeaders(await proxyOtlpRequest(request, env));
+      }
+
       if (!isApiRoute(url.pathname) && env.ASSETS) {
         return await env.ASSETS.fetch(request);
       }
@@ -719,8 +739,11 @@ export default {
       const response = await handleRequest(request, env);
 
       return withCorsHeaders(response);
+    } catch (error) {
+      await workerTelemetry.recordUnhandled(env, error);
+      throw error;
     } finally {
-      ctx.waitUntil(telemetry.flush(telemetryEnv(env)));
+      ctx.waitUntil(workerTelemetry.flush(env, telemetryEnv(env)));
     }
   },
 
@@ -728,7 +751,8 @@ export default {
     const connectionString = env.HYPERDRIVE?.connectionString ?? env.DATABASE_URL;
 
     try {
-      await Effect.runPromise(
+      await workerTelemetry.runPromise(
+        env,
         Effect.gen(function* () {
           if (!connectionString) {
             yield* Effect.logError("[Cron] Database not configured");
@@ -742,11 +766,13 @@ export default {
           Effect.withSpan("cron.run", {
             attributes: { "cron.schedule": event.cron },
           }),
-          Effect.provide(telemetry.layer),
         ),
       );
+    } catch (error) {
+      await workerTelemetry.recordUnhandled(env, error);
+      throw error;
     } finally {
-      ctx.waitUntil(telemetry.flush(telemetryEnv(env)));
+      ctx.waitUntil(workerTelemetry.flush(env, telemetryEnv(env)));
     }
   },
 };

@@ -10,7 +10,7 @@
     "directory": "./apps/web/dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/health", "/v1/shape", "/v1/shape/*"],
+    "run_worker_first": ["/api/*", "/health", "/v1/shape", "/v1/shape/*", "/otlp", "/otlp/*"],
   },
 
   // Same-origin Electric shape proxy. The browser sends its session cookie
@@ -18,6 +18,14 @@
   // auth-gated sync Worker named by ELECTRIC_SYNC_URL.
   "vars": {
     "ELECTRIC_SYNC_URL": "https://sync.plutus.francismasha.dev",
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "https://otel.loglane.dev",
+    "OTEL_EXPORTER_OTLP_PROTOCOL": "http/protobuf",
+    "OTEL_TRACES_EXPORTER": "otlp",
+    "OTEL_LOGS_EXPORTER": "otlp",
+    "OTEL_METRICS_EXPORTER": "otlp",
+    "OTEL_SERVICE_NAME": "plutus-api",
+    "OTEL_RESOURCE_ATTRIBUTES": "deployment.environment=production,service.version=0.0.0",
+    "LOGLANE_DATASET": "plutus",
   },
 
   // Hyperdrive binding for Neon Postgres
