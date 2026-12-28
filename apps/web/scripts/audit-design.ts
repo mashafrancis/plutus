@@ -1,0 +1,525 @@
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { gzipSync } from "node:zlib";
+
+type TokenCount = {
+  readonly totalHits: number;
+  readonly uniqueTokens: number;
+  readonly tokens: Readonly<Record<string, number>>;
+};
+
+type AuditScan = {
+  readonly padding: TokenCount & { readonly arbitraryValues: number };
+  readonly margin: TokenCount;
+  readonly gap: TokenCount;
+  readonly negativeSpacing: TokenCount;
+  readonly borders: {
+    readonly borderLike: TokenCount;
+    readonly ringAsBorder: TokenCount;
+  };
+  readonly radius: TokenCount & { readonly arbitraryValues: number };
+  readonly typography: {
+    readonly fontFaceDeclarations: number;
+    readonly fontSans: string;
+    readonly fontMono: string;
+    readonly textSizes: TokenCount;
+    readonly fontWeights: TokenCount;
+    readonly tabularNumsHits: number;
+    readonly moneyAmountSites: number;
+    readonly formatCurrencyCalls: number;
+    readonly fmtCalls: number;
+  };
+  readonly icons: {
+    readonly totalPaths: number;
+    readonly unusedPaths: readonly string[];
+    readonly unusedPathCount: number;
+    readonly callsByWeight: {
+      readonly regular: number;
+      readonly bold: number;
+      readonly fill: number;
+    };
+    readonly callsBySize: Readonly<Record<string, number>>;
+  };
+  readonly rawPalette: Readonly<Record<string, number>>;
+  readonly hoverOnlyOpacityRows: number;
+};
+
+type BundleSizes = {
+  readonly cssBytes: number;
+  readonly jsBytes: number;
+  readonly jsGzipBytes: number;
+  readonly fontBytes: number;
+};
+
+type Baseline = {
+  readonly scan: AuditScan;
+  readonly bundle: BundleSizes;
+};
+
+const WEB_ROOT = join(import.meta.dirname, "..");
+const SRC_ROOT = join(WEB_ROOT, "src");
+const INDEX_HTML = join(WEB_ROOT, "index.html");
+const INDEX_CSS = join(SRC_ROOT, "styles/index.css");
+const ICON_PATHS = join(SRC_ROOT, "kit/icon-paths.ts");
+const DIST_ROOT = join(WEB_ROOT, "dist");
+const BASELINE_PATH = join(import.meta.dirname, "audit-design.baseline.json");
+
+const token = (...parts: string[]): string => parts.join("-");
+const SPACE_VALUE =
+  /^(?:auto|px|full|screen|svw|lvw|dvw|svh|lvh|dvh|min|max|fit|\d+(?:\.\d+)?|\d+\/\d+|\[.+\])$/;
+const PAD = /^(p|px|py|pt|pr|pb|pl|ps|pe)-(.+)$/;
+const MAR = /^(m|mx|my|mt|mr|mb|ml|ms|me)-(.+)$/;
+const GAP = /^(gap|gap-x|gap-y)-(.+)$/;
+const NEG =
+  /^-(?:inset-x|inset-y|gap-x|gap-y|mx|my|mt|mr|mb|ml|ms|me|px|py|pt|pr|pb|pl|ps|pe|inset|gap|top|right|bottom|left|start|end|m|p)-(.+)$/;
+const TEXT_SIZE = new RegExp(
+  `^${"text"}-(?:xs|sm|base|lg|xl|[2-9]xl|\\[[^\\]]*(?:px|rem|em|%)\\])$`,
+);
+const WEIGHT = new RegExp(
+  `^${"font"}-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black)$`,
+);
+const BORDER_CSS_PROPS = new Set([
+  token("border", "collapse"),
+  token("border", "color"),
+  token("border", "bottom"),
+  token("border", "top"),
+  token("border", "left"),
+  token("border", "right"),
+  token("border", "style"),
+  token("border", "width"),
+]);
+const PALETTE = [
+  token("text", "green", "500"),
+  token("text", "red", "500"),
+  token("text", "blue", "500"),
+  token("text", "red", "600"),
+] as const;
+const RING_AS_BORDER = new Set([
+  token("ring", "1"),
+  `${token("ring", "foreground")}/10`,
+  token("ring", "primary"),
+  token("ring", "foreground"),
+]);
+const SCAN_EXT = /\.(ts|css|html)$/;
+const TABULAR = token("tabular", "nums");
+const OPACITY_HIDDEN = token("opacity", "0");
+const OPACITY_SHOWN = token("opacity", "100");
+const HOVER_REVEAL = `group-${"hover"}:${OPACITY_SHOWN}`;
+const HOVER_REVEAL_BARE = `${"hover"}:${OPACITY_SHOWN}`;
+const FOCUS_VISIBLE = `${"focus"}-${"visible"}:`;
+const DEFAULT_ICON_SIZE = token("size", "4");
+const ROUNDED = `${"round"}${"ed"}`;
+
+const walk = (dir: string, files: string[]): void => {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) walk(path, files);
+    else if (SCAN_EXT.test(name)) files.push(path);
+  }
+};
+
+const scanFiles = (): string[] => {
+  const files: string[] = [];
+  walk(SRC_ROOT, files);
+  files.push(INDEX_HTML);
+  return files;
+};
+
+const stripVariants = (token: string): string => {
+  let depth = 0;
+  let lastColon = -1;
+  for (let i = 0; i < token.length; i++) {
+    const ch = token[i];
+    if (ch === "[") depth++;
+    else if (ch === "]") depth = Math.max(0, depth - 1);
+    else if (ch === ":" && depth === 0) lastColon = i;
+  }
+  return lastColon === -1 ? token : token.slice(lastColon + 1);
+};
+
+const cleanToken = (raw: string): string =>
+  raw.replace(/^[^a-zA-Z0-9_[-]+/, "").replace(/[^a-zA-Z0-9_\]./%-]+$/, "");
+
+const bump = (map: Map<string, number>, token: string): void => {
+  map.set(token, (map.get(token) ?? 0) + 1);
+};
+
+const freezeCounts = (map: Map<string, number>): TokenCount => {
+  const tokens: Record<string, number> = {};
+  let totalHits = 0;
+  for (const key of [...map.keys()].sort()) {
+    const count = map.get(key) ?? 0;
+    tokens[key] = count;
+    totalHits += count;
+  }
+  return { totalHits, uniqueTokens: map.size, tokens };
+};
+
+const isBorderLike = (token: string): boolean => {
+  if (BORDER_CSS_PROPS.has(token)) return false;
+  if (token === "border") return true;
+  return token.startsWith(`${"border"}-`);
+};
+
+const isRingAsBorder = (utility: string, original: string): boolean => {
+  if (original.includes(FOCUS_VISIBLE) || original.includes(`${"focus"}:`)) return false;
+  if (RING_AS_BORDER.has(utility)) return true;
+  return utility === token("ring", "2");
+};
+
+const iconCallBodies = (text: string): string[] => {
+  const bodies: string[] = [];
+  const start = /Icon\(\s*h\s*,\s*\{/g;
+  for (const match of text.matchAll(start)) {
+    const from = (match.index ?? 0) + match[0].length;
+    let depth = 1;
+    let i = from;
+    while (i < text.length && depth > 0) {
+      const ch = text[i];
+      if (ch === "{") depth++;
+      else if (ch === "}") depth--;
+      i++;
+    }
+    if (depth === 0) bodies.push(text.slice(from, i - 1));
+  }
+  return bodies;
+};
+
+const iconSize = (className: string): string => {
+  const size = className.match(new RegExp(`\\b${"size"}-[\\w./[\\]]+`))?.[0];
+  if (size) return size;
+  const height = className.match(/\bh-[\w./[\]]+/)?.[0];
+  const width = className.match(/\bw-[\w./[\]]+/)?.[0];
+  if (height && width) return `${height} ${width}`;
+  return DEFAULT_ICON_SIZE;
+};
+
+const scan = (): AuditScan => {
+  const files = scanFiles();
+  const padding = new Map<string, number>();
+  const margin = new Map<string, number>();
+  const gap = new Map<string, number>();
+  const negative = new Map<string, number>();
+  const borderLike = new Map<string, number>();
+  const ringAsBorder = new Map<string, number>();
+  const radius = new Map<string, number>();
+  const textSizes = new Map<string, number>();
+  const fontWeights = new Map<string, number>();
+  const rawPalette = new Map<string, number>();
+  for (const token of PALETTE) rawPalette.set(token, 0);
+
+  let tabularNumsHits = 0;
+  let formatCurrencyCalls = 0;
+  let fmtCalls = 0;
+  let hoverOnlyOpacityRows = 0;
+  const callsByWeight = { regular: 0, bold: 0, fill: 0 };
+  const callsBySize = new Map<string, number>();
+
+  const iconSrc = readFileSync(ICON_PATHS, "utf8");
+  const iconNames = [...iconSrc.matchAll(/^\t"([a-z0-9-]+)":/gm)].map((match) => match[1] ?? "");
+  const usedIcons = new Set<string>();
+  const totalPaths = [...iconSrc.matchAll(/"d":/g)].length;
+
+  for (const file of files) {
+    const text = readFileSync(file, "utf8");
+    formatCurrencyCalls += [...text.matchAll(/formatCurrency\(/g)].length;
+    fmtCalls += [...text.matchAll(/\bfmt\(/g)].length;
+
+    if (file !== ICON_PATHS) {
+      for (const name of iconNames) {
+        if (text.includes(`"${name}"`) || text.includes(`'${name}'`)) usedIcons.add(name);
+      }
+    }
+
+    for (const body of iconCallBodies(text)) {
+      const weightMatch = body.match(/weight:\s*"(regular|bold|fill)"/)?.[1];
+      const weight = weightMatch === "bold" || weightMatch === "fill" ? weightMatch : "regular";
+      callsByWeight[weight]++;
+      const className =
+        body.match(/className:\s*"([^"]*)"/)?.[1] ??
+        body.match(/className:\s*'([^']*)'/)?.[1] ??
+        "";
+      bump(callsBySize, iconSize(className));
+    }
+
+    const opacityStrings =
+      text.match(new RegExp(`["'\`][^"'\`]*${OPACITY_HIDDEN}[^"'\`]*["'\`]`, "g")) ?? [];
+    for (const value of opacityStrings) {
+      if (value.includes(HOVER_REVEAL) || value.includes(HOVER_REVEAL_BARE)) {
+        hoverOnlyOpacityRows++;
+      }
+    }
+
+    for (const raw of text.split(/[\s"'`]+/)) {
+      const original = cleanToken(raw);
+      if (!original) continue;
+      const utility = stripVariants(original);
+      if (!utility) continue;
+
+      if (utility === TABULAR) tabularNumsHits++;
+
+      const pad = utility.match(PAD);
+      if (pad?.[2] && SPACE_VALUE.test(pad[2])) bump(padding, utility);
+
+      const mar = utility.match(MAR);
+      if (mar?.[2] && SPACE_VALUE.test(mar[2])) bump(margin, utility);
+
+      const gapMatch = utility.match(GAP);
+      if (gapMatch?.[2] && SPACE_VALUE.test(gapMatch[2])) bump(gap, utility);
+
+      const neg = utility.match(NEG);
+      if (neg?.[1] && SPACE_VALUE.test(neg[1])) bump(negative, utility);
+
+      if (isBorderLike(utility)) bump(borderLike, utility);
+      if (isRingAsBorder(utility, original)) bump(ringAsBorder, utility);
+      if (utility === ROUNDED || utility.startsWith(`${ROUNDED}-`)) bump(radius, utility);
+      if (TEXT_SIZE.test(utility)) bump(textSizes, utility);
+      if (WEIGHT.test(utility)) bump(fontWeights, utility);
+      if (rawPalette.has(utility)) bump(rawPalette, utility);
+    }
+  }
+
+  const css = readFileSync(INDEX_CSS, "utf8");
+  const unusedPaths = iconNames.filter((name) => !usedIcons.has(name)).sort();
+  const paddingCounts = freezeCounts(padding);
+  const radiusCounts = freezeCounts(radius);
+
+  return {
+    padding: {
+      ...paddingCounts,
+      arbitraryValues: [...padding.keys()]
+        .filter((token) => token.includes("["))
+        .reduce((sum, token) => sum + (padding.get(token) ?? 0), 0),
+    },
+    margin: freezeCounts(margin),
+    gap: freezeCounts(gap),
+    negativeSpacing: freezeCounts(negative),
+    borders: {
+      borderLike: freezeCounts(borderLike),
+      ringAsBorder: freezeCounts(ringAsBorder),
+    },
+    radius: {
+      ...radiusCounts,
+      arbitraryValues: [...radius.keys()]
+        .filter((token) => token.includes("["))
+        .reduce((sum, token) => sum + (radius.get(token) ?? 0), 0),
+    },
+    typography: {
+      fontFaceDeclarations: [...css.matchAll(/@font-face/g)].length,
+      fontSans: css.match(new RegExp(`--${token("font", "sans")}:\\s*([^;]+);`))?.[1]?.trim() ?? "",
+      fontMono: css.match(new RegExp(`--${token("font", "mono")}:\\s*([^;]+);`))?.[1]?.trim() ?? "",
+      textSizes: freezeCounts(textSizes),
+      fontWeights: freezeCounts(fontWeights),
+      tabularNumsHits,
+      moneyAmountSites: formatCurrencyCalls + fmtCalls,
+      formatCurrencyCalls,
+      fmtCalls,
+    },
+    icons: {
+      totalPaths,
+      unusedPaths,
+      unusedPathCount: unusedPaths.length,
+      callsByWeight,
+      callsBySize: freezeCounts(callsBySize).tokens,
+    },
+    rawPalette: freezeCounts(rawPalette).tokens,
+    hoverOnlyOpacityRows,
+  };
+};
+
+const walkFiles = (dir: string, files: string[]): void => {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) walkFiles(path, files);
+    else files.push(path);
+  }
+};
+
+const measureBundle = (): BundleSizes => {
+  if (!existsSync(DIST_ROOT)) {
+    throw new Error("apps/web/dist is missing. Run bun run --cwd apps/web build first.");
+  }
+  const files: string[] = [];
+  walkFiles(DIST_ROOT, files);
+  let cssBytes = 0;
+  let jsBytes = 0;
+  let jsGzipBytes = 0;
+  let fontBytes = 0;
+  for (const file of files) {
+    const bytes = readFileSync(file);
+    if (file.endsWith(".css")) cssBytes += bytes.length;
+    else if (file.endsWith(".js") || file.endsWith(".mjs")) {
+      jsBytes += bytes.length;
+      jsGzipBytes += gzipSync(bytes).length;
+    } else if (/\.(woff2|woff|ttf|otf)$/.test(file)) fontBytes += bytes.length;
+  }
+  return { cssBytes, jsBytes, jsGzipBytes, fontBytes };
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+// Prefix snapshot keys so Tailwind does not treat them as class candidates.
+const FILE_KEY_PREFIX = "#";
+const TOKEN_MAP_KEYS = new Set(["tokens", "callsBySize", "rawPalette"]);
+
+const mapTokenKeys = (value: unknown, mapKey: (key: string) => string, parentKey = ""): unknown => {
+  if (Array.isArray(value)) return value.map((item) => mapTokenKeys(item, mapKey, parentKey));
+  if (!isRecord(value)) return value;
+  const next: Record<string, unknown> = {};
+  for (const [key, child] of Object.entries(value)) {
+    const mappedKey = TOKEN_MAP_KEYS.has(parentKey) ? mapKey(key) : key;
+    next[mappedKey] = mapTokenKeys(child, mapKey, key);
+  }
+  return next;
+};
+
+const encodeBaseline = (baseline: Baseline): string =>
+  `${JSON.stringify(
+    mapTokenKeys(baseline, (key) => `${FILE_KEY_PREFIX}${key}`),
+    null,
+    "\t",
+  )}\n`;
+
+const readBaseline = (): Baseline | null => {
+  if (!existsSync(BASELINE_PATH)) return null;
+  const parsed: unknown = JSON.parse(readFileSync(BASELINE_PATH, "utf8"));
+  if (!isRecord(parsed) || !isRecord(parsed.scan) || !isRecord(parsed.bundle)) {
+    throw new Error("audit-design.baseline.json is not a baseline snapshot");
+  }
+  const decoded = mapTokenKeys(parsed, (key) =>
+    key.startsWith(FILE_KEY_PREFIX) ? key.slice(FILE_KEY_PREFIX.length) : key,
+  );
+  if (!isRecord(decoded) || !isRecord(decoded.scan) || !isRecord(decoded.bundle)) {
+    throw new Error("audit-design.baseline.json is not a baseline snapshot");
+  }
+  return decoded as Baseline;
+};
+
+const stable = (value: unknown): string => JSON.stringify(value);
+
+const diffPaths = (left: unknown, right: unknown, path: string, out: string[]): void => {
+  if (stable(left) === stable(right)) return;
+  if (Array.isArray(left) && Array.isArray(right)) {
+    const len = Math.max(left.length, right.length);
+    for (let i = 0; i < len; i++) diffPaths(left[i], right[i], `${path}[${i}]`, out);
+    return;
+  }
+  if (isRecord(left) && isRecord(right)) {
+    const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
+    for (const key of [...keys].sort())
+      diffPaths(left[key], right[key], path ? `${path}.${key}` : key, out);
+    return;
+  }
+  out.push(`${path}: ${stable(left)} -> ${stable(right)}`);
+};
+
+const printHuman = (
+  scanResult: AuditScan,
+  bundle: BundleSizes | null,
+  matched: boolean | null,
+): void => {
+  const line = (label: string, value: string) => {
+    console.log(`${label}: ${value}`);
+  };
+  console.log("Design audit");
+  line(
+    "padding",
+    `${scanResult.padding.totalHits} hits, ${scanResult.padding.uniqueTokens} unique, ${scanResult.padding.arbitraryValues} arbitrary`,
+  );
+  line("margin", `${scanResult.margin.totalHits} hits, ${scanResult.margin.uniqueTokens} unique`);
+  line("gap", `${scanResult.gap.totalHits} hits, ${scanResult.gap.uniqueTokens} unique`);
+  line(
+    "negative spacing",
+    `${scanResult.negativeSpacing.totalHits} hits, ${scanResult.negativeSpacing.uniqueTokens} unique`,
+  );
+  line(
+    "border-like",
+    `${scanResult.borders.borderLike.totalHits} hits, ${scanResult.borders.borderLike.uniqueTokens} unique`,
+  );
+  line(
+    "ring-as-border",
+    `${scanResult.borders.ringAsBorder.totalHits} hits, ${scanResult.borders.ringAsBorder.uniqueTokens} unique`,
+  );
+  line(
+    "radius",
+    `${scanResult.radius.totalHits} hits, ${scanResult.radius.uniqueTokens} unique, ${scanResult.radius.arbitraryValues} arbitrary`,
+  );
+  line("font-face", String(scanResult.typography.fontFaceDeclarations));
+  line(token("font", "sans"), scanResult.typography.fontSans);
+  line(token("font", "mono"), scanResult.typography.fontMono);
+  line(
+    "text sizes",
+    `${scanResult.typography.textSizes.totalHits} hits, ${scanResult.typography.textSizes.uniqueTokens} unique`,
+  );
+  line(
+    "font weights",
+    `${scanResult.typography.fontWeights.totalHits} hits, ${scanResult.typography.fontWeights.uniqueTokens} unique`,
+  );
+  line(
+    TABULAR,
+    `${scanResult.typography.tabularNumsHits} hits vs ${scanResult.typography.moneyAmountSites} money/amount sites`,
+  );
+  line("icon paths", String(scanResult.icons.totalPaths));
+  line(
+    "unused icons",
+    scanResult.icons.unusedPathCount === 0
+      ? "0"
+      : `${scanResult.icons.unusedPathCount} (${scanResult.icons.unusedPaths.join(", ")})`,
+  );
+  line(
+    "icon calls by weight",
+    `regular ${scanResult.icons.callsByWeight.regular}, bold ${scanResult.icons.callsByWeight.bold}, fill ${scanResult.icons.callsByWeight.fill}`,
+  );
+  line(
+    "icon calls by size",
+    Object.entries(scanResult.icons.callsBySize)
+      .map(([size, count]) => `${size} ${count}`)
+      .join(", "),
+  );
+  line(
+    "raw palette",
+    PALETTE.map((token) => `${token} ${scanResult.rawPalette[token] ?? 0}`).join(", "),
+  );
+  line("hover-only opacity rows", String(scanResult.hoverOnlyOpacityRows));
+  if (bundle) {
+    line(
+      "bundle",
+      `css ${bundle.cssBytes} B, js ${bundle.jsBytes} B, js gzip ${bundle.jsGzipBytes} B, fonts ${bundle.fontBytes} B`,
+    );
+  }
+  if (matched === true) line("baseline", "match");
+  if (matched === false) line("baseline", "mismatch");
+};
+
+const args = new Set(process.argv.slice(2));
+const scanResult = scan();
+
+if (args.has("--write-baseline")) {
+  const baseline: Baseline = { scan: scanResult, bundle: measureBundle() };
+  writeFileSync(BASELINE_PATH, encodeBaseline(baseline));
+  printHuman(scanResult, baseline.bundle, true);
+  process.exit(0);
+}
+
+const baseline = readBaseline();
+const bundle = args.has("--measure-bundle") ? measureBundle() : (baseline?.bundle ?? null);
+const snapshot: Baseline | { scan: AuditScan; bundle: BundleSizes | null } = {
+  scan: scanResult,
+  bundle,
+};
+
+if (args.has("--json")) {
+  console.log(JSON.stringify(snapshot, null, "\t"));
+} else {
+  const matched = baseline ? stable(scanResult) === stable(baseline.scan) : null;
+  printHuman(scanResult, bundle, matched);
+  if (matched === false && baseline) {
+    const diffs: string[] = [];
+    diffPaths(baseline.scan, scanResult, "", diffs);
+    for (const diff of diffs) console.error(diff);
+    process.exit(1);
+  }
+}
+
+if (baseline && stable(scanResult) !== stable(baseline.scan)) process.exit(1);
