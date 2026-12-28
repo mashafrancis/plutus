@@ -27,7 +27,7 @@ import { DialogView } from "../kit/primitives/Dialog"
 import { Alert, EmptyState, Page, PageHeader } from "../kit/primitives/EmptyState"
 import { Field, Input } from "../kit/primitives/Input"
 import { MenuView } from "../kit/primitives/Menu"
-import { DialogFooterButtons, ErrorState, menuTriggerClass, PageSkeleton } from "../kit/composites/shared"
+import { DialogFooterButtons, dialogFooterClass, ErrorState, menuTriggerClass, PageSkeleton } from "../kit/composites/shared"
 import { attempt, errorMessage, failed, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
 
 interface BudgetsData {
@@ -492,7 +492,7 @@ export const BudgetsPage = Html.component({
 								),
 							)
 						: null,
-					h.div.class(DialogFooterButtonsClass).children(
+					h.div.class(dialogFooterClass).children(
 						DialogFooterButtons(h, {
 							onCancel: Message.CloseDialog(),
 							submitLabel: model.editingId ? "Save changes" : "Create budget",
@@ -708,9 +708,6 @@ export const BudgetsPage = Html.component({
 		])
 	},
 })
-
-const DialogFooterButtonsClass =
-	"-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end"
 
 const daysOf = (status: BudgetStatus): number =>
 	Math.max(1, Math.round((Date.parse(status.periodEnd) - Date.parse(status.periodStart)) / 86_400_000))

@@ -28,6 +28,7 @@ import { Field, Input, Textarea } from "../kit/primitives/Input"
 import { MenuView } from "../kit/primitives/Menu"
 import {
 	DialogFooterButtons,
+	dialogFooterClass,
 	ErrorState,
 	menuTriggerClass,
 	PageSkeleton,
@@ -813,7 +814,7 @@ export const TransactionsPage = Html.component({
 				: []
 
 		const footer = h.div
-			.class("-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end")
+			.class(dialogFooterClass)
 			.children(
 				DialogFooterButtons(h, {
 					onCancel: Message.CloseDialog(),

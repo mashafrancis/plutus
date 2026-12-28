@@ -12,7 +12,7 @@ import { Alert, Page, PageHeader } from "../kit/primitives/EmptyState"
 import { Field, Input } from "../kit/primitives/Input"
 import { MenuView } from "../kit/primitives/Menu"
 import { Icon } from "../kit/Icon"
-import { DialogFooterButtons, ErrorState, menuTriggerClass, PageSkeleton } from "../kit/composites/shared"
+import { DialogFooterButtons, dialogFooterClass, ErrorState, menuTriggerClass, PageSkeleton } from "../kit/composites/shared"
 import { attempt, errorMessage, failed, loading, loadStream, valueOf, type Loaded } from "./data"
 
 /** Dime's 24-colour category palette. */
@@ -490,7 +490,7 @@ export const CategoriesPage = Html.component({
 								),
 						),
 						h.div
-							.class("-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end")
+							.class(dialogFooterClass)
 							.children(
 								DialogFooterButtons(h, {
 									onCancel: Message.CloseDialog(),
