@@ -1126,7 +1126,7 @@ export const TransactionsPage = Html.component({
 							),
 							suggestions.length > 0
 								? h.div
-										.attrs({ role: "listbox", class: "mt-1 flex flex-col rounded-lg border bg-popover p-1 text-sm shadow-sm" })
+										.attrs({ role: "listbox", class: "mt-1 flex flex-col rounded-lg border border-border bg-popover p-1 text-sm shadow-sm" })
 										.children(
 											suggestions.map((suggestion, index) =>
 												h.button

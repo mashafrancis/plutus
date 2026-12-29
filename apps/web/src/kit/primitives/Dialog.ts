@@ -42,7 +42,7 @@ export const DialogView = <M>(h: Html.H<M>, options: DialogViewOptions<M>) =>
 							.popup(
 								h.div.class(
 									cn(
-										"relative grid w-full max-w-[calc(100%-2rem)] gap-4 rounded-xl bg-background p-4 text-sm outline-none ring-1 ring-foreground/10 duration-100 sm:max-w-sm data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95",
+										"relative grid w-full max-w-[calc(100%-2rem)] gap-4 rounded-xl border border-border bg-background p-4 text-sm outline-none duration-100 sm:max-w-sm data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95",
 										options.className,
 									),
 								),

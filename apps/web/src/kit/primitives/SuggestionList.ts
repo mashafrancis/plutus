@@ -35,7 +35,7 @@ export const SuggestionList = <M>(h: Html.H<M>, options: SuggestionListOptions<M
 			id: options.id,
 			role: "listbox",
 			class:
-				"mt-1 max-h-64 overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground text-sm shadow-md ring-1 ring-foreground/10",
+				"mt-1 max-h-64 overflow-y-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground text-sm shadow-md",
 		})
 		.children(
 			...options.options.map((option, index) =>

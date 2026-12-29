@@ -1,16 +1,17 @@
 {
   "scan": {
     "padding": {
-      "totalHits": 156,
-      "uniqueTokens": 28,
+      "totalHits": 157,
+      "uniqueTokens": 29,
       "tokens": {
         "#p-0": 3,
         "#p-1": 3,
         "#p-2": 10,
         "#p-3": 9,
-        "#p-4": 14,
+        "#p-4": 12,
         "#p-6": 2,
         "#p-8": 4,
+        "#p-tab-inset": 1,
         "#pb-2": 6,
         "#pl-2": 2,
         "#pl-5": 1,
@@ -22,7 +23,7 @@
         "#px-2": 12,
         "#px-2.5": 11,
         "#px-3": 7,
-        "#px-4": 11,
+        "#px-4": 13,
         "#px-6": 6,
         "#py-0.5": 2,
         "#py-1": 12,
@@ -99,53 +100,45 @@
     },
     "borders": {
       "borderLike": {
-        "totalHits": 91,
-        "uniqueTokens": 19,
+        "totalHits": 112,
+        "uniqueTokens": 18,
         "tokens": {
-          "#border": 30,
+          "#border": 34,
           "#border-0": 10,
-          "#border-2": 1,
+          "#border-2": 3,
           "#border-b": 15,
-          "#border-border": 4,
+          "#border-border": 21,
           "#border-dashed": 2,
           "#border-destructive": 2,
           "#border-destructive/30": 1,
           "#border-destructive/40": 1,
           "#border-destructive/50": 2,
-          "#border-input": 4,
           "#border-muted": 1,
-          "#border-primary": 4,
+          "#border-primary": 5,
           "#border-primary/50": 1,
           "#border-r": 1,
           "#border-ring": 4,
           "#border-success/30": 1,
           "#border-t": 4,
-          "#border-transparent": 3
+          "#border-transparent": 4
         }
       },
       "ringAsBorder": {
-        "totalHits": 18,
-        "uniqueTokens": 5,
-        "tokens": {
-          "#ring-1": 7,
-          "#ring-2": 2,
-          "#ring-foreground": 1,
-          "#ring-foreground/10": 6,
-          "#ring-primary": 2
-        }
+        "totalHits": 0,
+        "uniqueTokens": 0,
+        "tokens": {}
       }
     },
     "radius": {
       "totalHits": 102,
-      "uniqueTokens": 12,
+      "uniqueTokens": 11,
       "tokens": {
-        "#rounded-4xl": 1,
         "#rounded-[4px]": 1,
         "#rounded-[inherit]": 1,
         "#rounded-[min(var(--radius-md),10px)]": 2,
         "#rounded-[min(var(--radius-md),12px)]": 2,
         "#rounded-b-xl": 2,
-        "#rounded-full": 43,
+        "#rounded-full": 44,
         "#rounded-lg": 24,
         "#rounded-md": 19,
         "#rounded-sm": 1,
@@ -229,14 +222,14 @@
       "#iconSm": "0.75rem",
       "#iconMd": "1rem",
       "#iconLg": "1.25rem",
-      "#edgeSurface": "color-mix(in oklch, var(--foreground) 10%, transparent)",
+      "#edgeSurface": "var(--border)",
       "#tabInset": "3px"
     }
   },
   "bundle": {
-    "cssBytes": 64753,
-    "jsBytes": 2936347,
-    "jsGzipBytes": 896253,
+    "cssBytes": 63731,
+    "jsBytes": 2936408,
+    "jsGzipBytes": 896204,
     "fontBytes": 126804
   }
 }

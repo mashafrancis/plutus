@@ -100,7 +100,7 @@
   --icon-sm: 0.75rem;
   --icon-md: 1rem;
   --icon-lg: 1.25rem;
-  --edge-surface: color-mix(in oklch, var(--foreground) 10%, transparent);
+  --edge-surface: var(--border);
   --tab-inset: 3px;
 }
 

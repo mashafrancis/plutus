@@ -180,19 +180,21 @@ const cardButton = (
 		.attrs({
 			type: "button",
 			class:
-				"flex flex-col gap-3 rounded-xl border bg-card p-4 text-left text-card-foreground shadow-sm transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+				"rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
 			"aria-label": `Open ${options.title} details`,
 		})
 		.on("click", Message.OpenSheet({ sheet: options.sheet, id: options.id ?? null }))
 		.children(
-			h.div.class("flex items-start justify-between gap-2").children(
-				h.div.children(
-					h.p.class("font-semibold text-sm").children(options.title),
-					options.description ? h.p.class("text-muted-foreground text-xs").children(options.description) : null,
+			Card(h, { className: "h-full gap-3 overflow-visible px-4 transition-colors hover:bg-muted/40" }, [
+				h.div.class("flex items-start justify-between gap-2").children(
+					h.div.children(
+						h.p.class("font-semibold text-sm").children(options.title),
+						options.description ? h.p.class("text-muted-foreground text-xs").children(options.description) : null,
+					),
+					Icon(h, { name: "caret-right", className: "size-4 text-muted-foreground" }),
 				),
-				Icon(h, { name: "caret-right", className: "size-4 text-muted-foreground" }),
-			),
-			...content,
+				...content,
+			]),
 		)
 
 const listRow = (
@@ -639,15 +641,20 @@ export const InsightsPage = Html.component({
 						.attrs({
 							type: "button",
 							"aria-pressed": model.view === tile.view ? "true" : "false",
-							class: cn(
-								"flex flex-col items-start gap-1 rounded-xl border bg-card p-4 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-								model.view === tile.view && "border-primary ring-1 ring-primary",
-							),
+							class:
+								"rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
 						})
 						.on("click", Message.ViewChanged({ view: tile.view }))
 						.children(
-							h.span.class("text-muted-foreground text-sm").children(tile.label),
-							h.span.class(cn("font-bold text-xl tabular-nums", tile.tone)).children(fmt(tile.value)),
+							Card(h, {
+								className: cn(
+									"h-full items-start gap-1 px-4 transition-colors hover:bg-muted/40",
+									model.view === tile.view && "border-primary",
+								),
+							}, [
+								h.span.class("text-muted-foreground text-sm").children(tile.label),
+								h.span.class(cn("font-bold text-xl tabular-nums", tile.tone)).children(fmt(tile.value)),
+							]),
 						),
 				),
 			),
