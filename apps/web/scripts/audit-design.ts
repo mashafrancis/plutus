@@ -295,12 +295,21 @@ const scan = (): AuditScan => {
     }
 
     for (const body of iconCallBodies(text)) {
-      const weightMatch = body.match(/weight:\s*"(regular|bold|fill)"/)?.[1];
-      const weight = weightMatch === "bold" || weightMatch === "fill" ? weightMatch : "regular";
+      const weightExpr = body.match(/weight:\s*([^,}]+)/)?.[1] ?? "";
+      const weightLiterals = [...weightExpr.matchAll(/"(regular|bold|fill)"/g)].map((match) => match[1] ?? "");
+      if (weightExpr && weightLiterals.length === 0) {
+        iconWeightMisses.push(`${file} weight ${weightExpr.trim()}`);
+      }
+      const weight = weightLiterals.includes("fill")
+        ? "fill"
+        : weightLiterals.includes("bold")
+          ? "bold"
+          : "regular";
       callsByWeight[weight]++;
       const className =
         body.match(/className:\s*"([^"]*)"/)?.[1] ??
         body.match(/className:\s*'([^']*)'/)?.[1] ??
+        body.match(/className:\s*cn\(([\s\S]*)/)?.[1] ??
         "";
       const size = iconSize(className);
       bump(callsBySize, size);
@@ -308,15 +317,22 @@ const scan = (): AuditScan => {
       const nameExpr = body.match(/name:\s*([^,}]+)/)?.[1] ?? "";
       const iconNamesInCall = [...nameExpr.matchAll(/"([a-z0-9-]+)"/g)].map((match) => match[1] ?? "");
       const iconName = body.match(/name:\s*"([^"]+)"/)?.[1] ?? "";
-      if (weight === "fill" && iconName !== "check-circle") {
+      if (weightLiterals.includes("fill") && iconName !== "check-circle") {
         iconWeightMisses.push(`${file} fill ${iconName || "dynamic"}`);
       }
       const boldAllowed =
         file.endsWith("/root/App.ts") &&
         (HEADER_BOLD.has(iconName) ||
           (iconName === "" && iconNamesInCall.length > 0 && iconNamesInCall.every((name) => HEADER_BOLD.has(name))));
-      if (weight === "bold" && !boldAllowed) {
+      if (weightLiterals.includes("bold") && !boldAllowed) {
         iconWeightMisses.push(`${file} bold ${iconName || iconNamesInCall.join("/") || "dynamic"}`);
+      }
+    }
+
+    if (!file.endsWith(".test.ts")) {
+      for (const match of text.matchAll(/svg[^\n"'`]*?(size-[\w./[\]]+)/g)) {
+        const size = match[1] ?? "";
+        if (size && !ICON_SCALE.has(size)) iconScaleMisses.push(`${file} selector ${size}`);
       }
     }
 
