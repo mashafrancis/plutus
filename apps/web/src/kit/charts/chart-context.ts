@@ -37,14 +37,19 @@ export const plotMargin = (
   margin: Partial<Margin> | undefined,
   height: number,
   tickLabels: ReadonlyArray<string>,
+  orientation: "left" | "right" = "left",
 ): Margin => {
   const base = resolveMargin(margin);
   const longest = tickLabels.reduce((max, label) => Math.max(max, label.length), 0);
-  const left = margin?.left ?? Math.max(base.left, Math.ceil(longest * 7) + 12);
+  const gutter = Math.ceil(longest * 7) + 12;
+  const left =
+    orientation === "right" ? base.left : (margin?.left ?? Math.max(base.left, gutter));
+  const right =
+    orientation === "right" ? (margin?.right ?? Math.max(base.right, gutter)) : base.right;
   if (margin?.top !== undefined || margin?.bottom !== undefined || height >= 180) {
-    return { ...base, left };
+    return { ...base, left, right };
   }
-  return { top: 12, right: base.right, bottom: 22, left };
+  return { top: 12, right, bottom: 22, left };
 };
 
 export const chartDomId = (id: string | undefined, label: string | undefined, fallback: string) =>
@@ -55,6 +60,11 @@ export type ChartDatum = Record<string, unknown>;
 export const readNumber = (row: ChartDatum, key: string): number => {
   const value = row[key];
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
+};
+
+export const readOptionalNumber = (row: ChartDatum, key: string): number | null => {
+  const value = row[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
 };
 
 export const readLabel = (row: ChartDatum, key: string): string => {

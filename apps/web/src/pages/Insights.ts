@@ -439,6 +439,7 @@ export const InsightsPage = Html.component({
 							changePill(h, selectedCategory.changePercent, result.previousPeriod.title, result.view !== "income"),
 						),
 						BarChart(h, {
+							id: "insights-category",
 							data: selectedCategory.buckets.map((item) => ({ name: item.label, amount: item.value })),
 							children: [
 								Grid(),
@@ -552,6 +553,7 @@ export const InsightsPage = Html.component({
 				case "cashflow":
 					return h.div.class("flex flex-col gap-3").children(
 						BarChart(h, {
+							id: "insights-cashflow-sheet",
 							data: data.cashflow.map((point) => ({
 								name: point.label.split(" ")[0] ?? point.label,
 								income: point.income,
@@ -712,16 +714,29 @@ export const InsightsPage = Html.component({
 				CardContent(h, {}, [
 					AreaChart(h, {
 						id: "insights-net-worth",
-						data: result.netWorth.series.map((value, index) => ({
-							date:
-								index === 0
-									? formatDate(`${result.period.start}T12:00:00Z`)
-									: index === result.netWorth.series.length - 1
-										? "Now"
-										: "",
-							current: value,
-							previous: result.netWorth.previousSeries[index] ?? 0,
-						})),
+						data: Array.from(
+							{
+								length: Math.max(
+									result.netWorth.series.length,
+									result.period.kind === "custom" ? 0 : result.netWorth.previousSeries.length,
+								),
+							},
+							(_, index) => ({
+								date:
+									index === 0
+										? formatDate(`${result.period.start}T12:00:00Z`)
+										: index === result.netWorth.series.length - 1
+											? "Now"
+											: "",
+								...(index < result.netWorth.series.length
+									? { current: result.netWorth.series[index] }
+									: {}),
+								...(result.period.kind !== "custom" &&
+								index < result.netWorth.previousSeries.length
+									? { previous: result.netWorth.previousSeries[index] }
+									: {}),
+							}),
+						),
 						children: [
 							Grid(),
 							Area({ dataKey: "current", label: result.period.title, fill: "var(--chart-1)" }),
@@ -772,6 +787,7 @@ export const InsightsPage = Html.component({
 				CardContent(h, {}, [
 					result.view === "transfer"
 						? BarChart(h, {
+								id: "insights-transfers",
 								data: result.transfers.buckets.map((item) => ({
 									name: item.label,
 									in: model.accountId ? item.incoming : item.outgoing,
@@ -788,6 +804,7 @@ export const InsightsPage = Html.component({
 								label: "Transfers in and out",
 							})
 						: BarChart(h, {
+								id: "insights-period",
 								data: result.buckets.map((item) => ({ name: item.label, value: item.value })),
 								children: [
 									Grid(),
@@ -920,6 +937,7 @@ export const InsightsPage = Html.component({
 				),
 				cardButton(h, { title: "Cash flow", description: "Income against spending, last 12 periods", sheet: "cashflow" }, [
 					BarChart(h, {
+						id: "insights-cashflow-card",
 						data: data.cashflow.map((point) => ({ name: "", income: point.income, spent: point.spent })),
 						children: [
 							Grid(),

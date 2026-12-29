@@ -28,3 +28,5 @@ React-free port of [Bklit UI](https://bklit.com) registry sources. Fetched 2026-
 - Left margin grows past Bklit's 40px when a currency tick is wider than the gutter. Cards shorter than 180px use a 12px top and 22px bottom margin so the plot stays readable.
 - X positions fall back to the row index when a label is empty, repeated, or not a unique date. Bar bands are keyed by row index so blank cash-flow labels stay separate. Insights net-worth rows label only the first and last point.
 - Pie slice tooltips are HTML siblings of the SVG. A hover mount shows the matching tooltip because HTML inside `<svg>` does not render.
+- Missing series samples stay off the path. A shorter comparison period ends at its last sample instead of dropping to zero.
+- Vertical grid lines use even columns. Bklit places them on the x-scale ticks. `fadeVertical` is unused because pages leave vertical grids off.

@@ -12,6 +12,7 @@ import {
   defaultGrid,
   findChild,
   findChildren,
+  paintGrid,
   renderGrid,
   renderYAxisLabels,
   seriesValues,
@@ -22,7 +23,7 @@ import {
   chartLabelClass,
   plotMargin,
   readLabel,
-  readNumber,
+  readOptionalNumber,
   type ChartDatum,
   type Margin,
 } from "./chart-context";
@@ -115,7 +116,7 @@ export type AreaChartChild =
   | ChartTooltipChild;
 
 export interface AreaChartOptions {
-  readonly id?: string;
+  readonly id: string;
   readonly data?: ReadonlyArray<ChartDatum>;
   readonly xDataKey?: string;
   readonly margin?: Partial<Margin>;
@@ -152,10 +153,12 @@ const layoutArea = (
   const lines = findChildren<LineChild>(children, "Line");
   const keys = [...areas.map((area) => area.dataKey), ...lines.map((line) => line.dataKey)];
   const yDomain = resolveTimeSeriesYDomain(seriesValues(data, keys));
-  const provisional = plotMargin(options.margin, height, []);
+  const yAxis = findChild<YAxisChild>(children, "YAxis");
+  const orientation = yAxis?.orientation ?? "left";
+  const provisional = plotMargin(options.margin, height, [], orientation);
   const provisionalInner = Math.max(0, height - provisional.top - provisional.bottom);
   const tickLabels = yTicks(linearScale(yDomain, [provisionalInner, 0])).map(format);
-  const margin = plotMargin(options.margin, height, tickLabels);
+  const margin = plotMargin(options.margin, height, tickLabels, orientation);
   const innerWidth = Math.max(0, width - margin.left - margin.right);
   const innerHeight = Math.max(0, height - margin.top - margin.bottom);
   const yScale = linearScale(yDomain, [innerHeight, 0]);
@@ -176,7 +179,10 @@ const layoutArea = (
     return indexX(index, data.length, innerWidth);
   };
   const pointsFor = (key: string): Point[] =>
-    data.map((row, index) => ({ x: xAt(index), y: yScale(readNumber(row, key)) }));
+    data.flatMap((row, index) => {
+      const value = readOptionalNumber(row, key);
+      return value === null ? [] : [{ x: xAt(index), y: yScale(value) }];
+    });
   return {
     data,
     children,
@@ -196,7 +202,7 @@ const layoutArea = (
     xDataKey,
     grid: findChild<GridChild>(children, "Grid") ?? defaultGrid(),
     xAxis: findChild<XAxisChild>(children, "XAxis"),
-    yAxis: findChild<YAxisChild>(children, "YAxis"),
+    yAxis,
     tooltip: findChild<ChartTooltipChild>(children, "ChartTooltip"),
     baseline: yScale(Math.min(Math.max(yDomain[0], 0), yDomain[1])),
   };
@@ -265,11 +271,7 @@ const paintArea = (node: HTMLElement, options: AreaChartOptions, size: ChartSize
     (label as HTMLElement).style.top =
       `${round(((layout.margin.top + layout.yScale(tick)) / layout.height) * 100)}%`;
   });
-  node.querySelectorAll("line").forEach((line) => {
-    if (line.getAttribute("x2") !== null) line.setAttribute("x2", String(layout.innerWidth));
-  });
-  node.querySelector("[data-grid-mask]")?.setAttribute("width", String(layout.innerWidth));
-  node.querySelector("[data-grid-mask]")?.setAttribute("height", String(layout.innerHeight));
+  paintGrid(node, layout.innerWidth, layout.innerHeight);
   node.querySelectorAll("[data-line-fade]").forEach((gradient) => {
     gradient.setAttribute("x2", String(layout.innerWidth));
   });
@@ -282,13 +284,17 @@ const paintArea = (node: HTMLElement, options: AreaChartOptions, size: ChartSize
     }
   }
   node.querySelectorAll("[data-chart-y]").forEach((label) => {
-    (label as HTMLElement).style.width = `${layout.margin.left - (layout.yAxis?.labelGap ?? 8)}px`;
+    const gap = layout.yAxis?.labelGap ?? 8;
+    const gutter =
+      layout.yAxis?.orientation === "right" ? layout.margin.right : layout.margin.left;
+    (label as HTMLElement).style.width = `${gutter - gap}px`;
   });
   layout.data.forEach((row, index) => {
     for (const area of layout.areas) {
       const dot = node.querySelector(`[data-area-dot="${area.dataKey}-${index}"]`) as HTMLElement | null;
-      if (!dot) continue;
-      dot.style.top = `${round(((layout.margin.top + layout.yScale(readNumber(row, area.dataKey))) / layout.height) * 100)}%`;
+      const value = readOptionalNumber(row, area.dataKey);
+      if (!dot || value === null) continue;
+      dot.style.top = `${round(((layout.margin.top + layout.yScale(value)) / layout.height) * 100)}%`;
     }
   });
   const visibleTicks = new Set(
@@ -310,7 +316,7 @@ const paintArea = (node: HTMLElement, options: AreaChartOptions, size: ChartSize
 };
 
 export const AreaChart = <M>(h: Html.H<M>, options: AreaChartOptions) => {
-  const chartId = chartDomId(options.id, options.label, "area-chart");
+  const chartId = chartDomId(options.id, options.label, options.id);
   const fallback = {
     width: options.width ?? 640,
     height: options.height ?? Math.round((options.width ?? 640) / 2),
@@ -550,7 +556,13 @@ export const AreaChart = <M>(h: Html.H<M>, options: AreaChartOptions) => {
       ...layout.data.map((row, index) => {
         const band = hoverBand(layout, index);
         const title = pointTitle(layout, index);
-        const peak = Math.max(...layout.keys.map((key) => readNumber(row, key)), 0);
+        const peak = Math.max(
+          ...layout.keys.flatMap((key) => {
+            const value = readOptionalNumber(row, key);
+            return value === null ? [] : [value];
+          }),
+          0,
+        );
         return h.div
           .key(`hover-${index}`)
           .attrs({
@@ -566,36 +578,58 @@ export const AreaChart = <M>(h: Html.H<M>, options: AreaChartOptions) => {
                   class:
                     "pointer-events-none absolute inset-y-10 left-1/2 hidden w-px bg-chart-crosshair group-hover/point:block group-focus-within/point:block",
                 }),
-            ...layout.areas.map((area) =>
-              h.span.attrs({
-                class:
-                  "chart-hover-dot pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background",
-                "data-area-dot": `${area.dataKey}-${index}`,
-                style: `left: 50%; top: ${round(((layout.margin.top + layout.yScale(readNumber(row, area.dataKey))) / layout.height) * 100)}%; background-color: ${area.fill ?? chartCssVars.linePrimary}`,
-              }),
-            ),
-            ...layout.lines.map((line) =>
-              h.span.attrs({
-                class:
-                  "chart-hover-dot pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background",
-                style: `left: 50%; top: ${round(((layout.margin.top + layout.yScale(readNumber(row, line.dataKey))) / layout.height) * 100)}%; background-color: ${line.stroke ?? chartCssVars.lineSecondary}`,
-              }),
-            ),
+            ...layout.areas.flatMap((area) => {
+              const value = readOptionalNumber(row, area.dataKey);
+              if (value === null) return [];
+              return [
+                h.span.attrs({
+                  class:
+                    "chart-hover-dot pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background",
+                  "data-area-dot": `${area.dataKey}-${index}`,
+                  style: `left: 50%; top: ${round(((layout.margin.top + layout.yScale(value)) / layout.height) * 100)}%; background-color: ${area.fill ?? chartCssVars.linePrimary}`,
+                }),
+              ];
+            }),
+            ...layout.lines.flatMap((line) => {
+              const value = readOptionalNumber(row, line.dataKey);
+              if (value === null) return [];
+              return [
+                h.span.attrs({
+                  class:
+                    "chart-hover-dot pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background",
+                  style: `left: 50%; top: ${round(((layout.margin.top + layout.yScale(value)) / layout.height) * 100)}%; background-color: ${line.stroke ?? chartCssVars.lineSecondary}`,
+                }),
+              ];
+            }),
             layout.tooltip
               ? ChartTooltip(h, {
                   title,
                   formatValue: format,
                   rows: [
-                    ...layout.areas.map((area) => ({
-                      label: area.label ?? area.dataKey,
-                      value: format(readNumber(row, area.dataKey)),
-                      color: area.fill ?? chartCssVars.linePrimary,
-                    })),
-                    ...layout.lines.map((line) => ({
-                      label: line.label ?? line.dataKey,
-                      value: format(readNumber(row, line.dataKey)),
-                      color: line.stroke ?? chartCssVars.lineSecondary,
-                    })),
+                    ...layout.areas.flatMap((area) => {
+                      const value = readOptionalNumber(row, area.dataKey);
+                      return value === null
+                        ? []
+                        : [
+                            {
+                              label: area.label ?? area.dataKey,
+                              value: format(value),
+                              color: area.fill ?? chartCssVars.linePrimary,
+                            },
+                          ];
+                    }),
+                    ...layout.lines.flatMap((line) => {
+                      const value = readOptionalNumber(row, line.dataKey);
+                      return value === null
+                        ? []
+                        : [
+                            {
+                              label: line.label ?? line.dataKey,
+                              value: format(value),
+                              color: line.stroke ?? chartCssVars.lineSecondary,
+                            },
+                          ];
+                    }),
                   ],
                   style: (() => {
                     const topPct =

@@ -1,6 +1,6 @@
 import type { Html } from "effect/ui/html";
 import { Grid, type GridChild } from "./Grid";
-import { chartCssVars, type ChartDatum, readNumber } from "./chart-context";
+import { chartCssVars, type ChartDatum, readOptionalNumber } from "./chart-context";
 import { formatLargeNumber, linearScale, round, yTicks } from "./geometry";
 import type { Margin } from "./chart-context";
 import type { YAxisChild } from "./axes";
@@ -18,7 +18,13 @@ export const findChildren = <T extends { readonly _tag: string }>(
 export const seriesValues = (
   data: ReadonlyArray<ChartDatum>,
   keys: ReadonlyArray<string>,
-): number[] => data.flatMap((row) => keys.map((key) => readNumber(row, key)));
+): number[] =>
+  data.flatMap((row) =>
+    keys.flatMap((key) => {
+      const value = readOptionalNumber(row, key);
+      return value === null ? [] : [value];
+    }),
+  );
 
 export const renderGrid = <M>(
   h: Html.H<M>,
@@ -34,6 +40,11 @@ export const renderGrid = <M>(
   const visible =
     options.grid.hideHorizontalEdgeLines && ticks.length > 2 ? ticks.slice(1, -1) : ticks;
   const highlight = new Set(options.grid.highlightRowValues ?? []);
+  const columns = options.grid.numTicksColumns ?? 10;
+  const columnIndexes = Array.from({ length: columns + 1 }, (_, index) => index).filter(
+    (index) =>
+      !options.grid.hideVerticalEdgeLines || (index > 0 && index < columns),
+  );
   return h.g.children(
     options.grid.fadeHorizontal
       ? h.defs.children(
@@ -68,6 +79,7 @@ export const renderGrid = <M>(
               const y = options.yScale(tick);
               const emphasized = highlight.has(tick);
               return h.line.key(`row-${tick}`).attrs({
+                "data-grid-row": "",
                 x1: "0",
                 x2: String(options.innerWidth),
                 y1: String(round(y)),
@@ -82,8 +94,41 @@ export const renderGrid = <M>(
                   : (options.grid.strokeDasharray ?? "4,4"),
               });
             }),
+        options.grid.vertical
+          ? columnIndexes.map((index) => {
+              const x = columns === 0 ? 0 : (index / columns) * options.innerWidth;
+              return h.line.key(`col-${index}`).attrs({
+                "data-grid-col": String(index),
+                "data-grid-cols": String(columns),
+                x1: String(round(x)),
+                x2: String(round(x)),
+                y1: "0",
+                y2: String(options.innerHeight),
+                stroke: options.grid.stroke ?? chartCssVars.grid,
+                "stroke-opacity": String(options.grid.strokeOpacity ?? 1),
+                "stroke-width": String(options.grid.strokeWidth ?? 1),
+                "stroke-dasharray": options.grid.strokeDasharray ?? "4,4",
+              });
+            })
+          : [],
       ),
   );
+};
+
+export const paintGrid = (node: HTMLElement, innerWidth: number, innerHeight: number) => {
+  node.querySelectorAll("[data-grid-row]").forEach((line) => {
+    line.setAttribute("x2", String(innerWidth));
+  });
+  node.querySelectorAll("[data-grid-col]").forEach((line) => {
+    const index = Number(line.getAttribute("data-grid-col"));
+    const columns = Number(line.getAttribute("data-grid-cols"));
+    const x = String(round(columns === 0 ? 0 : (index / columns) * innerWidth));
+    line.setAttribute("x1", x);
+    line.setAttribute("x2", x);
+    line.setAttribute("y2", String(innerHeight));
+  });
+  node.querySelector("[data-grid-mask]")?.setAttribute("width", String(innerWidth));
+  node.querySelector("[data-grid-mask]")?.setAttribute("height", String(innerHeight));
 };
 
 export const renderYAxisLabels = <M>(
@@ -97,21 +142,27 @@ export const renderYAxisLabels = <M>(
     readonly formatValue?: (value: number) => string;
   },
 ) => {
-  const ticks = yTicks(options.yScale, options.axis?.numTicks ?? 5);
+  if (!options.axis) return [];
+  const ticks = yTicks(options.yScale, options.axis.numTicks ?? 5);
   const format =
-    options.axis?.formatValue ??
+    options.axis.formatValue ??
     options.formatValue ??
     ((value: number) =>
       options.axis?.formatLargeNumbers === false ? String(value) : formatLargeNumber(value));
   const height = Math.max(options.height, 1);
+  const right = options.axis.orientation === "right";
+  const gap = options.axis.labelGap ?? 8;
   return ticks.map((tick) =>
     h.div
       .key(`y-${tick}`)
       .attrs({
-        class:
-          "pointer-events-none absolute flex h-0 items-center justify-end text-xs text-chart-label font-mono tabular-nums",
+        class: right
+          ? "pointer-events-none absolute flex h-0 items-center justify-start text-xs text-chart-label font-mono tabular-nums"
+          : "pointer-events-none absolute flex h-0 items-center justify-end text-xs text-chart-label font-mono tabular-nums",
         "data-chart-y": String(tick),
-        style: `top: ${round(((options.margin.top + options.yScale(tick)) / height) * 100)}%; left: 0; width: ${options.margin.left - (options.axis?.labelGap ?? 8)}px`,
+        style: right
+          ? `top: ${round(((options.margin.top + options.yScale(tick)) / height) * 100)}%; right: 0; width: ${options.margin.right - gap}px`
+          : `top: ${round(((options.margin.top + options.yScale(tick)) / height) * 100)}%; left: 0; width: ${options.margin.left - gap}px`,
       })
       .children(format(tick)),
   );

@@ -131,11 +131,14 @@ export const PieChart = <M>(h: Html.H<M>, options: PieChartOptions) => {
                   const offset = slice.hoverOffset ?? hoverOffset;
                   const dx = slice.hoverEffect === "none" ? 0 : Math.sin(mid) * offset;
                   const dy = slice.hoverEffect === "none" ? 0 : -Math.cos(mid) * offset;
+                  const share = total === 0 ? 0 : (item.value / total) * 100;
                   return h.g
                     .key(String(slice.index))
                     .attrs({
                       class: "group/point outline-none",
                       tabindex: "0",
+                      role: "img",
+                      "aria-label": `${item.label}, ${format(item.value)}, ${share.toFixed(1)}%`,
                       "data-pie-slice": String(slice.index),
                     })
                     .children(

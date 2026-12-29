@@ -1,7 +1,6 @@
 import type { Html } from "effect/ui/html";
-import { curveMonotoneX } from "d3-shape";
 import { chartCssVars } from "./chart-context";
-import { areaPath, extent, linePath, linearScale, round, type Point } from "./geometry";
+import { areaPath, curveFor, extent, linePath, linearScale, round, type Point } from "./geometry";
 
 export interface SparklineOptions {
   readonly id?: string;
@@ -41,6 +40,7 @@ const layout = (options: SparklineOptions, includeZero: boolean) => {
 export const LineSparkline = <M>(h: Html.H<M>, options: SparklineOptions) => {
   const { width, height, points } = layout(options, false);
   const color = options.color ?? chartCssVars.linePrimary;
+  const curve = curveFor(options.curve ?? "monotone");
   return h.svg
     .attrs({
       viewBox: `0 0 ${width} ${height}`,
@@ -52,7 +52,7 @@ export const LineSparkline = <M>(h: Html.H<M>, options: SparklineOptions) => {
     })
     .children(
       h.path.attrs({
-        d: linePath(points, curveMonotoneX),
+        d: linePath(points, curve),
         fill: "none",
         stroke: color,
         "stroke-width": String(options.strokeWidth ?? 1.5),
@@ -73,6 +73,7 @@ export const LineSparkline = <M>(h: Html.H<M>, options: SparklineOptions) => {
 export const AreaSparkline = <M>(h: Html.H<M>, options: SparklineOptions) => {
   const { width, height, points, baseline } = layout(options, false);
   const color = options.color ?? chartCssVars.linePrimary;
+  const curve = curveFor(options.curve ?? "monotone");
   const gradientId = `${options.id ?? options.label ?? options.dataKey}-sparkline`.replace(
     /[^a-zA-Z0-9_-]+/g,
     "-",
@@ -98,11 +99,11 @@ export const AreaSparkline = <M>(h: Html.H<M>, options: SparklineOptions) => {
         ),
       ),
       h.path.attrs({
-        d: areaPath(points, baseline, curveMonotoneX),
+        d: areaPath(points, baseline, curve),
         fill: options.fill === "solid" ? color : `url(#${gradientId})`,
       }),
       h.path.attrs({
-        d: linePath(points, curveMonotoneX),
+        d: linePath(points, curve),
         fill: "none",
         stroke: color,
         "stroke-width": String(options.strokeWidth ?? 1.5),

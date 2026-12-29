@@ -543,6 +543,7 @@ export const BudgetsPage = Html.component({
 							? h.div.children(
 									h.p.class("mb-2 text-sm").children("Daily spending"),
 									BarChart(h, {
+										id: "budget-daily",
 										data: detail.daily.map((item) => ({
 											name: String(Number(item.date.slice(8, 10))),
 											daily: item.spent,

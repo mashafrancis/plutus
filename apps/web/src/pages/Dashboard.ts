@@ -1161,6 +1161,7 @@ export const DashboardPage = Html.component({
           CardContent(h, {}, [
             charts.cashflow.length > 0
               ? BarChart(h, {
+                  id: "dashboard-cashflow",
                   data: charts.cashflow.map((period) => ({
                     name: formatDate(period.period),
                     income: period.income,

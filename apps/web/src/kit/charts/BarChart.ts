@@ -1,8 +1,15 @@
 import type { Html } from "effect/ui/html";
 import { Grid, type GridChild } from "./Grid";
 import { ChartTooltip, chartContainerClass, type ChartTooltipChild } from "./ChartTooltip";
-import { BarXAxis, pickBarLabelIndexes, type BarXAxisChild, type YAxisChild } from "./axes";
-import { defaultGrid, findChild, findChildren, renderGrid, renderYAxisLabels } from "./cartesian";
+import { BarXAxis, YAxis, pickBarLabelIndexes, type BarXAxisChild, type YAxisChild } from "./axes";
+import {
+  defaultGrid,
+  findChild,
+  findChildren,
+  paintGrid,
+  renderGrid,
+  renderYAxisLabels,
+} from "./cartesian";
 import {
   chartCssVars,
   chartDomId,
@@ -53,7 +60,7 @@ export const Bar = (options: BarOptions): BarChild => ({
 export type BarChartChild = GridChild | BarChild | BarXAxisChild | YAxisChild | ChartTooltipChild;
 
 export interface BarChartOptions<M = never> {
-  readonly id?: string;
+  readonly id: string;
   readonly data?: ReadonlyArray<ChartDatum>;
   readonly xDataKey?: string;
   readonly margin?: Partial<Margin>;
@@ -92,6 +99,7 @@ const layoutBar = <M>(options: BarChartOptions<M>, size: ChartSize) => {
   const children = options.children ?? [
     Grid(),
     BarXAxis(),
+    YAxis(),
     ChartTooltip.child({ showCrosshair: false }),
   ];
   const xDataKey = options.xDataKey ?? "name";
@@ -109,12 +117,14 @@ const layoutBar = <M>(options: BarChartOptions<M>, size: ChartSize) => {
   if (options.referenceLine) signed.push(options.referenceLine.value);
   const yDomain = resolveBarYDomain(stacked ? totals : signed);
   const format = barFormat(options);
-  const provisional = plotMargin(options.margin, height, []);
+  const yAxis = findChild<YAxisChild>(children, "YAxis");
+  const orientation = yAxis?.orientation ?? "left";
+  const provisional = plotMargin(options.margin, height, [], orientation);
   const provisionalInner = Math.max(0, height - provisional.top - provisional.bottom);
   const tickLabels = yTicks(linearScale(yDomain, [provisionalInner, 0])).map((tick) =>
     format(Math.abs(tick)),
   );
-  const margin = plotMargin(options.margin, height, tickLabels);
+  const margin = plotMargin(options.margin, height, tickLabels, orientation);
   const innerWidth = Math.max(0, width - margin.left - margin.right);
   const innerHeight = Math.max(0, height - margin.top - margin.bottom);
   return { data, children, xDataKey, margin, width, height, innerWidth, innerHeight };
@@ -143,22 +153,22 @@ const paintBar = <M>(node: HTMLElement, options: BarChartOptions<M>, size: Chart
   node
     .querySelector("[data-chart-plot]")
     ?.setAttribute("transform", `translate(${layout.margin.left} ${layout.margin.top})`);
-  node.querySelectorAll("line").forEach((line) => {
-    if (line.getAttribute("x2") !== null) line.setAttribute("x2", String(layout.innerWidth));
-  });
-  node.querySelector("[data-grid-mask]")?.setAttribute("width", String(layout.innerWidth));
-  node.querySelector("[data-grid-mask]")?.setAttribute("height", String(layout.innerHeight));
+  paintGrid(node, layout.innerWidth, layout.innerHeight);
   if (options.referenceLine) {
     const y = String(round(yScale(options.referenceLine.value)));
     const reference = node.querySelector("[data-reference-line]");
+    reference?.setAttribute("x2", String(layout.innerWidth));
     reference?.setAttribute("y1", y);
     reference?.setAttribute("y2", y);
     const referenceLabel = node.querySelector("[data-reference-label]");
     referenceLabel?.setAttribute("x", String(layout.innerWidth));
     referenceLabel?.setAttribute("y", String(round(yScale(options.referenceLine.value) - 4)));
   }
+  const yAxis = findChild<YAxisChild>(layout.children, "YAxis");
   node.querySelectorAll("[data-chart-y]").forEach((label) => {
-    (label as HTMLElement).style.width = `${layout.margin.left - 8}px`;
+    const gap = yAxis?.labelGap ?? 8;
+    const gutter = yAxis?.orientation === "right" ? layout.margin.right : layout.margin.left;
+    (label as HTMLElement).style.width = `${gutter - gap}px`;
   });
   layout.data.forEach((row, index) => {
     const category = categories[index] ?? String(index);
@@ -225,7 +235,7 @@ const paintBar = <M>(node: HTMLElement, options: BarChartOptions<M>, size: Chart
 };
 
 export const BarChart = <M>(h: Html.H<M>, options: BarChartOptions<M>) => {
-  const chartId = chartDomId(options.id, options.label, "bar-chart");
+  const chartId = chartDomId(options.id, options.label, options.id);
   const fallback = {
     width: options.width ?? 640,
     height: options.height ?? Math.round((options.width ?? 640) / 2),
