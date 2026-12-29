@@ -148,8 +148,8 @@
       "arbitraryValues": 6
     },
     "typography": {
-      "fontFaceDeclarations": 5,
-      "fontSans": "\"OpenMono\", \"OpenMono Fallback\", ui-monospace, \"SF Mono\", monospace",
+      "fontFaceDeclarations": 7,
+      "fontSans": "\"Geist Sans\", \"Geist Sans Fallback\", ui-sans-serif, system-ui, sans-serif",
       "fontMono": "\"OpenMono\", \"OpenMono Fallback\", ui-monospace, \"SF Mono\", monospace",
       "textSizes": {
         "totalHits": 237,
@@ -227,9 +227,9 @@
     }
   },
   "bundle": {
-    "cssBytes": 63731,
-    "jsBytes": 2936408,
-    "jsGzipBytes": 896204,
-    "fontBytes": 126804
+    "cssBytes": 64053,
+    "jsBytes": 2936405,
+    "jsGzipBytes": 896187,
+    "fontBytes": 196564
   }
 }

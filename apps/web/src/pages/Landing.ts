@@ -44,7 +44,7 @@ export const LandingPage = <M>(h: Html.H<M>, options: { readonly signedIn: boole
 							h.div.children(
 								h.h1
 									.class(
-										"h1 text-3xl tracking-[-.15px] md:text-4xl! lg:text-4xl! 2xl:text-6xl!",
+										"h1 text-3xl tracking-tight md:text-4xl! lg:text-4xl! 2xl:text-6xl!",
 									)
 									.children("Unleashing Your Financial IQ"),
 							),
