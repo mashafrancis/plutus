@@ -186,8 +186,9 @@ const navLinks: ReadonlyArray<{ tag: RouteTag; href: string; label: string; icon
 	{ tag: "Transactions", href: href.transactions, label: "Transactions", icon: "receipt" },
 	{ tag: "Insights", href: href.insights, label: "Insights", icon: "chart-bar" },
 	{ tag: "Budgets", href: href.budgets, label: "Budgets", icon: "wallet" },
+	{ tag: "Categories", href: href.categories, label: "Categories", icon: "tag" },
 	{ tag: "Accounts", href: href.accounts, label: "Accounts", icon: "credit-card" },
-	{ tag: "Subscriptions", href: href.subscriptions, label: "Subscriptions", icon: "credit-card" },
+	{ tag: "Subscriptions", href: href.subscriptions, label: "Subscriptions", icon: "repeat" },
 	{ tag: "Investments", href: href.investments, label: "Investments", icon: "trend-up" },
 	{ tag: "Goals", href: href.goals, label: "Goals", icon: "target" },
 ]
@@ -842,7 +843,7 @@ const AppComponent = Html.component({
 																							.key(notification.id)
 																							.class(
 																								cn(
-																									"group relative flex gap-3 border-b px-4 py-3 transition-colors last:border-0 hover:bg-muted/50",
+																									"flex gap-3 border-b px-4 py-3 transition-colors last:border-0 hover:bg-muted/50",
 																									!notification.isRead && "bg-muted/30",
 																								),
 																							)
@@ -879,9 +880,7 @@ const AppComponent = Html.component({
 																											),
 																									),
 																								h.div
-																									.class(
-																										"absolute top-2 right-2 flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100",
-																									)
+																									.class("flex shrink-0 gap-1")
 																									.children(
 																										!notification.isRead
 																											? Button(h, {

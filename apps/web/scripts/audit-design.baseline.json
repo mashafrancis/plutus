@@ -187,10 +187,8 @@
     },
     "icons": {
       "totalPaths": 153,
-      "unusedPaths": [
-        "repeat"
-      ],
-      "unusedPathCount": 1,
+      "unusedPaths": [],
+      "unusedPathCount": 0,
       "callsByWeight": {
         "regular": 91,
         "bold": 6,
@@ -209,7 +207,7 @@
       "#text-red-500": 4,
       "#text-red-600": 4
     },
-    "hoverOnlyOpacityRows": 1,
+    "hoverOnlyOpacityRows": 0,
     "tokens": {
       "#spacePage": "1rem",
       "#spacePageLg": "1.5rem",
@@ -223,9 +221,9 @@
     }
   },
   "bundle": {
-    "cssBytes": 63891,
-    "jsBytes": 2937646,
-    "jsGzipBytes": 896629,
+    "cssBytes": 63758,
+    "jsBytes": 2937602,
+    "jsGzipBytes": 896609,
     "fontBytes": 196564
   }
 }
