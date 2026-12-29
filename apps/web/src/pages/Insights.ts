@@ -192,7 +192,7 @@ const cardButton = (
 						h.p.class("font-semibold text-sm").children(options.title),
 						options.description ? h.p.class("text-muted-foreground text-xs").children(...figureContent(h, options.description)) : null,
 					),
-					Icon(h, { name: "caret-right", className: "size-4 text-muted-foreground" }),
+					Icon(h, { name: "caret-right", className: "size-3 text-muted-foreground" }),
 				),
 				...content,
 			]),
@@ -602,11 +602,11 @@ export const InsightsPage = Html.component({
 				}),
 				h.div.class("flex items-center gap-1").children(
 					Button(h, { variant: "outline", size: "icon", label: "Previous period" }, [
-						Icon(h, { name: "caret-right", className: "rotate-180" }),
+						Icon(h, { name: "caret-right", className: "size-3 rotate-180" }),
 					]).on("click", Message.Step({ direction: -1 })),
 					h.span.class("min-w-36 text-center font-medium text-sm").children(result.period.title),
 					Button(h, { variant: "outline", size: "icon", label: "Next period", disabled: atLatest }, [
-						Icon(h, { name: "caret-right" }),
+						Icon(h, { name: "caret-right", className: "size-3" }),
 					]).on("click", Message.Step({ direction: 1 })),
 				),
 				model.kind === "custom"

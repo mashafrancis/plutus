@@ -46,7 +46,7 @@ export const NativeSelect = <M>(h: Html.H<M>, options: NativeSelectOptions) =>
 				),
 			h.span
 				.class("pointer-events-none absolute inset-y-0 right-2 flex items-center text-muted-foreground")
-				.children(Icon(h, { name: "caret-down", className: "size-4" })),
+				.children(Icon(h, { name: "caret-down", className: "size-3" })),
 		)
 
 export interface TabsViewOptions<M> {
@@ -117,7 +117,7 @@ export const CheckboxView = <M>(h: Html.H<M>, options: CheckboxViewOptions<M>) =
 						.children(
 							checkbox
 								.indicator(h.span.class("grid place-content-center text-current"))
-								.children(Icon(h, { name: "check", className: "size-3.5" })),
+								.children(Icon(h, { name: "check", className: "size-3" })),
 						),
 			}),
 			h.div

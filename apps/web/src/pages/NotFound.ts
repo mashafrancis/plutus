@@ -7,7 +7,7 @@ export const NotFoundPage = <M>(h: Html.H<M>, options: { readonly signedIn: bool
 	h.div
 		.class("flex min-h-[60vh] flex-1 flex-col items-center justify-center gap-4 p-8 text-center")
 		.children(
-			Icon(h, { name: "warning-circle", className: "size-12 text-muted-foreground" }),
+			Icon(h, { name: "warning-circle", className: "size-8 text-muted-foreground" }),
 			h.h1.class("font-bold text-2xl tracking-tight").children("Page not found"),
 			h.p
 				.class("text-muted-foreground text-sm")

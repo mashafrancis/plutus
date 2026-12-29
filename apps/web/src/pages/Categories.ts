@@ -352,15 +352,15 @@ export const CategoriesPage = Html.component({
 												),
 											h.div.class("flex items-center gap-1").children(
 												Button(h, { variant: "ghost", size: "icon-sm", label: `Move ${category.name} up`, disabled: index === 0 }, [
-													Icon(h, { name: "caret-up" }),
+													Icon(h, { name: "caret-up", className: "size-3" }),
 												]).on("click", Message.MenuPicked({ id: category.id, action: "up" })),
 												Button(h, { variant: "ghost", size: "icon-sm", label: `Move ${category.name} down`, disabled: index === list.length - 1 }, [
-													Icon(h, { name: "caret-down" }),
+													Icon(h, { name: "caret-down", className: "size-3" }),
 												]).on("click", Message.MenuPicked({ id: category.id, action: "down" })),
 												MenuView(h, {
 													key: `category-menu-${category.id}`,
 													open: model.openMenu === category.id,
-													trigger: [Icon(h, { name: "dots-three", weight: "bold" })],
+													trigger: [Icon(h, { name: "dots-three" })],
 													triggerClassName: menuTriggerClass,
 													triggerLabel: `Actions for ${category.name}`,
 													items: [

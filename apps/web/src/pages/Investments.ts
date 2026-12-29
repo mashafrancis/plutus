@@ -227,7 +227,7 @@ export const InvestmentsPage = Html.component({
 				.children(
 					StatCard(h, {
 						title: "Total Value",
-						icon: Icon(h, { name: "trend-up", weight: "bold", className: "text-muted-foreground" }),
+						icon: Icon(h, { name: "trend-up", className: "text-muted-foreground" }),
 						value: formatCurrency(total.currentValue, currency),
 						caption: `Cost basis: ${formatCurrency(total.costBasis, currency)}`,
 					}),
@@ -336,7 +336,6 @@ export const InvestmentsPage = Html.component({
 															.children(
 																Icon(h, {
 																	name: positive ? "caret-up" : "caret-down",
-																	weight: "bold",
 																	className: cn("size-5", positive ? "text-chart-2" : "text-destructive"),
 																}),
 															),
@@ -381,7 +380,7 @@ export const InvestmentsPage = Html.component({
 															open: model.openMenu === investment.id,
 															triggerLabel: "Investment options",
 															triggerClassName: menuTriggerClass,
-															trigger: Icon(h, { name: "dots-three", weight: "bold" }),
+															trigger: Icon(h, { name: "dots-three" }),
 															items: [{ value: "delete", label: "Delete", icon: "trash", destructive: true }],
 															onOpenChange: (open) =>
 																Message.MenuChanged({ id: open ? investment.id : null }),

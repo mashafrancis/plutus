@@ -222,6 +222,10 @@ const iconSize = (className: string): string => {
 };
 
 const amountSitesMissingFigureLines: string[] = [];
+const ICON_SCALE = new Set(["size-3", "size-4", "size-5", "size-8"]);
+const HEADER_BOLD = new Set(["list", "x", "house", "moon", "sun", "bell", "lightning"]);
+const iconScaleMisses: string[] = [];
+const iconWeightMisses: string[] = [];
 
 const scan = (): AuditScan => {
   amountSitesMissingFigureLines.length = 0;
@@ -245,6 +249,8 @@ const scan = (): AuditScan => {
   let hoverOnlyOpacityRows = 0;
   const callsByWeight = { regular: 0, bold: 0, fill: 0 };
   const callsBySize = new Map<string, number>();
+  iconScaleMisses.length = 0;
+  iconWeightMisses.length = 0;
 
   const iconSrc = readFileSync(ICON_PATHS, "utf8");
   const iconNames = [...iconSrc.matchAll(/^\t"([a-z0-9-]+)":/gm)].map((match) => match[1] ?? "");
@@ -296,7 +302,22 @@ const scan = (): AuditScan => {
         body.match(/className:\s*"([^"]*)"/)?.[1] ??
         body.match(/className:\s*'([^']*)'/)?.[1] ??
         "";
-      bump(callsBySize, iconSize(className));
+      const size = iconSize(className);
+      bump(callsBySize, size);
+      if (!ICON_SCALE.has(size)) iconScaleMisses.push(`${file} ${size}`);
+      const nameExpr = body.match(/name:\s*([^,}]+)/)?.[1] ?? "";
+      const iconNamesInCall = [...nameExpr.matchAll(/"([a-z0-9-]+)"/g)].map((match) => match[1] ?? "");
+      const iconName = body.match(/name:\s*"([^"]+)"/)?.[1] ?? "";
+      if (weight === "fill" && iconName !== "check-circle") {
+        iconWeightMisses.push(`${file} fill ${iconName || "dynamic"}`);
+      }
+      const boldAllowed =
+        file.endsWith("/root/App.ts") &&
+        (HEADER_BOLD.has(iconName) ||
+          (iconName === "" && iconNamesInCall.length > 0 && iconNamesInCall.every((name) => HEADER_BOLD.has(name))));
+      if (weight === "bold" && !boldAllowed) {
+        iconWeightMisses.push(`${file} bold ${iconName || iconNamesInCall.join("/") || "dynamic"}`);
+      }
     }
 
     const opacityStrings =
@@ -552,6 +573,10 @@ const printHuman = (
       .map(([size, count]) => `${size} ${count}`)
       .join(", "),
   );
+  line("icon sizes outside 12/16/20/32", String(iconScaleMisses.length));
+  line("icon weight violations", String(iconWeightMisses.length));
+  for (const site of iconScaleMisses) console.error(site);
+  for (const site of iconWeightMisses) console.error(site);
   line(
     "raw palette",
     PALETTE.map((token) => `${token} ${scanResult.rawPalette[token] ?? 0}`).join(", "),
@@ -584,6 +609,7 @@ if (args.has("--write-baseline")) {
   writeFileSync(BASELINE_PATH, encodeBaseline(baseline));
   printHuman(scanResult, baseline.bundle, true);
   if (scanResult.typography.amountSitesMissingFigures > 0) process.exit(1);
+  if (iconScaleMisses.length > 0 || iconWeightMisses.length > 0) process.exit(1);
   process.exit(0);
 }
 
@@ -609,3 +635,4 @@ if (args.has("--json")) {
 
 if (baseline && stable(scanResult) !== stable(baseline.scan)) process.exit(1);
 if (scanResult.typography.amountSitesMissingFigures > 0) process.exit(1);
+if (iconScaleMisses.length > 0 || iconWeightMisses.length > 0) process.exit(1);

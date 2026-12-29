@@ -394,7 +394,7 @@ export const BudgetsPage = Html.component({
 							MenuView(h, {
 								key: `budget-menu-${status.budget.id}`,
 								open: model.openMenu === status.budget.id,
-								trigger: [Icon(h, { name: "dots-three", weight: "bold" })],
+								trigger: [Icon(h, { name: "dots-three" })],
 								triggerClassName: menuTriggerClass,
 								triggerLabel: `Actions for ${budgetName(status)}`,
 								items: [
@@ -613,7 +613,7 @@ export const BudgetsPage = Html.component({
 							MenuView(h, {
 								key: "budget-menu-overall",
 								open: model.openMenu === overall.budget.id,
-								trigger: [Icon(h, { name: "dots-three", weight: "bold" })],
+								trigger: [Icon(h, { name: "dots-three" })],
 								triggerClassName: menuTriggerClass,
 								triggerLabel: "Actions for overall budget",
 								items: [

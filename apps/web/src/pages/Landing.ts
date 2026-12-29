@@ -112,7 +112,7 @@ export const LandingPage = <M>(h: Html.H<M>, options: { readonly signedIn: boole
 																"flex h-12 w-12 items-center justify-center rounded-lg border border-primary/50 bg-primary/10 p-2",
 															)
 															.children(
-																Icon(h, { name: highlight.icon, className: "size-7 text-primary" }),
+																Icon(h, { name: highlight.icon, className: "size-5 text-primary" }),
 															),
 													),
 												h.div
