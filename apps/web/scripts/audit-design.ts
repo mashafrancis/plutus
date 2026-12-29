@@ -321,7 +321,7 @@ const scan = (): AuditScan => {
         iconWeightMisses.push(`${file} fill ${iconName || "dynamic"}`);
       }
       const boldAllowed =
-        file.endsWith("/root/App.ts") &&
+        file.endsWith(join("root", "App.ts")) &&
         (HEADER_BOLD.has(iconName) ||
           (iconName === "" && iconNamesInCall.length > 0 && iconNamesInCall.every((name) => HEADER_BOLD.has(name))));
       if (weightLiterals.includes("bold") && !boldAllowed) {
