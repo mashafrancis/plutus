@@ -106,6 +106,7 @@ const layoutBar = <M>(options: BarChartOptions<M>, size: ChartSize) => {
       : Math.max(...keys.map((key) => readNumber(row, key)), 0),
   );
   const signed = data.flatMap((row) => keys.map((key) => readNumber(row, key)));
+  if (options.referenceLine) signed.push(options.referenceLine.value);
   const yDomain = resolveBarYDomain(stacked ? totals : signed);
   const format = barFormat(options);
   const provisional = plotMargin(options.margin, height, []);
@@ -130,11 +131,10 @@ const paintBar = <M>(node: HTMLElement, options: BarChartOptions<M>, size: Chart
       : Math.max(...keys.map((key) => readNumber(row, key)), 0),
   );
   const signed = layout.data.flatMap((row) => keys.map((key) => readNumber(row, key)));
+  if (options.referenceLine) signed.push(options.referenceLine.value);
   const yDomain = resolveBarYDomain(stacked ? totals : signed);
   const yScale = linearScale(yDomain, [layout.innerHeight, 0]);
-  const categories = layout.data.map(
-    (row, index) => readLabel(row, layout.xDataKey) || String(index),
-  );
+  const categories = layout.data.map((_, index) => String(index));
   const xScale = bandScale(categories, [0, layout.innerWidth], options.barGap ?? 0.2);
   const seriesCount = Math.max(1, bars.length);
   const zeroY = yScale(0);
@@ -210,7 +210,7 @@ const paintBar = <M>(node: HTMLElement, options: BarChartOptions<M>, size: Chart
   );
   node.querySelectorAll("[data-bar-x]").forEach((label) => {
     const index = Number((label as HTMLElement).dataset.barX);
-    const category = categories[index] ?? "";
+    const category = categories[index] ?? String(index);
     const left =
       ((layout.margin.left + (xScale(category) ?? 0) + xScale.bandwidth() / 2) / layout.width) *
       100;
@@ -245,9 +245,11 @@ export const BarChart = <M>(h: Html.H<M>, options: BarChartOptions<M>) => {
       : Math.max(...keys.map((key) => readNumber(row, key)), 0),
   );
   const signed = data.flatMap((row) => keys.map((key) => readNumber(row, key)));
+  if (options.referenceLine) signed.push(options.referenceLine.value);
   const yDomain = resolveBarYDomain(stacked ? totals : signed);
   const yScale = linearScale(yDomain, [innerHeight, 0]);
-  const categories = data.map((row, index) => readLabel(row, xDataKey) || String(index));
+  const categories = data.map((_, index) => String(index));
+  const labels = data.map((row, index) => readLabel(row, xDataKey) || String(index + 1));
   const xScale = bandScale(categories, [0, innerWidth], options.barGap ?? 0.2);
   const grid = findChild<GridChild>(children, "Grid") ?? defaultGrid();
   const xAxis = findChild<BarXAxisChild>(children, "BarXAxis");
@@ -397,12 +399,12 @@ export const BarChart = <M>(h: Html.H<M>, options: BarChartOptions<M>) => {
                 "data-bar-x": String(index),
                 style: `left: ${round(left)}%; bottom: 12px; transform: translateX(-50%); display: ${tickIndexes.has(index) ? "block" : "none"}`,
               })
-              .children(category);
+              .children(labels[index] ?? "");
           })
         : []),
       ...data.map((row, index) => {
-        const category = categories[index] ?? "";
-        const left = ((margin.left + (xScale(category) ?? 0)) / width) * 100;
+        const category = labels[index] ?? `Bar ${index + 1}`;
+        const left = ((margin.left + (xScale(String(index)) ?? 0)) / width) * 100;
         const widthPct = (xScale.bandwidth() / width) * 100;
         const target = h.div
           .key(`hover-${index}`)

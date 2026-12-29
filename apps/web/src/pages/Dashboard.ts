@@ -1168,8 +1168,8 @@ export const DashboardPage = Html.component({
                   })),
                   children: [
                     Grid(),
-                    Bar({ dataKey: "income", fill: "var(--chart-positive)" }),
-                    Bar({ dataKey: "expenses", fill: "var(--chart-negative)" }),
+                    Bar({ dataKey: "income", label: "Income", fill: "var(--chart-positive)" }),
+                    Bar({ dataKey: "expenses", label: "Expenses", fill: "var(--chart-negative)" }),
                     BarXAxis(),
                     YAxis({ formatValue: (value) => formatCurrency(value, currency) }),
                     ChartTooltip.child({

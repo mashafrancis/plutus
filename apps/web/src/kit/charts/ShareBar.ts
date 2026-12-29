@@ -43,8 +43,8 @@ export const ShareBar = <M>(h: Html.H<M>, options: ShareBarOptions) => {
       segments.map((segment, index) =>
         h.div.key(segment.key).attrs({
           class: "chart-bar h-full",
-          style: `width: ${round((segment.value / Math.max(total, 1)) * 100)}%; background-color: ${segment.color ?? paletteColor(index)}`,
-          title: `${segment.label}: ${Math.round((segment.value / Math.max(total, 1)) * 100)}%`,
+          style: `width: ${round((segment.value / total) * 100)}%; background-color: ${segment.color ?? paletteColor(index)}`,
+          title: `${segment.label}: ${Math.round((segment.value / total) * 100)}%`,
         }),
       ),
     );

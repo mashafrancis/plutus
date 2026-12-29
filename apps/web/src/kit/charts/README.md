@@ -26,5 +26,5 @@ React-free port of [Bklit UI](https://bklit.com) registry sources. Fetched 2026-
 - `BarChart` keeps `onBarClick`, `selectedIndex`, and `referenceLine` because Insights and Budgets need them.
 - Ring `arc` maps to Bklit `startAngle` / `endAngle` for the open budget and category rings.
 - Left margin grows past Bklit's 40px when a currency tick is wider than the gutter. Cards shorter than 180px use a 12px top and 22px bottom margin so the plot stays readable.
-- X positions fall back to the row index when a label is empty, repeated, or not a unique date. Insights net-worth rows label only the first and last point.
+- X positions fall back to the row index when a label is empty, repeated, or not a unique date. Bar bands are keyed by row index so blank cash-flow labels stay separate. Insights net-worth rows label only the first and last point.
 - Pie slice tooltips are HTML siblings of the SVG. A hover mount shows the matching tooltip because HTML inside `<svg>` does not render.

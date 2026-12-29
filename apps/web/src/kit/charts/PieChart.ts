@@ -134,7 +134,7 @@ export const PieChart = <M>(h: Html.H<M>, options: PieChartOptions) => {
                   return h.g
                     .key(String(slice.index))
                     .attrs({
-                      class: "outline-none",
+                      class: "group/point outline-none",
                       tabindex: "0",
                       "data-pie-slice": String(slice.index),
                     })

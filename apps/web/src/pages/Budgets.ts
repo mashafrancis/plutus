@@ -549,8 +549,8 @@ export const BudgetsPage = Html.component({
 										})),
 										children: [
 											Grid(),
-											Bar({ dataKey: "daily", fill: safeColor(detail.category?.color) }),
-											BarXAxis({ showAllLabels: true }),
+											Bar({ dataKey: "daily", label: "Spent", fill: safeColor(detail.category?.color) }),
+											BarXAxis(),
 											YAxis({ formatValue: fmt }),
 											ChartTooltip.child({
 												formatValue: fmt,

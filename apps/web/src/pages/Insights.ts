@@ -442,7 +442,7 @@ export const InsightsPage = Html.component({
 							data: selectedCategory.buckets.map((item) => ({ name: item.label, amount: item.value })),
 							children: [
 								Grid(),
-								Bar({ dataKey: "amount", fill: selectedCategory.color }),
+								Bar({ dataKey: "amount", label: selectedCategory.name, fill: selectedCategory.color }),
 								BarXAxis(),
 								YAxis({ formatValue: fmt }),
 								ChartTooltip.child({ formatValue: fmt, showCrosshair: false, showDatePill: false }),
@@ -559,8 +559,8 @@ export const InsightsPage = Html.component({
 							})),
 							children: [
 								Grid(),
-								Bar({ dataKey: "income", fill: "var(--chart-2)" }),
-								Bar({ dataKey: "spent", fill: "var(--destructive)" }),
+								Bar({ dataKey: "income", label: "Income", fill: "var(--chart-2)" }),
+								Bar({ dataKey: "spent", label: "Spending", fill: "var(--destructive)" }),
 								BarXAxis(),
 								YAxis({ formatValue: fmt }),
 								ChartTooltip.child({ formatValue: fmt, showCrosshair: false, showDatePill: false }),
@@ -779,8 +779,8 @@ export const InsightsPage = Html.component({
 								})),
 								children: [
 									Grid({ highlightRowValues: [0] }),
-									Bar({ dataKey: "in", fill: "var(--chart-2)" }),
-									Bar({ dataKey: "out", fill: "var(--chart-4)" }),
+									Bar({ dataKey: "in", label: "In", fill: "var(--chart-2)" }),
+									Bar({ dataKey: "out", label: "Out", fill: "var(--chart-4)" }),
 									BarXAxis(),
 									YAxis({ formatValue: fmt }),
 									ChartTooltip.child({ formatValue: fmt, showCrosshair: false, showDatePill: false }),
@@ -793,6 +793,7 @@ export const InsightsPage = Html.component({
 									Grid(),
 									Bar({
 										dataKey: "value",
+										label: viewLabel,
 										fill: result.view === "income" ? "var(--chart-2)" : "var(--chart-1)",
 										showValue: result.period.kind === "month",
 										valueLabelFormatter: fmt,
@@ -922,8 +923,8 @@ export const InsightsPage = Html.component({
 						data: data.cashflow.map((point) => ({ name: "", income: point.income, spent: point.spent })),
 						children: [
 							Grid(),
-							Bar({ dataKey: "income", fill: "var(--chart-2)" }),
-							Bar({ dataKey: "spent", fill: "var(--destructive)" }),
+							Bar({ dataKey: "income", label: "Income", fill: "var(--chart-2)" }),
+							Bar({ dataKey: "spent", label: "Spending", fill: "var(--destructive)" }),
 							YAxis({ formatValue: fmt }),
 							ChartTooltip.child({ formatValue: fmt, showCrosshair: false, showDatePill: false }),
 						],
