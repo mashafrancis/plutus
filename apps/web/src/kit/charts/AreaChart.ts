@@ -347,7 +347,10 @@ export const AreaChart = <M>(h: Html.H<M>, options: AreaChartOptions) => {
   return h.div
     .attrs({
       class: chartContainerClass,
-      style: `aspect-ratio: ${options.aspectRatio ?? "2 / 1"}; height: ${fallback.height}px`,
+      style:
+        options.height === undefined
+          ? `aspect-ratio: ${options.aspectRatio ?? "2 / 1"}`
+          : `aspect-ratio: ${options.aspectRatio ?? "2 / 1"}; height: ${options.height}px`,
       role: "img",
       "aria-label": options.label ?? "Area chart",
       "data-chart-id": chartId,

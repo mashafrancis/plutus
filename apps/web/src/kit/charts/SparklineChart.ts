@@ -20,6 +20,7 @@ export const SparklineChart = <M>(h: Html.H<M>, options: SparklineChartOptions) 
     label: options.labels?.[index] ?? String(index),
   }));
   const shared = {
+    id: options.id,
     data,
     dataKey: "value",
     width: options.width,

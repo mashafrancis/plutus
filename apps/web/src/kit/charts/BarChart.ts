@@ -274,7 +274,10 @@ export const BarChart = <M>(h: Html.H<M>, options: BarChartOptions<M>) => {
   return h.div
     .attrs({
       class: `${chartContainerClass} chart-bars`,
-      style: `aspect-ratio: ${options.aspectRatio ?? "2 / 1"}; height: ${fallback.height}px`,
+      style:
+        options.height === undefined
+          ? `aspect-ratio: ${options.aspectRatio ?? "2 / 1"}`
+          : `aspect-ratio: ${options.aspectRatio ?? "2 / 1"}; height: ${options.height}px`,
       role: options.onBarClick ? "group" : "img",
       "aria-label": options.label ?? "Bar chart",
       "data-chart-id": chartId,

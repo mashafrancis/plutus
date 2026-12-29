@@ -4,6 +4,7 @@ import { chartCssVars } from "./chart-context";
 import { areaPath, extent, linePath, linearScale, round, type Point } from "./geometry";
 
 export interface SparklineOptions {
+  readonly id?: string;
   readonly data: ReadonlyArray<Record<string, unknown>>;
   readonly dataKey: string;
   readonly width?: number;
@@ -58,13 +59,24 @@ export const LineSparkline = <M>(h: Html.H<M>, options: SparklineOptions) => {
         "stroke-linecap": "round",
         "stroke-linejoin": "round",
       }),
+      points.length === 1
+        ? h.circle.attrs({
+            cx: String(round(points[0]?.x ?? 0)),
+            cy: String(round(points[0]?.y ?? 0)),
+            r: "2.5",
+            fill: color,
+          })
+        : null,
     );
 };
 
 export const AreaSparkline = <M>(h: Html.H<M>, options: SparklineOptions) => {
   const { width, height, points, baseline } = layout(options, false);
   const color = options.color ?? chartCssVars.linePrimary;
-  const gradientId = `spark-${options.dataKey}`;
+  const gradientId = `${options.id ?? options.label ?? options.dataKey}-sparkline`.replace(
+    /[^a-zA-Z0-9_-]+/g,
+    "-",
+  );
   return h.svg
     .attrs({
       viewBox: `0 0 ${width} ${height}`,
@@ -96,6 +108,14 @@ export const AreaSparkline = <M>(h: Html.H<M>, options: SparklineOptions) => {
         "stroke-width": String(options.strokeWidth ?? 1.5),
         "stroke-linecap": "round",
       }),
+      points.length === 1
+        ? h.circle.attrs({
+            cx: String(round(points[0]?.x ?? 0)),
+            cy: String(round(points[0]?.y ?? 0)),
+            r: "2.5",
+            fill: color,
+          })
+        : null,
     );
 };
 
