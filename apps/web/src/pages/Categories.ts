@@ -451,7 +451,7 @@ export const CategoriesPage = Html.component({
 												"aria-label": emoji,
 												class: cn(
 													"flex size-8 items-center justify-center rounded-md text-lg hover:bg-muted",
-													model.form.icon === emoji && "bg-muted ring-2 ring-primary",
+													model.form.icon === emoji && "bg-muted border-2 border-primary",
 												),
 											})
 											.on("click", Message.FieldChanged({ name: "icon", value: emoji }))
@@ -480,8 +480,8 @@ export const CategoriesPage = Html.component({
 												"aria-checked": (model.form.color ?? "").toUpperCase() === color ? "true" : "false",
 												"aria-label": `Colour ${color}`,
 												class: cn(
-													"size-7 rounded-full ring-offset-2 ring-offset-background transition-shadow",
-													(model.form.color ?? "").toUpperCase() === color && "ring-2 ring-foreground",
+													"size-7 rounded-full border-2 border-transparent transition-colors",
+													(model.form.color ?? "").toUpperCase() === color && "border-foreground",
 												),
 												style: `background-color: ${color}`,
 											})

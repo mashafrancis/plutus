@@ -21,7 +21,7 @@ export const Badge = <M, const C extends View.Children<M>>(
 	h.span
 		.attrs({
 			class: cn(
-				"group/badge inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden whitespace-nowrap rounded-4xl border border-transparent px-2 py-0.5 font-medium text-xs",
+				"group/badge inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden whitespace-nowrap rounded-full border border-transparent px-2 py-0.5 font-medium text-xs",
 				variants[options.variant ?? "default"],
 				options.className,
 			),

@@ -286,7 +286,7 @@ const scan = (): AuditScan => {
       if (utility === TABULAR) tabularNumsHits++;
 
       const pad = utility.match(PAD);
-      if (pad?.[2] && SPACE_VALUE.test(pad[2])) bump(padding, utility);
+      if (pad?.[2] && (SPACE_VALUE.test(pad[2]) || /^[a-z][a-z0-9-]*$/.test(pad[2]))) bump(padding, utility);
 
       const mar = utility.match(MAR);
       if (mar?.[2] && SPACE_VALUE.test(mar[2])) bump(margin, utility);

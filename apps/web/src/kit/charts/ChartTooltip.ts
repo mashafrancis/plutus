@@ -20,7 +20,7 @@ export const ChartTooltip = <M>(h: Html.H<M>, options: ChartTooltipOptions) =>
 	h.div
 		.attrs({
 			class: cn(
-				"pointer-events-none absolute z-10 hidden min-w-36 -translate-x-1/2 -translate-y-full overflow-hidden rounded-lg bg-chart-tooltip-background text-chart-tooltip-foreground text-sm shadow-md ring-1 ring-foreground/10 group-hover/point:block group-focus-within/point:block",
+				"pointer-events-none absolute z-10 hidden min-w-36 -translate-x-1/2 -translate-y-full overflow-hidden rounded-lg border border-border bg-chart-tooltip-background text-chart-tooltip-foreground text-sm shadow-md group-hover/point:block group-focus-within/point:block",
 				options.className,
 			),
 			style: options.style,

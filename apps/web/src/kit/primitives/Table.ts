@@ -16,7 +16,7 @@ export const Table = <M, const C extends View.Children<M>>(h: Html.H<M>, options
 		)
 
 export const TableHeader = <M, const C extends View.Children<M>>(h: Html.H<M>, options: SlotOptions, children: C) =>
-	h.thead.attrs({ class: cn("[&_tr]:border-b", options.className), "data-slot": "table-header" }).children(children)
+	h.thead.attrs({ class: cn("[&_tr]:border-b [&_tr]:border-border", options.className), "data-slot": "table-header" }).children(children)
 
 export const TableBody = <M, const C extends View.Children<M>>(h: Html.H<M>, options: SlotOptions, children: C) =>
 	h.tbody
@@ -30,7 +30,7 @@ export const TableRow = <M, const C extends View.Children<M>>(
 ) => {
 	const row = h.tr
 		.attrs({
-			class: cn("border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted", options.className),
+			class: cn("border-b border-border transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted", options.className),
 			"data-slot": "table-row",
 		})
 		.children(children)

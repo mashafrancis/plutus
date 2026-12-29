@@ -10,7 +10,7 @@ export const Card = <M, const C extends View.Children<M>>(h: Html.H<M>, options:
 	h.div
 		.attrs({
 			class: cn(
-				"group/card flex flex-col gap-4 overflow-hidden rounded-xl bg-card py-4 text-card-foreground text-sm ring-1 ring-foreground/10",
+				"group/card flex flex-col gap-4 overflow-hidden rounded-xl border border-border bg-card py-4 text-card-foreground text-sm",
 				options.className,
 			),
 			"data-slot": "card",

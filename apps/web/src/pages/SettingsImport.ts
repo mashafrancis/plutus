@@ -29,7 +29,7 @@ const explainer = <M>(h: Html.H<M>, icon: IconName, title: string, description: 
 		.children(
 			h.div
 				.class(
-					"flex size-10 shrink-0 items-center justify-center rounded-xl border bg-background text-foreground shadow-xs",
+					"flex size-10 shrink-0 items-center justify-center rounded-xl border border-border bg-background text-foreground shadow-xs",
 				)
 				.children(Icon(h, { name: icon, className: "size-5" })),
 			h.div.children(
@@ -143,13 +143,13 @@ export const importContent = <M>(h: Html.H<M>, model: DataModel, toMessage: (mes
 					.class("grid grid-cols-2 gap-3")
 					.children(
 						h.div
-							.class("rounded-lg border p-3")
+							.class("rounded-lg border border-border p-3")
 							.children(
 								h.p.class("text-muted-foreground text-xs").children(`Income · ${plural(income.length, "row")}`),
 								h.p.class("font-semibold text-success").children(formatCurrency(sum(income), currency)),
 							),
 						h.div
-							.class("rounded-lg border p-3")
+							.class("rounded-lg border border-border p-3")
 							.children(
 								h.p.class("text-muted-foreground text-xs").children(`Expenses · ${plural(expenses.length, "row")}`),
 								h.p.class("font-semibold text-destructive").children(formatCurrency(sum(expenses), currency)),
@@ -261,7 +261,7 @@ export const importContent = <M>(h: Html.H<M>, model: DataModel, toMessage: (mes
 								.sort()
 								.map((name) => h.option.key(name).attrs({ value: name })),
 						),
-					h.div.class("flex max-h-72 flex-col gap-3 overflow-y-auto rounded-lg border p-3").children(
+					h.div.class("flex max-h-72 flex-col gap-3 overflow-y-auto rounded-lg border border-border p-3").children(
 						[...groups.values()].map((group) =>
 							h.div
 								.key(group.key)
@@ -304,7 +304,7 @@ export const importContent = <M>(h: Html.H<M>, model: DataModel, toMessage: (mes
 							h.p
 								.class("text-muted-foreground text-sm")
 								.children("Untick any that are not subscriptions. Ticked ones are added and linked to their charges."),
-							h.div.class("flex max-h-56 flex-col gap-3 overflow-y-auto rounded-lg border p-3").children(
+							h.div.class("flex max-h-56 flex-col gap-3 overflow-y-auto rounded-lg border border-border p-3").children(
 								model.subscriptions.map((subscription, index) =>
 									h.div
 										.key(subscription.name)
