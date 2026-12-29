@@ -198,7 +198,7 @@ const layoutArea = (
     xAxis: findChild<XAxisChild>(children, "XAxis"),
     yAxis: findChild<YAxisChild>(children, "YAxis"),
     tooltip: findChild<ChartTooltipChild>(children, "ChartTooltip"),
-    baseline: yScale(Math.max(yDomain[0], 0)),
+    baseline: yScale(Math.min(Math.max(yDomain[0], 0), yDomain[1])),
   };
 };
 
