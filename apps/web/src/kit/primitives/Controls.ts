@@ -3,6 +3,7 @@ import type { Html } from "effect/ui/html"
 import { Checkbox } from "effect/ui/kit/Checkbox"
 import { Tabs } from "effect/ui/kit/Tabs"
 import { cn } from "../cn"
+import { figureContent } from "../figures"
 import { Icon } from "../Icon"
 import { nativeSelectClass } from "./Input"
 
@@ -126,7 +127,7 @@ export const CheckboxView = <M>(h: Html.H<M>, options: CheckboxViewOptions<M>) =
 						.attrs({ for: options.key, class: "font-medium text-sm leading-none" })
 						.children(options.label),
 					options.description
-						? h.p.class(/[$€£¥%]|[+-]?\d+[.,]\d+/.test(options.description) ? "font-mono text-muted-foreground text-sm tabular-nums" : "text-muted-foreground text-sm").children(options.description)
+						? h.p.class("text-muted-foreground text-sm").children(...figureContent(h, options.description))
 						: null,
 				),
 		)

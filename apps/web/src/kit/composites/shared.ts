@@ -1,6 +1,7 @@
 import type { Html } from "effect/ui/html"
 import type { View } from "effect/ui"
 import { cn } from "../cn"
+import { figureContent } from "../figures"
 import { Icon, type IconName } from "../Icon"
 import { Button, buttonClass } from "../primitives/Button"
 import {
@@ -63,7 +64,7 @@ export const StatCard = <M>(h: Html.H<M>, options: StatCardOptions<M>) =>
 			h.div.class(cn("font-mono font-bold text-2xl tabular-nums", options.valueClassName)).children(options.value),
 			options.extra ?? null,
 			options.caption
-				? h.p.class(cn("text-muted-foreground text-xs", /[$€£¥%]|[+-]?\d+[.,]\d+/.test(options.caption) && "font-mono tabular-nums", options.captionClassName)).children(options.caption)
+				? h.p.class(cn("text-muted-foreground text-xs", options.captionClassName)).children(...figureContent(h, options.caption))
 				: null,
 		]),
 	])

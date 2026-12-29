@@ -17,6 +17,7 @@ import {
 } from "../data/client"
 import { addDays } from "@plutus/db/period"
 import { cn } from "../kit/cn"
+import { figureContent } from "../kit/figures"
 import { formatAmount, formatCurrency, formatDate, todayInput } from "../kit/format"
 import { Icon } from "../kit/Icon"
 import { Button } from "../kit/primitives/Button"
@@ -1137,9 +1138,12 @@ export const TransactionsPage = Html.component({
 													.children(
 														h.span.class("truncate").children(suggestion.description),
 														h.span
-															.class("shrink-0 text-muted-foreground text-xs font-mono tabular-nums")
+															.class("shrink-0 text-muted-foreground text-xs")
 															.children(
-																`${categoryMap.get(suggestion.categoryId)?.name ?? ""} · ${formatCurrency(suggestion.amount, currency)}`,
+																...figureContent(
+																	h,
+																	`${categoryMap.get(suggestion.categoryId)?.name ?? ""} · ${formatCurrency(suggestion.amount, currency)}`,
+																),
 															),
 													),
 											),

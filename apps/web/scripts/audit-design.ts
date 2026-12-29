@@ -266,8 +266,11 @@ const scan = (): AuditScan => {
         const window = lines.slice(Math.max(0, index - 14), index + 6).join("\n");
         const covered =
           (window.includes("font-mono") && window.includes("tabular-nums")) ||
+          window.includes("figureContent(") ||
           /\bvalue:/.test(line) ||
           /\bvalue:/.test(lines[index - 1] ?? "") ||
+          /\bcaption:/.test(line) ||
+          /\bcaption:/.test(lines[index - 1] ?? "") ||
           (/description:/.test(line) && text.includes("CheckboxView")) ||
           (listRowOwnsFigures && /listRow\(/.test(lines.slice(Math.max(0, index - 12), index + 1).join("\n")));
         if (!covered) {

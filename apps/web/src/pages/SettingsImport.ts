@@ -9,6 +9,7 @@ import { Button } from "../kit/primitives/Button"
 import { CheckboxView, NativeSelect } from "../kit/primitives/Controls"
 import { Alert } from "../kit/primitives/EmptyState"
 import { Input, Label } from "../kit/primitives/Input"
+import { figureContent } from "../kit/figures"
 import { formatCurrency } from "../kit/format"
 import {
 	applyGroupEdits,
@@ -218,9 +219,12 @@ export const importContent = <M>(h: Html.H<M>, model: DataModel, toMessage: (mes
 						: null,
 					model.openingBalance !== null
 						? h.p
-								.class("font-mono text-muted-foreground text-xs tabular-nums")
+								.class("text-muted-foreground text-xs")
 								.children(
-									`Sets opening balance to ${formatCurrency(model.openingBalance, currency)} if the account has no transactions yet. If it already has transactions, the opening balance is ignored.${model.closingBalance !== null ? ` The statement closes at ${formatCurrency(model.closingBalance, currency)}.` : ""}`,
+									...figureContent(
+										h,
+										`Sets opening balance to ${formatCurrency(model.openingBalance, currency)} if the account has no transactions yet. If it already has transactions, the opening balance is ignored.${model.closingBalance !== null ? ` The statement closes at ${formatCurrency(model.closingBalance, currency)}.` : ""}`,
+									),
 								)
 						: null,
 					investmentTarget && model.source?.suggestedType === "investment"
@@ -272,8 +276,8 @@ export const importContent = <M>(h: Html.H<M>, model: DataModel, toMessage: (mes
 										.children(
 											h.p.class("truncate text-sm font-medium").attrs({ title: group.note }).children(group.note),
 											h.p
-												.class("font-mono text-muted-foreground text-xs tabular-nums")
-												.children(`${plural(group.count, "row")} · ${formatCurrency(group.total, currency)}`),
+												.class("text-muted-foreground text-xs")
+												.children(...figureContent(h, `${plural(group.count, "row")} · ${formatCurrency(group.total, currency)}`)),
 										),
 									Input(h, {
 										name: `group-category-${group.key}`,
@@ -355,13 +359,16 @@ export const importContent = <M>(h: Html.H<M>, model: DataModel, toMessage: (mes
 						),
 						result.accountCreated
 							? h.li.children(`Account "${result.accountName}" created`)
-							: h.li.class("font-mono tabular-nums").children(
-									`Imported into "${result.accountName}", balance now ${formatCurrency(
-										result.balance,
-										model.importAccounts.find((item) => item.id === result.accountId)?.currency ??
-											model.source?.currency ??
-											"KES",
-									)}`,
+							: h.li.children(
+									...figureContent(
+										h,
+										`Imported into "${result.accountName}", balance now ${formatCurrency(
+											result.balance,
+											model.importAccounts.find((item) => item.id === result.accountId)?.currency ??
+												model.source?.currency ??
+												"KES",
+										)}`,
+									),
 								),
 						result.openingBalanceApplied ? h.li.children("Opening balance set from the statement") : null,
 						result.transfersMatched > 0

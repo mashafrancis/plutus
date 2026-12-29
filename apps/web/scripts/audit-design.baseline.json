@@ -152,7 +152,7 @@
       "fontSans": "\"Geist Sans\", \"Geist Sans Fallback\", ui-sans-serif, system-ui, sans-serif",
       "fontMono": "\"OpenMono\", \"OpenMono Fallback\", ui-monospace, \"SF Mono\", monospace",
       "textSizes": {
-        "totalHits": 240,
+        "totalHits": 237,
         "uniqueTokens": 12,
         "tokens": {
           "#text-2xl": 9,
@@ -164,9 +164,9 @@
           "#text-[10px]": 3,
           "#text-base": 6,
           "#text-lg": 15,
-          "#text-sm": 134,
+          "#text-sm": 133,
           "#text-xl": 4,
-          "#text-xs": 58
+          "#text-xs": 56
         }
       },
       "fontWeights": {
@@ -179,7 +179,7 @@
           "#font-semibold": 23
         }
       },
-      "tabularNumsHits": 71,
+      "tabularNumsHits": 44,
       "moneyAmountSites": 95,
       "amountSitesMissingFigures": 0,
       "formatCurrencyCalls": 51,
@@ -229,8 +229,8 @@
   },
   "bundle": {
     "cssBytes": 64195,
-    "jsBytes": 2938236,
-    "jsGzipBytes": 896608,
+    "jsBytes": 2937909,
+    "jsGzipBytes": 896675,
     "fontBytes": 196564
   }
 }

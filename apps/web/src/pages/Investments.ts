@@ -240,7 +240,7 @@ export const InvestmentsPage = Html.component({
 						value: `${isPositive ? "+" : ""}${formatCurrency(total.gainLoss, currency)}`,
 						valueClassName: isPositive ? "text-chart-2" : "text-destructive",
 						caption: `${isPositive ? "+" : ""}${formatPercent(total.gainLossPercent)}`,
-						captionClassName: cn("font-mono tabular-nums", isPositive ? "text-chart-2" : "text-destructive"),
+						captionClassName: isPositive ? "text-chart-2" : "text-destructive",
 					}),
 					StatCard(h, {
 						title: "Holdings",

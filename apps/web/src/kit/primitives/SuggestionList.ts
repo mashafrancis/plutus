@@ -1,6 +1,7 @@
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { cn } from "../cn"
+import { figureContent } from "../figures"
 
 export interface SuggestionOption {
 	readonly id: string
@@ -57,7 +58,7 @@ export const SuggestionList = <M>(h: Html.H<M>, options: SuggestionListOptions<M
 					.children(
 						h.span.class("truncate").children(...highlight(h, option.label, options.query)),
 						option.detail
-							? h.span.class(/[$€£¥%]|[+-]?\d+[.,]\d+/.test(option.detail) ? "shrink-0 font-mono text-muted-foreground text-xs tabular-nums" : "shrink-0 text-muted-foreground text-xs").children(option.detail)
+							? h.span.class("shrink-0 text-muted-foreground text-xs").children(...figureContent(h, option.detail))
 							: null,
 					),
 			),
