@@ -298,7 +298,7 @@ export const QuickAddPage = Html.component({
 								Card(h, {}, [
 									CardHeader(h, { className: "flex flex-row items-start justify-between" }, [
 										h.div.children(
-											CardTitle(h, { className: "text-base" }, [
+											CardTitle(h, {}, [
 												`${category ? `${category.icon} ` : ""}${template.name}`,
 											]),
 											CardDescription(h, {}, [
@@ -322,7 +322,7 @@ export const QuickAddPage = Html.component({
 									]),
 									CardContent(h, { className: "flex items-center justify-between gap-3" }, [
 										h.span
-											.class("font-semibold text-xl font-mono tabular-nums")
+											.class("text-kpi")
 											.children(formatCurrency(template.amount, template.currency)),
 										Button(h, { size: "sm", disabled: model.pending }, [Icon(h, { name: "lightning" }), "Log"]).on(
 											"click",

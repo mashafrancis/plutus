@@ -427,9 +427,9 @@ export const DashboardPage = Html.component({
             h.div
               .class("flex flex-col gap-2")
               .children(
-                h.h2.class("font-bold text-3xl").children("Welcome to Plutus!"),
+                h.h2.class("text-page").children("Welcome to Plutus!"),
                 h.p
-                  .class("mx-auto max-w-md text-muted-foreground")
+                  .class("mx-auto max-w-md text-muted-foreground text-sm")
                   .children(
                     "Let's get you set up in just a few minutes. We'll help you add your accounts, customize categories, and start tracking your finances.",
                   ),
@@ -450,7 +450,7 @@ export const DashboardPage = Html.component({
                       )
                       .children(String(index + 1)),
                     h.div.children(
-                      h.p.class("font-medium").children(title ?? ""),
+                      h.p.class("text-sm").children(title ?? ""),
                       h.p.class("text-muted-foreground text-sm").children(description ?? ""),
                     ),
                   ),
@@ -465,7 +465,7 @@ export const DashboardPage = Html.component({
                 .attrs({
                   type: "button",
                   class:
-                    "text-xs underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                    "text-sm underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
                 })
                 .on("click", Message.SkipOnboarding())
                 .children("Skip for now"),
@@ -475,7 +475,7 @@ export const DashboardPage = Html.component({
       if (model.step === 1) {
         return h.div.class("flex flex-col gap-6").children(
           h.div.children(
-            h.h3.class("font-semibold text-lg").children("Set up your accounts"),
+            h.h3.class("text-title").children("Set up your accounts"),
             h.p
               .class("text-muted-foreground text-sm")
               .children("Add the accounts you want to track. You can always add more later."),
@@ -544,7 +544,7 @@ export const DashboardPage = Html.component({
                     .class("flex items-center justify-between rounded-md border p-3")
                     .children(
                       h.div.children(
-                        h.p.class("font-medium").children(account.name),
+                        h.p.class("text-sm").children(account.name),
                         h.p
                           .class("text-muted-foreground text-sm")
                           .children(
@@ -575,7 +575,7 @@ export const DashboardPage = Html.component({
       if (model.step === 2) {
         return h.div.class("flex flex-col gap-6").children(
           h.div.children(
-            h.h3.class("font-semibold text-lg").children("Customize your categories"),
+            h.h3.class("text-title").children("Customize your categories"),
             h.p
               .class("text-muted-foreground text-sm")
               .children(
@@ -646,7 +646,7 @@ export const DashboardPage = Html.component({
         const transactionType = model.form.transactionType === "income" ? "income" : "expense";
         return h.div.class("flex flex-col gap-6").children(
           h.div.children(
-            h.h3.class("font-semibold text-lg").children("Add transactions"),
+            h.h3.class("text-title").children("Add transactions"),
             h.p
               .class("text-muted-foreground text-sm")
               .children("Add a few recent transactions to get started. This step is optional."),
@@ -741,13 +741,13 @@ export const DashboardPage = Html.component({
                     .class("flex items-center justify-between rounded-md border p-3")
                     .children(
                       h.div.children(
-                        h.p.class("font-medium").children(transaction.description),
+                        h.p.class("text-sm").children(transaction.description),
                         h.p
                           .class("text-muted-foreground text-sm")
                           .children(formatDate(transaction.date)),
                       ),
                       h.span
-                        .class(cn("font-medium font-mono text-sm tabular-nums", transactionTextClass(transaction.type)))
+                        .class(cn("font-mono text-sm tabular-nums", transactionTextClass(transaction.type)))
                         .children(formatCurrency(transaction.amount, transaction.currency)),
                     ),
                 ),
@@ -766,7 +766,7 @@ export const DashboardPage = Html.component({
           h.div
             .class("flex flex-col gap-2")
             .children(
-              h.h2.class("font-bold text-3xl").children("You're all set!"),
+              h.h2.class("text-page").children("You're all set!"),
               h.p
                 .class("mx-auto max-w-md text-muted-foreground")
                 .children("Your financial tracking is ready to go. Here's what you've set up:"),
@@ -782,7 +782,7 @@ export const DashboardPage = Html.component({
                 .class("flex items-center justify-between")
                 .children(
                   h.span.class("text-muted-foreground").children(String(label)),
-                  h.span.class("font-semibold").children(String(count)),
+                  h.span.class("text-sm").children(String(count)),
                 ),
             ),
           ),
@@ -808,7 +808,7 @@ export const DashboardPage = Html.component({
         title: "Get Started with Plutus",
         description: "Let's set up your financial tracking in just a few steps",
         className:
-          "flex max-h-[90vh] max-w-4xl flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl [&>div:first-child]:px-6 [&>div:first-child]:pt-4 [&>div:first-child_h2]:text-2xl",
+          "flex max-h-[90vh] max-w-4xl flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl [&>div:first-child]:px-6 [&>div:first-child]:pt-4",
         onClose: Message.CloseOnboarding(),
         content: h.div.class("flex min-h-0 flex-1 flex-col").children(
           h.div.class("flex shrink-0 items-center justify-center px-6 py-4").children(
@@ -838,7 +838,7 @@ export const DashboardPage = Html.component({
                         .children(
                           index < model.step
                             ? Icon(h, { name: "check", className: "size-5" })
-                            : h.span.class("font-semibold text-sm").children(String(index + 1)),
+                            : h.span.class("text-sm").children(String(index + 1)),
                         ),
                       h.span
                         .class(
@@ -887,7 +887,7 @@ export const DashboardPage = Html.component({
           .class("flex items-center justify-between")
           .children(
             h.div.children(
-              h.h1.class("font-bold text-2xl tracking-tight").children("Dashboard"),
+              h.h1.class("text-page").children("Dashboard"),
               h.p
                 .class("text-muted-foreground text-sm")
                 .children("Your financial overview at a glance"),
@@ -985,7 +985,7 @@ export const DashboardPage = Html.component({
                             }),
                             h.span.class("flex-1 text-sm").children(item.categoryName),
                             h.span
-                              .class("font-medium font-mono text-sm tabular-nums")
+                              .class("font-mono text-sm tabular-nums")
                               .children(formatCurrency(item.amount, currency)),
                             h.span
                               .class("font-mono text-muted-foreground text-xs tabular-nums")
@@ -1031,7 +1031,7 @@ export const DashboardPage = Html.component({
                               .class("flex flex-1 flex-col gap-1")
                               .children(
                                 h.p
-                                  .class("font-medium text-sm leading-none")
+                                  .class("text-sm leading-normal")
                                   .children(transaction.description),
                                 h.p
                                   .class("text-muted-foreground text-xs")
@@ -1039,7 +1039,7 @@ export const DashboardPage = Html.component({
                               ),
                             h.div
                               .class(
-                                cn("font-medium font-mono text-sm tabular-nums", transactionTextClass(transaction.type)),
+                                cn("font-mono text-sm tabular-nums", transactionTextClass(transaction.type)),
                               )
                               .children(
                                 `${signPrefix(transaction.type === "income" ? "+" : "-")}${formatCurrency(transaction.amount, transaction.currency)}`,
@@ -1085,13 +1085,13 @@ export const DashboardPage = Html.component({
                           h.div
                             .class("flex-1")
                             .children(
-                              h.p.class("font-medium text-sm").children(account.name),
+                              h.p.class("text-sm").children(account.name),
                               h.p
                                 .class("text-muted-foreground text-xs capitalize")
                                 .children(account.type),
                             ),
                           h.p
-                            .class("font-medium font-mono text-sm tabular-nums")
+                            .class("font-mono text-sm tabular-nums")
                             .children(formatCurrency(account.balance, account.currency)),
                         ),
                     ),
@@ -1127,13 +1127,13 @@ export const DashboardPage = Html.component({
                           h.div
                             .class("flex-1")
                             .children(
-                              h.p.class("font-medium text-sm").children(subscription.name),
+                              h.p.class("text-sm").children(subscription.name),
                               h.p
                                 .class("text-muted-foreground text-xs")
                                 .children(`Due ${formatDate(subscription.nextRenewalDate)}`),
                             ),
                           h.p
-                            .class("font-medium font-mono text-sm tabular-nums")
+                            .class("font-mono text-sm tabular-nums")
                             .children(formatCurrency(subscription.amount, subscription.currency)),
                         ),
                     ),

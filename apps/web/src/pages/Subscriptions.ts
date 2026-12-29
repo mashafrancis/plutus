@@ -396,7 +396,7 @@ export const SubscriptionsPage = Html.component({
 															h.div
 																.class("flex items-center gap-2")
 																.children(
-																	h.p.class("font-medium").children(subscription.name),
+																	h.p.class("text-sm").children(subscription.name),
 																	Badge(h, { variant: statusVariant(subscription.status) }, [
 																		statusLabel(subscription),
 																	]),

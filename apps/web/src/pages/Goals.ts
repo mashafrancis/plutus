@@ -388,7 +388,7 @@ export const GoalsPage = Html.component({
 								h.div
 									.class("flex items-center gap-2")
 									.children(
-										CardTitle(h, { className: "text-base" }, [goal.name]),
+										CardTitle(h, {}, [goal.name]),
 										goal.kind === "debt" ? Badge(h, { variant: "outline" }, ["Debt"]) : null,
 									),
 								goal.targetDate
@@ -411,7 +411,7 @@ export const GoalsPage = Html.component({
 					h.div
 						.class("flex items-baseline justify-between")
 						.children(
-							h.span.class("font-bold font-mono text-xl tabular-nums").children(formatCurrency(goal.currentAmount, goal.currency)),
+							h.span.class("text-kpi").children(formatCurrency(goal.currentAmount, goal.currency)),
 							h.span
 								.class("text-muted-foreground text-sm")
 								.children(...figureContent(h, `of ${formatCurrency(goal.targetAmount, goal.currency)}`)),
@@ -510,7 +510,7 @@ export const GoalsPage = Html.component({
 			}),
 			Card(h, {}, [
 				CardHeader(h, { className: "flex flex-row items-center justify-between pb-2" }, [
-					CardTitle(h, { className: "font-medium text-sm" }, ["Overall Progress"]),
+					CardTitle(h, {}, ["Overall Progress"]),
 					Icon(h, { name: "target", className: "text-muted-foreground" }),
 				]),
 				CardContent(h, { className: "flex flex-col gap-4 sm:flex-row sm:items-center" }, [
@@ -520,7 +520,7 @@ export const GoalsPage = Html.component({
 							h.div
 								.class("flex items-baseline gap-2")
 								.children(
-									h.span.class("font-bold font-mono text-2xl tabular-nums").children(formatCurrency(totalProgress, currency)),
+									h.span.class("text-kpi").children(formatCurrency(totalProgress, currency)),
 									h.span
 										.class("text-muted-foreground text-sm")
 										.children(...figureContent(h, `of ${formatCurrency(totalTarget, currency)}`)),

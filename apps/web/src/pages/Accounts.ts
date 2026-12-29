@@ -215,7 +215,7 @@ export const AccountsPage = Html.component({
 								.class("flex h-10 w-10 items-center justify-center rounded-full bg-primary/10")
 								.children(Icon(h, { name: accountTypeIcon(account.type), className: "size-5 text-primary" })),
 							h.div.children(
-								CardTitle(h, { className: "text-base" }, [account.name]),
+								CardTitle(h, {}, [account.name]),
 								CardDescription(h, { className: "capitalize" }, [account.type]),
 							),
 						),
@@ -236,7 +236,7 @@ export const AccountsPage = Html.component({
 					}),
 				]),
 				CardContent(h, {}, [
-					h.div.class("font-bold font-mono text-2xl tabular-nums").children(formatCurrency(account.balance, account.currency)),
+					h.div.class("text-kpi").children(formatCurrency(account.balance, account.currency)),
 					h.p.class("text-muted-foreground text-xs").children(account.currency),
 				]),
 			]).key(account.id)

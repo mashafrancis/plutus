@@ -3,7 +3,7 @@ import type { Html } from "effect/ui/html"
 import { cn } from "../cn"
 
 export const inputClass =
-	"h-8 w-full min-w-0 rounded-lg border border-border bg-transparent px-2.5 py-1 text-base outline-none transition-colors file:inline-flex file:h-6 file:border-0 file:bg-transparent file:font-medium file:text-foreground file:text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:disabled:bg-input/80"
+	"h-8 w-full min-w-0 rounded-lg border border-border bg-transparent px-2.5 py-1 text-sm outline-none transition-colors file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-foreground file:text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:bg-input/30 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:disabled:bg-input/80"
 
 export interface InputOptions {
 	readonly name: string
@@ -63,7 +63,7 @@ export const Label = <M, const C extends View.Children<M>>(
 		.attrs({
 			for: options.for,
 			class: cn(
-				"flex select-none items-center gap-2 font-medium text-sm leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-50",
+				"flex select-none items-center gap-2 text-sm leading-normal peer-disabled:cursor-not-allowed peer-disabled:opacity-50",
 				options.className,
 			),
 			"data-slot": "label",
@@ -76,7 +76,7 @@ export const Field = <M>(
 	control: View.Content<M> | View.Content<M>[],
 ) =>
 	h.div
-		.class("flex flex-col gap-2")
+		.class("flex flex-col gap-1")
 		.children(Label(h, { for: options.for }, [options.label]), ...(Array.isArray(control) ? control : [control]))
 
 export const nativeSelectClass = cn(

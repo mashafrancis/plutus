@@ -36,7 +36,7 @@ export const ChartTooltip = <M>(h: Html.H<M>, options: ChartTooltipOptions) =>
 			options.title
 				? h.div
 						.class(
-							"border-b px-4 py-2 text-left font-medium text-chart-tooltip-foreground text-sm",
+							"border-b px-4 py-2 text-left text-title text-chart-tooltip-foreground",
 						)
 						.children(options.title)
 				: null,
@@ -59,7 +59,7 @@ export const ChartTooltip = <M>(h: Html.H<M>, options: ChartTooltipOptions) =>
 											: null,
 										row.label,
 									),
-								h.span.class("font-medium font-mono tabular-nums").children(row.value),
+								h.span.class("font-mono tabular-nums").children(row.value),
 							),
 					),
 				),

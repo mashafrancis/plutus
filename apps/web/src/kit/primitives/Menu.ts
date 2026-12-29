@@ -77,7 +77,7 @@ export const MenuView = <M>(h: Html.H<M>, options: MenuViewOptions<M>) =>
 									options.label
 										? menu
 												.groupLabel({
-													element: h.div.class("px-2 py-1 font-medium text-muted-foreground text-xs"),
+													element: h.div.class("px-2 py-1 text-muted-foreground text-caption"),
 													group: "label",
 												})
 												.children(options.label)

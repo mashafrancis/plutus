@@ -365,13 +365,11 @@ export const BudgetsPage = Html.component({
 
 		const summaryLines = (status: BudgetStatus): View.Content<Message>[] => [
 			h.div.class("flex items-baseline justify-between gap-2").children(
-				h.span.class("font-semibold text-lg").children(
-					...figureContent(
-						h,
-						status.remaining >= 0 ? `${fmt(status.remaining)} left` : `${fmt(Math.abs(status.remaining))} over`,
-					),
+				h.span.class("flex items-baseline gap-1").children(
+					h.span.class("text-kpi").children(fmt(status.remaining >= 0 ? status.remaining : Math.abs(status.remaining))),
+					h.span.class("text-sm").children(status.remaining >= 0 ? "left" : "over"),
 				),
-				h.span.class(cn("font-medium text-xs", statusClass[status.status])).children(statusLabel[status.status]),
+				h.span.class(cn("text-xs", statusClass[status.status])).children(statusLabel[status.status]),
 			),
 			h.p.class("text-muted-foreground text-xs").children(
 				...figureContent(
@@ -386,7 +384,7 @@ export const BudgetsPage = Html.component({
 				CardContent(h, { className: "flex flex-col gap-3 pt-4" }, [
 					h.div.class("flex items-center justify-between gap-2").children(
 						h.button
-							.attrs({ type: "button", class: "flex min-w-0 items-center gap-2 text-left font-medium hover:underline" })
+							.attrs({ type: "button", class: "flex min-w-0 items-center gap-2 text-left hover:underline" })
 							.on("click", Message.OpenDetail({ id: status.budget.id }))
 							.children(budgetName(status)),
 						h.div.class("flex items-center gap-1").children(
@@ -490,7 +488,7 @@ export const BudgetsPage = Html.component({
 					}),
 					data.accounts.length > 1
 						? h.fieldset.class("flex flex-col gap-2").children(
-								h.legend.class("mb-1 font-medium text-sm").children("Accounts"),
+								h.legend.class("mb-1 text-sm").children("Accounts"),
 								h.p.class("text-muted-foreground text-xs").children("Leave all unchecked to count every account."),
 								...data.accounts.map((account) =>
 									CheckboxView(h, {
@@ -518,12 +516,12 @@ export const BudgetsPage = Html.component({
 					h.div.class("flex flex-col gap-4").children(
 						h.div.class("flex items-center justify-between").children(
 							h.div.children(
-								h.p.class("font-bold text-2xl font-mono tabular-nums").children(fmt(detail.spent)),
+								h.p.class("text-kpi").children(fmt(detail.spent)),
 								h.p.class("text-muted-foreground text-sm").children(
 									...figureContent(h, `of ${fmt(detail.limit)} · ${rangeLabel(detail.periodStart, detail.periodEnd)}`),
 								),
 							),
-							h.span.class(cn("font-medium text-sm", statusClass[detail.status])).children(statusLabel[detail.status]),
+							h.span.class(cn("text-sm", statusClass[detail.status])).children(statusLabel[detail.status]),
 						),
 						bar(detail, safeColor(detail.category?.color)),
 						h.div.class("grid grid-cols-3 gap-2 text-center").children(
@@ -534,13 +532,13 @@ export const BudgetsPage = Html.component({
 							].map(([label, value]) =>
 								h.div.key(label).class("rounded-lg bg-muted p-2").children(
 									h.p.class("text-muted-foreground text-xs").children(label ?? ""),
-									h.p.class("font-medium text-sm").children(...figureContent(h, value ?? "")),
+									h.p.class("text-sm").children(...figureContent(h, value ?? "")),
 								),
 							),
 						),
 						detail.daily.length > 0
 							? h.div.children(
-									h.p.class("mb-2 font-medium text-sm").children("Daily spending"),
+									h.p.class("mb-2 text-sm").children("Daily spending"),
 									BarChart(h, {
 										labels: detail.daily.map((item) => String(Number(item.date.slice(8, 10)))),
 										series: [
@@ -562,7 +560,7 @@ export const BudgetsPage = Html.component({
 								)
 							: null,
 						h.div.children(
-							h.p.class("mb-2 font-medium text-sm").children("History"),
+							h.p.class("mb-2 text-sm").children("History"),
 							detail.history.length === 0
 								? h.p.class("text-muted-foreground text-sm").children("No earlier periods yet")
 								: h.div.class("flex flex-col").children(
@@ -683,7 +681,7 @@ export const BudgetsPage = Html.component({
 					: null,
 			categoryBudgets.length > 0
 				? h.div.class("flex flex-col gap-3").children(
-						h.h2.class("font-semibold text-lg").children("Category budgets"),
+						h.h2.class("text-title").children("Category budgets"),
 						h.div.class("grid gap-4 md:grid-cols-2").children(categoryBudgets.map(categoryCard)),
 					)
 				: null,

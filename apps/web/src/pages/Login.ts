@@ -39,17 +39,17 @@ export const LoginPage = <M>(h: Html.H<M>) =>
 				.children(
 					h.div.children(
 						h.a
-							.attrs({ href: "/", class: "flex items-center gap-2 font-bold text-xl" })
+							.attrs({ href: "/", class: "flex items-center gap-2 text-sm font-medium" })
 							.children(Logo(h, { bowlClassName: "text-[#8F96D6] dark:text-[#3A4276]" }), h.span.children("Plutus")),
 					),
 					h.div
 						.class("flex flex-col gap-4")
 						.children(
 							h.h1
-								.class("font-bold text-4xl leading-tight lg:text-5xl")
+								.class("text-page")
 								.children("Master your money, ", h.br, "unleash your freedom."),
 							h.p
-								.class("text-background/70 text-lg")
+								.class("text-background/70 text-sm")
 								.children(
 									"Track expenses, manage subscriptions, and watch your investments grow. All in one beautiful place.",
 								),
@@ -71,10 +71,10 @@ export const LoginPage = <M>(h: Html.H<M>) =>
 										.class("mb-8 text-center")
 										.children(
 											h.h1
-												.class("font-bold text-3xl tracking-tight")
+												.class("text-page")
 												.children("Welcome to Plutus"),
 											h.p
-												.class("mt-2 text-muted-foreground text-sm")
+												.class("mt-1 text-muted-foreground text-sm")
 												.children("Sign in with your Google account to continue"),
 										),
 									LinkButton(

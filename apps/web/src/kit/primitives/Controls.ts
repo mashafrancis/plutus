@@ -82,7 +82,7 @@ export const TabsView = <M>(h: Html.H<M>, options: TabsViewOptions<M>) =>
 								element: h.button
 									.key(tab.value)
 									.class(
-										"relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-2 py-0.5 font-medium text-foreground/60 text-sm transition-all hover:text-foreground focus-visible:border-ring focus-visible:outline-1 focus-visible:outline-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 data-active:bg-background data-active:text-foreground data-active:shadow-sm dark:text-muted-foreground dark:hover:text-foreground dark:data-active:border-border dark:data-active:bg-input/30 dark:data-active:text-foreground",
+										"relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-2 py-0.5 text-foreground/60 text-sm transition-all hover:text-foreground focus-visible:border-ring focus-visible:outline-1 focus-visible:outline-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 data-active:bg-background data-active:text-foreground data-active:shadow-sm dark:text-muted-foreground dark:hover:text-foreground dark:data-active:border-border dark:data-active:bg-input/30 dark:data-active:text-foreground",
 									),
 								value: tab.value,
 							})
@@ -121,13 +121,13 @@ export const CheckboxView = <M>(h: Html.H<M>, options: CheckboxViewOptions<M>) =
 						),
 			}),
 			h.div
-				.class("flex flex-col gap-1 leading-none")
+				.class("flex flex-col gap-1")
 				.children(
 					h.label
-						.attrs({ for: options.key, class: "font-medium text-sm leading-none" })
+						.attrs({ for: options.key, class: "text-sm leading-normal" })
 						.children(options.label),
 					options.description
-						? h.p.class("text-muted-foreground text-sm").children(...figureContent(h, options.description))
+						? h.p.class("text-muted-foreground text-sm leading-normal").children(...figureContent(h, options.description))
 						: null,
 				),
 		)

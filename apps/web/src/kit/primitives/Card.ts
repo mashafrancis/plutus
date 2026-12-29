@@ -31,7 +31,7 @@ export const CardHeader = <M, const C extends View.Children<M>>(h: Html.H<M>, op
 export const CardTitle = <M, const C extends View.Children<M>>(h: Html.H<M>, options: SlotOptions, children: C) =>
 	h.div
 		.attrs({
-			class: cn("font-medium text-base leading-snug", options.className),
+			class: cn("text-title", options.className),
 			"data-slot": "card-title",
 		})
 		.children(children)
@@ -43,7 +43,7 @@ export const CardDescription = <M, const C extends View.Children<M>>(
 ) =>
 	h.div
 		.attrs({
-			class: cn("text-muted-foreground text-sm", options.className),
+			class: cn("text-muted-foreground text-body", options.className),
 			"data-slot": "card-description",
 		})
 		.children(children)

@@ -195,8 +195,8 @@ const navLinks: ReadonlyArray<{ tag: RouteTag; href: string; label: string; icon
 
 const linkClass = (active: boolean) =>
 	cn(
-		"flex min-h-10 items-center gap-3 rounded-md px-3 py-2 font-medium text-sm transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-		active ? "bg-primary/10 text-primary" : "text-sidebar-foreground/70",
+		"flex min-h-10 items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+		active ? "bg-primary/10 font-medium text-primary" : "text-sidebar-foreground/70",
 	)
 
 const isActive = (route: AppRoute, tag: RouteTag): boolean =>
@@ -567,10 +567,10 @@ const AppComponent = Html.component({
 										Message.MobileChanged({ open: true }),
 									),
 									h.a
-										.attrs({ href: href.home, class: "flex items-center gap-2 font-semibold" })
+										.attrs({ href: href.home, class: "flex items-center gap-2" })
 										.children(
 											Logo(h),
-											h.span.class("text-lg").children("Plutus"),
+											h.span.class("text-sm font-medium").children("Plutus"),
 										),
 								),
 							model.mobileOpen
@@ -606,7 +606,7 @@ const AppComponent = Html.component({
 										.attrs({ href: href.home, class: "flex h-14 items-center gap-2 px-4" })
 										.children(
 											Logo(h),
-											h.span.class("font-bold text-lg").children("Plutus"),
+											h.span.class("text-sm font-medium").children("Plutus"),
 										),
 									Separator(h),
 									h.nav
@@ -660,7 +660,7 @@ const AppComponent = Html.component({
 															.class("flex-1 overflow-hidden")
 															.children(
 																h.p
-																	.class("truncate font-medium text-sm")
+																	.class("truncate text-sm")
 																	.children(user?.name ?? ""),
 																h.p
 																	.class("truncate text-muted-foreground text-xs")
@@ -747,7 +747,7 @@ const AppComponent = Html.component({
 																				? h.span
 																						.attrs({
 																							"aria-current": "page",
-																							class: "font-normal text-foreground",
+																							class: "text-foreground",
 																						})
 																						.children(crumb.name)
 																				: h.a
@@ -795,7 +795,7 @@ const AppComponent = Html.component({
 														unread > 0
 															? h.span
 																	.class(
-																		"absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-primary font-medium text-[10px] text-primary-foreground",
+																		"absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs text-primary-foreground",
 																	)
 																	.children(unread > 9 ? "9+" : String(unread))
 															: null,
@@ -805,12 +805,12 @@ const AppComponent = Html.component({
 														h.div
 															.class("flex items-center justify-between border-b px-4 py-3")
 															.children(
-																h.h4.class("font-semibold text-sm").children("Notifications"),
+																h.h4.class("text-title").children("Notifications"),
 																unread > 0
 																	? Button(h, {
 																			variant: "ghost",
 																			size: "sm",
-																			className: "h-7 gap-1 text-xs",
+																			className: "h-7 gap-1",
 																		}, [
 																			Icon(h, { name: "check-circle", weight: "fill" }),
 																			"Mark all read",
@@ -861,19 +861,19 @@ const AppComponent = Html.component({
 																										}),
 																									),
 																								h.div
-																									.class("flex min-w-0 flex-1 flex-col gap-0.5")
+																									.class("flex min-w-0 flex-1 flex-col gap-1")
 																									.children(
 																										h.p
-																											.class("font-medium text-sm leading-snug")
+																											.class("text-sm leading-normal")
 																											.children(notification.title),
 																										h.p
 																											.class(
-																												"text-muted-foreground text-xs leading-snug",
+																												"text-muted-foreground text-xs leading-normal",
 																											)
 																											.children(notification.message),
 																										h.span
 																											.class(
-																												"font-medium text-[10px] text-muted-foreground uppercase tracking-wider",
+																												"text-xs text-muted-foreground uppercase",
 																											)
 																											.children(
 																												formatRelativeDate(notification.createdAt),
@@ -929,7 +929,7 @@ const AppComponent = Html.component({
 														h.div
 															.class("flex items-center justify-between border-b px-4 py-3")
 															.children(
-																h.h4.class("font-semibold text-sm").children("Activity"),
+																h.h4.class("text-title").children("Activity"),
 																h.span
 																	.class("text-muted-foreground text-xs")
 																	.children("Recent actions"),
@@ -971,11 +971,11 @@ const AppComponent = Html.component({
 																										Icon(h, { name: activityIcon(activity) }),
 																									),
 																								h.div
-																									.class("flex min-w-0 flex-1 flex-col gap-0.5")
+																									.class("flex min-w-0 flex-1 flex-col gap-1")
 																									.children(
 																										h.p
 																											.class(
-																												"text-muted-foreground text-sm leading-snug",
+																												"text-muted-foreground text-sm leading-normal",
 																											)
 																											.children(
 																												parts.length > 2
@@ -983,7 +983,7 @@ const AppComponent = Html.component({
 																															`${parts.slice(0, 2).join(" ")} `,
 																															h.span
 																																.class(
-																																	"font-medium text-foreground",
+																																	"text-foreground",
 																																)
 																																.children(parts.slice(2).join(" ")),
 																														]
@@ -991,7 +991,7 @@ const AppComponent = Html.component({
 																											),
 																										h.span
 																											.class(
-																												"font-medium text-[10px] text-muted-foreground uppercase tracking-wider",
+																												"text-xs text-muted-foreground uppercase",
 																											)
 																											.children(
 																												formatRelativeDate(activity.timestamp),

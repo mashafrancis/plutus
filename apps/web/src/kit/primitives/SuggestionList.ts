@@ -24,7 +24,7 @@ const highlight = <M>(h: Html.H<M>, label: string, query: string): View.Content<
 	if (index < 0) return [h.span.children(label)]
 	return [
 		h.span.children(label.slice(0, index)),
-		h.span.class("font-semibold text-primary").children(label.slice(index, index + needle.length)),
+		h.span.class("text-primary underline").children(label.slice(index, index + needle.length)),
 		h.span.children(label.slice(index + needle.length)),
 	]
 }

@@ -256,7 +256,7 @@ export const AccountDetailPage = Html.component({
 															)
 															.children(TransactionIcon(h, transaction.type)),
 														h.div.children(
-															h.span.class("font-medium").children(transaction.description),
+															h.span.class("text-sm").children(transaction.description),
 															transaction.type === "transfer" && destination
 																? h.p
 																		.class("text-muted-foreground text-xs")

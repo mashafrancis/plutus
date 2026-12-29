@@ -57,14 +57,14 @@ export interface StatCardOptions<M> {
 export const StatCard = <M>(h: Html.H<M>, options: StatCardOptions<M>) =>
 	Card(h, {}, [
 		CardHeader(h, { className: "flex flex-row items-center justify-between pb-2" }, [
-			CardTitle(h, { className: "font-medium text-sm" }, [options.title]),
+			CardTitle(h, {}, [options.title]),
 			options.icon ?? null,
 		]),
 		CardContent(h, {}, [
-			h.div.class(cn("font-mono font-bold text-2xl tabular-nums", options.valueClassName)).children(options.value),
+			h.div.class(cn("text-kpi", options.valueClassName)).children(options.value),
 			options.extra ?? null,
 			options.caption
-				? h.p.class(cn("text-muted-foreground text-xs", options.captionClassName)).children(...figureContent(h, options.caption))
+				? h.p.class(cn("text-muted-foreground text-caption", options.captionClassName)).children(...figureContent(h, options.caption))
 				: null,
 		]),
 	])
@@ -117,7 +117,7 @@ export const ErrorState = <M>(
 		)
 
 export const SectionTitle = <M>(h: Html.H<M>, title: string) =>
-	h.h2.class("mb-4 font-semibold text-lg").children(title)
+	h.h2.class("mb-4 text-title").children(title)
 
 export const CardHeading = <M>(
 	h: Html.H<M>,
