@@ -330,7 +330,7 @@ const scan = (): AuditScan => {
     }
 
     if (!file.endsWith(".test.ts")) {
-      for (const match of text.matchAll(/svg[^\n"'`]*?(size-[\w./[\]]+)/g)) {
+      for (const match of text.matchAll(/svg[^\n]*?:\s*(size-[\w./[\]-]+)/g)) {
         const size = match[1] ?? "";
         if (size && !ICON_SCALE.has(size)) iconScaleMisses.push(`${file} selector ${size}`);
       }
