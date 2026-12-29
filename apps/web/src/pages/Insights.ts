@@ -714,29 +714,15 @@ export const InsightsPage = Html.component({
 				CardContent(h, {}, [
 					AreaChart(h, {
 						id: "insights-net-worth",
-						data: Array.from(
-							{
-								length: Math.max(
-									result.netWorth.series.length,
-									result.period.kind === "custom" ? 0 : result.netWorth.previousSeries.length,
-								),
-							},
-							(_, index) => ({
-								date:
-									index === 0
-										? formatDate(`${result.period.start}T12:00:00Z`)
-										: index === result.netWorth.series.length - 1
-											? "Now"
-											: "",
-								...(index < result.netWorth.series.length
-									? { current: result.netWorth.series[index] }
-									: {}),
-								...(result.period.kind !== "custom" &&
-								index < result.netWorth.previousSeries.length
-									? { previous: result.netWorth.previousSeries[index] }
-									: {}),
-							}),
-						),
+						data: result.netWorth.series.map((value, index) => ({
+							date: formatDate(
+								`${index === 0 ? result.period.start : addDays(result.period.start, index - 1)}T12:00:00Z`,
+							),
+							current: value,
+							...(result.period.kind !== "custom" && index < result.netWorth.previousSeries.length
+								? { previous: result.netWorth.previousSeries[index] }
+								: {}),
+						})),
 						children: [
 							Grid(),
 							Area({ dataKey: "current", label: result.period.title, fill: "var(--chart-1)" }),
@@ -750,7 +736,15 @@ export const InsightsPage = Html.component({
 											dashFromIndex: 0,
 										}),
 									]),
-							XAxis(),
+							XAxis({
+								labels: result.netWorth.series.map((_, index) =>
+									index === 0
+										? formatDate(`${result.period.start}T12:00:00Z`)
+										: index === result.netWorth.series.length - 1
+											? "Now"
+											: "",
+								),
+							}),
 							YAxis({ formatValue: fmt }),
 							ChartTooltip.child({ formatValue: fmt }),
 						],

@@ -178,6 +178,7 @@ const layoutArea = (
     }
     return indexX(index, data.length, innerWidth);
   };
+  const xs = data.map((_, index) => xAt(index));
   const pointsFor = (key: string): Point[] =>
     data.flatMap((row, index) => {
       const value = readOptionalNumber(row, key);
@@ -198,6 +199,7 @@ const layoutArea = (
     labels,
     useTime,
     xAt,
+    xs,
     pointsFor,
     xDataKey,
     grid: findChild<GridChild>(children, "Grid") ?? defaultGrid(),
@@ -212,8 +214,8 @@ const hoverBand = (
   layout: ReturnType<typeof layoutArea>,
   index: number,
 ): { left: number; width: number } => {
-  const xs = layout.data.map((_, item) => layout.xAt(item));
-  const x = xs[index] ?? 0;
+  const x = layout.xs[index] ?? 0;
+  const xs = layout.xs;
   const start = index === 0 ? 0 : ((xs[index - 1] ?? x) + x) / 2;
   const end = index === xs.length - 1 ? layout.innerWidth : (x + (xs[index + 1] ?? x)) / 2;
   return {
@@ -224,10 +226,11 @@ const hoverBand = (
 
 const pointTitle = (layout: ReturnType<typeof layoutArea>, index: number): string => {
   const row = layout.data[index];
-  const label =
-    layout.xAxis?.labels?.[index] ??
-    (layout.useTime ? shortDateLabel(row?.[layout.xDataKey]) : (layout.labels[index] ?? ""));
-  return label || `Point ${index + 1}`;
+  const axisLabel = layout.xAxis?.labels?.[index];
+  if (axisLabel) return axisLabel;
+  const rowLabel = layout.labels[index] ?? "";
+  if (rowLabel) return layout.useTime ? shortDateLabel(row?.[layout.xDataKey]) : rowLabel;
+  return `Point ${index + 1}`;
 };
 
 const paintArea = (node: HTMLElement, options: AreaChartOptions, size: ChartSize) => {
@@ -279,8 +282,9 @@ const paintArea = (node: HTMLElement, options: AreaChartOptions, size: ChartSize
     for (const area of layout.areas) {
       const point = layout.pointsFor(area.dataKey)[0];
       const marker = node.querySelector(`[data-area-point="${area.dataKey}"]`);
-      marker?.setAttribute("cx", String(round(point?.x ?? 0)));
-      marker?.setAttribute("cy", String(round(point?.y ?? 0)));
+      if (!point || !marker) continue;
+      marker.setAttribute("cx", String(round(point.x)));
+      marker.setAttribute("cy", String(round(point.y)));
     }
   }
   node.querySelectorAll("[data-chart-y]").forEach((label) => {
@@ -513,15 +517,18 @@ export const AreaChart = <M>(h: Html.H<M>, options: AreaChartOptions) => {
                   );
                 }),
                 layout.data.length === 1
-                  ? layout.areas.map((area) => {
+                  ? layout.areas.flatMap((area) => {
                       const point = layout.pointsFor(area.dataKey)[0];
-                      return h.circle.attrs({
-                        "data-area-point": area.dataKey,
-                        cx: String(round(point?.x ?? 0)),
-                        cy: String(round(point?.y ?? 0)),
-                        r: "4",
-                        fill: area.fill ?? chartCssVars.linePrimary,
-                      });
+                      if (!point) return [];
+                      return [
+                        h.circle.attrs({
+                          "data-area-point": area.dataKey,
+                          cx: String(round(point.x)),
+                          cy: String(round(point.y)),
+                          r: "4",
+                          fill: area.fill ?? chartCssVars.linePrimary,
+                        }),
+                      ];
                     })
                   : null,
               ),
