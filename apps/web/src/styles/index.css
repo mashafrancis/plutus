@@ -2,6 +2,30 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* Official Geist Sans variable from vercel/geist-font
+   d07fbc10040381664adb11ca590ba9402ee1914c,
+   fonts/Geist/webfonts/Geist[wght].woff2,
+   sha256 2ffebe993e969069a9789d15164b7715d42491b5835516c5e3b935d5f81b05f1.
+   Fallback size-adjust matches the average advance of sidebar labels
+   against Liberation Sans, which shares Arial metrics. DejaVu Sans is
+   omitted because those metrics do not fit it. */
+@font-face {
+  font-family: "Geist Sans";
+  src: url("../assets/fonts/GeistSans-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Sans Fallback";
+  src: local("Arial"), local("Liberation Sans"), local("Nimbus Sans");
+  size-adjust: 105.67%;
+  ascent-override: 95.11%;
+  descent-override: 27.92%;
+  line-gap-override: 0%;
+}
+
 @font-face {
   font-family: "OpenMono";
   src: url("../assets/fonts/OpenMono-400.woff2") format("woff2");
@@ -152,7 +176,7 @@
 }
 
 @theme inline {
-  --font-sans: "OpenMono", "OpenMono Fallback", ui-monospace, "SF Mono", monospace;
+  --font-sans: "Geist Sans", "Geist Sans Fallback", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "OpenMono", "OpenMono Fallback", ui-monospace, "SF Mono", monospace;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
