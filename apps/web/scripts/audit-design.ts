@@ -276,7 +276,8 @@ const scan = (): AuditScan => {
       }
     }
 
-    for (const raw of text.split(/[\s"'`]+/)) {
+    const classText = text.replace(/@utility\s+[^\s{]+/g, "");
+    for (const raw of classText.split(/[\s"'`]+/)) {
       if (raw.replace(/[;,]+$/, "").endsWith(":")) continue;
       const original = cleanToken(raw);
       if (!original) continue;

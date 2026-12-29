@@ -185,7 +185,7 @@ const cardButton = (
 		})
 		.on("click", Message.OpenSheet({ sheet: options.sheet, id: options.id ?? null }))
 		.children(
-			Card(h, { className: "h-full gap-3 px-4 transition-colors hover:bg-muted/40" }, [
+			Card(h, { className: "h-full gap-3 overflow-visible px-4 transition-colors hover:bg-muted/40" }, [
 				h.div.class("flex items-start justify-between gap-2").children(
 					h.div.children(
 						h.p.class("font-semibold text-sm").children(options.title),
