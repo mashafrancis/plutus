@@ -165,11 +165,11 @@ const changePill = (
 	return h.span
 		.class(
 			cn(
-				"rounded-full px-2.5 py-1 font-medium font-mono text-xs tabular-nums",
+				"rounded-full px-2.5 py-1 font-medium text-xs",
 				good ? "bg-green-500/10 text-green-600" : "bg-red-500/10 text-red-600",
 			),
 		)
-		.children(`${percent > 0 ? "up" : "down"} ${Math.abs(percent)}% vs ${previousLabel}`)
+		.children(...figureContent(h, `${percent > 0 ? "up" : "down"} ${Math.abs(percent)}% vs ${previousLabel}`))
 }
 
 const cardButton = (

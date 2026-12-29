@@ -534,7 +534,7 @@ export const BudgetsPage = Html.component({
 							].map(([label, value]) =>
 								h.div.key(label).class("rounded-lg bg-muted p-2").children(
 									h.p.class("text-muted-foreground text-xs").children(label ?? ""),
-									h.p.class("font-medium text-sm font-mono tabular-nums").children(value ?? ""),
+									h.p.class("font-medium text-sm").children(...figureContent(h, value ?? "")),
 								),
 							),
 						),
