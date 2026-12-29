@@ -481,7 +481,7 @@ export const CategoriesPage = Html.component({
 												"aria-label": `Colour ${color}`,
 												class: cn(
 													"size-7 rounded-full border-2 border-transparent transition-colors",
-													(model.form.color ?? "").toUpperCase() === color && "border-foreground",
+													(model.form.color ?? "").toUpperCase() === color && "outline-2 outline-offset-2 outline-foreground",
 												),
 												style: `background-color: ${color}`,
 											})

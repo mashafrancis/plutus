@@ -100,8 +100,8 @@
     },
     "borders": {
       "borderLike": {
-        "totalHits": 113,
-        "uniqueTokens": 19,
+        "totalHits": 112,
+        "uniqueTokens": 18,
         "tokens": {
           "#border": 34,
           "#border-0": 10,
@@ -113,7 +113,6 @@
           "#border-destructive/30": 1,
           "#border-destructive/40": 1,
           "#border-destructive/50": 2,
-          "#border-foreground": 1,
           "#border-muted": 1,
           "#border-primary": 5,
           "#border-primary/50": 1,
@@ -228,9 +227,9 @@
     }
   },
   "bundle": {
-    "cssBytes": 63625,
-    "jsBytes": 2936380,
-    "jsGzipBytes": 896197,
+    "cssBytes": 63731,
+    "jsBytes": 2936408,
+    "jsGzipBytes": 896204,
     "fontBytes": 126804
   }
 }
