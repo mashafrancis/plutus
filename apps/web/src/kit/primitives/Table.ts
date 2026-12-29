@@ -41,7 +41,7 @@ export const TableHead = <M, const C extends View.Children<M>>(h: Html.H<M>, opt
 	h.th
 		.attrs({
 			class: cn(
-				"h-10 whitespace-nowrap px-2 text-left align-middle font-medium text-foreground",
+				"h-10 whitespace-nowrap px-2 text-left align-middle text-foreground",
 				options.className,
 			),
 			"data-slot": "table-head",

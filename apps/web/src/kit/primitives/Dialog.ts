@@ -49,14 +49,14 @@ export const DialogView = <M>(h: Html.H<M>, options: DialogViewOptions<M>) =>
 							)
 							.children(
 								h.div
-									.class("flex flex-col gap-2")
+									.class("flex flex-col gap-1")
 									.children(
 										dialog
-											.title(h.h2.class("font-medium text-base leading-none"))
+											.title(h.h2.class("text-title"))
 											.children(options.title),
 										options.description
 											? dialog
-													.description(h.p.class("text-muted-foreground text-sm"))
+													.description(h.p.class("text-muted-foreground text-body"))
 													.children(options.description)
 											: null,
 									),

@@ -126,6 +126,47 @@
   --icon-lg: 1.25rem;
   --edge-surface: var(--border);
   --tab-inset: 3px;
+  --text-caption: 0.75rem;
+  --text-body: 0.875rem;
+  --text-title: 0.875rem;
+  --text-page: 1.125rem;
+  --text-kpi: 1.25rem;
+  --leading-body: 1.25rem;
+  --leading-heading: 1.25;
+  --font-weight-regular: 400;
+  --font-weight-emphasis: 500;
+}
+
+@utility text-caption {
+  font-size: var(--text-caption);
+  line-height: var(--leading-body);
+  font-weight: var(--font-weight-regular);
+}
+
+@utility text-body {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  font-weight: var(--font-weight-regular);
+}
+
+@utility text-title {
+  font-size: var(--text-title);
+  line-height: var(--leading-heading);
+  font-weight: var(--font-weight-emphasis);
+}
+
+@utility text-page {
+  font-size: var(--text-page);
+  line-height: var(--leading-heading);
+  font-weight: var(--font-weight-emphasis);
+}
+
+@utility text-kpi {
+  font-size: var(--text-kpi);
+  line-height: var(--leading-heading);
+  font-weight: var(--font-weight-emphasis);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 @utility p-tab-inset {
@@ -236,7 +277,8 @@
     color-scheme: light dark;
   }
   body {
-    @apply font-sans bg-background text-foreground;
+    @apply font-sans bg-background text-foreground text-sm leading-normal;
+    font-weight: var(--font-weight-regular);
   }
 }
 

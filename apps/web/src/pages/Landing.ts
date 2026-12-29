@@ -42,15 +42,11 @@ export const LandingPage = <M>(h: Html.H<M>, options: { readonly signedIn: boole
 						.class("relative z-10 col-span-12 grid gap-4 lg:col-span-5")
 						.children(
 							h.div.children(
-								h.h1
-									.class(
-										"h1 text-3xl tracking-tight md:text-4xl! lg:text-4xl! 2xl:text-6xl!",
-									)
-									.children("Unleashing Your Financial IQ"),
+								h.h1.class("text-page").children("Unleashing Your Financial IQ"),
 							),
 							h.div.children(
 								h.p
-									.class("max-w-lg text-muted-foreground lg:max-w-none lg:text-lg")
+									.class("max-w-lg text-muted-foreground lg:max-w-none")
 									.children(
 										"It's not whether you're right or wrong that's important, but how much money you make when you're right and how much you lose when you're wrong.",
 									),
@@ -118,8 +114,8 @@ export const LandingPage = <M>(h: Html.H<M>, options: { readonly signedIn: boole
 												h.div
 													.class("flex flex-col gap-2")
 													.children(
-														h.h3.class("text-foreground text-lg").children(highlight.title),
-														h.p.class("text-muted-foreground").children(highlight.paragraph),
+														h.h3.class("text-title text-foreground").children(highlight.title),
+														h.p.class("text-muted-foreground text-sm").children(highlight.paragraph),
 													),
 											),
 									),

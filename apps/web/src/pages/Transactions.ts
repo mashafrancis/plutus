@@ -758,7 +758,7 @@ export const TransactionsPage = Html.component({
 						.attrs({ type: "button", class: "flex min-w-0 flex-1 flex-col text-left", "aria-label": `Edit ${transaction.description}` })
 						.on("click", Message.OpenEdit({ id: transaction.id }))
 						.children(
-							h.span.class("flex w-full min-w-0 items-center gap-2 font-medium").children(
+							h.span.class("flex w-full min-w-0 items-center gap-2").children(
 								h.span.class("min-w-0 truncate").children(transaction.description),
 								transaction.subscriptionId
 									? Icon(h, { name: "arrows-clockwise", className: "size-4 shrink-0 text-muted-foreground" })
@@ -776,7 +776,7 @@ export const TransactionsPage = Html.component({
 							),
 						),
 					h.span
-						.class(cn("shrink-0 font-medium font-mono tabular-nums", transactionTextClass(transaction.type)))
+						.class(cn("shrink-0 font-mono tabular-nums", transactionTextClass(transaction.type)))
 						.children(money(transaction)),
 					MenuView(h, {
 						key: `transaction-menu-${transaction.id}`,
@@ -935,7 +935,7 @@ export const TransactionsPage = Html.component({
 								.attrs({ "aria-label": "Upcoming" })
 								.class("mb-6 rounded-lg border border-dashed p-3")
 								.children(
-									h.h3.class("mb-1 font-semibold text-muted-foreground text-sm").children("Upcoming"),
+									h.h3.class("mb-1 text-title text-muted-foreground").children("Upcoming"),
 									...upcomingTransactions.map(row),
 									...upcomingCharges.map((item) =>
 										h.div
@@ -948,7 +948,7 @@ export const TransactionsPage = Html.component({
 												h.a
 													.attrs({ href: "/subscriptions", class: "flex min-w-0 flex-1 flex-col" })
 													.children(
-														h.span.class("w-full min-w-0 truncate font-medium").children(item.name),
+														h.span.class("w-full min-w-0 truncate").children(item.name),
 														h.span
 															.class("w-full min-w-0 truncate text-muted-foreground text-xs")
 															.children(`Due ${formatDate(item.nextRenewalDate)} · ${accountMap.get(item.accountId)?.name ?? ""}`),
@@ -980,7 +980,7 @@ export const TransactionsPage = Html.component({
 											h.div
 												.class("sticky top-0 z-10 flex items-center justify-between bg-card/95 py-2 backdrop-blur")
 												.children(
-													h.h3.class("font-semibold text-sm").children(dayHeading(day, today)),
+													h.h3.class("text-title").children(dayHeading(day, today)),
 													h.span
 														.class(cn("text-sm font-mono tabular-nums", total >= 0 ? "text-green-500" : "text-muted-foreground"))
 														.children(formatAmount(total, currency, settings, { signed: true })),
@@ -1006,7 +1006,7 @@ export const TransactionsPage = Html.component({
 						h.div
 							.class("flex flex-col gap-2")
 							.children(
-								h.span.class("font-medium text-sm").children("Type"),
+								h.span.class("text-sm").children("Type"),
 								TabsView(h, {
 									key: "transaction-type",
 									value: formType,
@@ -1067,7 +1067,7 @@ export const TransactionsPage = Html.component({
 							? h.div.class("flex flex-col gap-2 rounded-lg border bg-muted/30 p-2").children(
 									h.div.class("flex items-center justify-between px-2 text-sm").children(
 										h.span.class("text-muted-foreground").children(model.expression || "0"),
-										h.span.class("font-medium font-mono tabular-nums").children(expressionValue === null ? "" : `= ${expressionValue}`),
+										h.span.class("font-mono tabular-nums").children(expressionValue === null ? "" : `= ${expressionValue}`),
 									),
 									h.div.class("grid grid-cols-4 gap-1").children(
 										...calculatorKeys.map((key) =>

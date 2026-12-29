@@ -343,7 +343,7 @@ export const InvestmentsPage = Html.component({
 															h.div
 																.class("flex items-center gap-2")
 																.children(
-																	h.p.class("font-medium").children(investment.name),
+																	h.p.class("text-sm").children(investment.name),
 																	investment.symbol
 																		? h.span
 																				.class("text-muted-foreground text-xs")
@@ -366,7 +366,7 @@ export const InvestmentsPage = Html.component({
 															.children(
 																h.p
 																	.class(
-																		cn("font-medium font-mono tabular-nums", positive ? "text-chart-2" : "text-destructive"),
+																		cn("font-mono tabular-nums", positive ? "text-chart-2" : "text-destructive"),
 																	)
 																	.children(
 																		`${positive ? "+" : ""}${formatCurrency(gain, investment.currency)}`,

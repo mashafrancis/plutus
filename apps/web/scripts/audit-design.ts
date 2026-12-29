@@ -24,6 +24,8 @@ type AuditScan = {
     readonly fontMono: string;
     readonly textSizes: TokenCount;
     readonly fontWeights: TokenCount;
+    readonly leading: TokenCount;
+    readonly tracking: TokenCount;
     readonly tabularNumsHits: number;
     readonly moneyAmountSites: number;
     readonly amountSitesMissingFigures: number;
@@ -53,6 +55,15 @@ type AuditScan = {
     readonly iconLg: string;
     readonly edgeSurface: string;
     readonly tabInset: string;
+    readonly textCaption: string;
+    readonly textBody: string;
+    readonly textTitle: string;
+    readonly textPage: string;
+    readonly textKpi: string;
+    readonly leadingBody: string;
+    readonly leadingHeading: string;
+    readonly fontWeightRegular: string;
+    readonly fontWeightEmphasis: string;
   };
 };
 
@@ -85,8 +96,23 @@ const GAP = /^(gap-x|gap-y|gap)-(.+)$/;
 const NEG =
   /^-(?:inset-x|inset-y|gap-x|gap-y|mx|my|mt|mr|mb|ml|ms|me|px|py|pt|pr|pb|pl|ps|pe|inset|gap|top|right|bottom|left|start|end|m|p)-(.+)$/;
 const TEXT_SIZE = new RegExp(
-  `^${"text"}-(?:xs|sm|base|lg|xl|[2-9]xl|\\[[^\\]]*(?:px|rem|em|%)\\])$`,
+  `^${"text"}-(?:xs|sm|base|lg|xl|[2-9]xl|caption|body|title|page|kpi|\\[[^\\]]*(?:px|rem|em|%)\\])$`,
 );
+const LEADING = new RegExp(`^${"leading"}-.+$`);
+const TRACKING = new RegExp(`^${"tracking"}-.+$`);
+const ALLOWED_TEXT_SIZES = new Set([
+  token("text", "xs"),
+  token("text", "sm"),
+  token("text", "lg"),
+  token("text", "xl"),
+  token("text", "caption"),
+  token("text", "body"),
+  token("text", "title"),
+  token("text", "page"),
+  token("text", "kpi"),
+]);
+const ALLOWED_WEIGHTS = new Set([token("font", "medium")]);
+const ALLOWED_LEADING = new Set([token("leading", "normal"), token("leading", "tight")]);
 const WEIGHT = new RegExp(
   `^${"font"}-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black)$`,
 );
@@ -132,6 +158,15 @@ const REQUIRED_TOKENS = [
   ["iconLg", "--icon-lg"],
   ["edgeSurface", "--edge-surface"],
   ["tabInset", "--tab-inset"],
+  ["textCaption", "--text-caption"],
+  ["textBody", "--text-body"],
+  ["textTitle", "--text-title"],
+  ["textPage", "--text-page"],
+  ["textKpi", "--text-kpi"],
+  ["leadingBody", "--leading-body"],
+  ["leadingHeading", "--leading-heading"],
+  ["fontWeightRegular", "--font-weight-regular"],
+  ["fontWeightEmphasis", "--font-weight-emphasis"],
 ] as const;
 
 const cssVar = (css: string, name: string): string =>
@@ -226,6 +261,7 @@ const ICON_SCALE = new Set(["size-3", "size-4", "size-5", "size-8"]);
 const HEADER_BOLD = new Set(["list", "x", "house", "moon", "sun", "bell", "lightning"]);
 const iconScaleMisses: string[] = [];
 const iconWeightMisses: string[] = [];
+const typeRampMisses: string[] = [];
 
 const scan = (): AuditScan => {
   amountSitesMissingFigureLines.length = 0;
@@ -239,6 +275,8 @@ const scan = (): AuditScan => {
   const radius = new Map<string, number>();
   const textSizes = new Map<string, number>();
   const fontWeights = new Map<string, number>();
+  const leading = new Map<string, number>();
+  const tracking = new Map<string, number>();
   const rawPalette = new Map<string, number>();
   for (const token of PALETTE) rawPalette.set(token, 0);
 
@@ -251,6 +289,7 @@ const scan = (): AuditScan => {
   const callsBySize = new Map<string, number>();
   iconScaleMisses.length = 0;
   iconWeightMisses.length = 0;
+  typeRampMisses.length = 0;
 
   const iconSrc = readFileSync(ICON_PATHS, "utf8");
   const iconNames = [...iconSrc.matchAll(/^\t"([a-z0-9-]+)":/gm)].map((match) => match[1] ?? "");
@@ -264,7 +303,7 @@ const scan = (): AuditScan => {
     fmtCalls += [...text.matchAll(/\bfmt\(/g)].length;
     if (!file.endsWith("format.ts")) {
       const lines = text.split("\n");
-      const listRowOwnsFigures = /listRow[\s\S]*font-mono tabular-nums/.test(text);
+      const listRowOwnsFigures = /listRow[\s\S]*(?:font-mono tabular-nums|text-kpi)/.test(text);
       for (let index = 0; index < lines.length; index++) {
         const line = lines[index] ?? "";
         if (!/formatCurrency\(|\bfmt\(|formatAmount\(|formatPercent\(/.test(line)) continue;
@@ -273,6 +312,7 @@ const scan = (): AuditScan => {
         const window = lines.slice(Math.max(0, index - 14), index + 6).join("\n");
         const covered =
           (window.includes("font-mono") && window.includes("tabular-nums")) ||
+          window.includes("text-kpi") ||
           window.includes("figureContent(") ||
           /\bvalue:/.test(line) ||
           /\bvalue:/.test(lines[index - 1] ?? "") ||
@@ -369,8 +409,24 @@ const scan = (): AuditScan => {
       if (isBorderLike(utility)) bump(borderLike, utility);
       if (isRingAsBorder(utility, original)) bump(ringAsBorder, utility);
       if (utility === ROUNDED || utility.startsWith(`${ROUNDED}-`)) bump(radius, utility);
-      if (TEXT_SIZE.test(utility)) bump(textSizes, utility);
-      if (WEIGHT.test(utility)) bump(fontWeights, utility);
+      if (TEXT_SIZE.test(utility)) {
+        bump(textSizes, utility);
+        if (!ALLOWED_TEXT_SIZES.has(utility) || utility.includes("[")) {
+          typeRampMisses.push(`${file} size ${utility}`);
+        }
+      }
+      if (WEIGHT.test(utility)) {
+        bump(fontWeights, utility);
+        if (!ALLOWED_WEIGHTS.has(utility)) typeRampMisses.push(`${file} weight ${utility}`);
+      }
+      if (LEADING.test(utility)) {
+        bump(leading, utility);
+        if (!ALLOWED_LEADING.has(utility)) typeRampMisses.push(`${file} leading ${utility}`);
+      }
+      if (TRACKING.test(utility)) {
+        bump(tracking, utility);
+        typeRampMisses.push(`${file} tracking ${utility}`);
+      }
       if (rawPalette.has(utility)) bump(rawPalette, utility);
     }
   }
@@ -406,6 +462,8 @@ const scan = (): AuditScan => {
       fontMono: css.match(new RegExp(`--${token("font", "mono")}:\\s*([^;]+);`))?.[1]?.trim() ?? "",
       textSizes: freezeCounts(textSizes),
       fontWeights: freezeCounts(fontWeights),
+      leading: freezeCounts(leading),
+      tracking: freezeCounts(tracking),
       tabularNumsHits,
       moneyAmountSites: formatCurrencyCalls + fmtCalls,
       amountSitesMissingFigures,
@@ -431,6 +489,15 @@ const scan = (): AuditScan => {
       iconLg: cssVar(css, "--icon-lg"),
       edgeSurface: cssVar(css, "--edge-surface"),
       tabInset: cssVar(css, "--tab-inset"),
+      textCaption: cssVar(css, "--text-caption"),
+      textBody: cssVar(css, "--text-body"),
+      textTitle: cssVar(css, "--text-title"),
+      textPage: cssVar(css, "--text-page"),
+      textKpi: cssVar(css, "--text-kpi"),
+      leadingBody: cssVar(css, "--leading-body"),
+      leadingHeading: cssVar(css, "--leading-heading"),
+      fontWeightRegular: cssVar(css, "--font-weight-regular"),
+      fontWeightEmphasis: cssVar(css, "--font-weight-emphasis"),
     },
   };
 };
@@ -565,6 +632,16 @@ const printHuman = (
     `${scanResult.typography.fontWeights.totalHits} hits, ${scanResult.typography.fontWeights.uniqueTokens} unique`,
   );
   line(
+    "leading",
+    `${scanResult.typography.leading.totalHits} hits, ${scanResult.typography.leading.uniqueTokens} unique`,
+  );
+  line(
+    "tracking",
+    `${scanResult.typography.tracking.totalHits} hits, ${scanResult.typography.tracking.uniqueTokens} unique`,
+  );
+  line("type ramp violations", String(typeRampMisses.length));
+  for (const site of typeRampMisses) console.error(site);
+  line(
     TABULAR,
     `${scanResult.typography.tabularNumsHits} hits vs ${scanResult.typography.moneyAmountSites} money/amount sites`,
   );
@@ -626,6 +703,7 @@ if (args.has("--write-baseline")) {
   printHuman(scanResult, baseline.bundle, true);
   if (scanResult.typography.amountSitesMissingFigures > 0) process.exit(1);
   if (iconScaleMisses.length > 0 || iconWeightMisses.length > 0) process.exit(1);
+  if (typeRampMisses.length > 0) process.exit(1);
   if (scanResult.borders.ringAsBorder.totalHits > 0) process.exit(1);
   if (/mono/i.test(scanResult.typography.fontSans)) process.exit(1);
   process.exit(0);
@@ -652,6 +730,7 @@ if (args.has("--json")) {
 
 if (scanResult.typography.amountSitesMissingFigures > 0) process.exit(1);
 if (iconScaleMisses.length > 0 || iconWeightMisses.length > 0) process.exit(1);
+if (typeRampMisses.length > 0) process.exit(1);
 if (scanResult.borders.ringAsBorder.totalHits > 0) {
   console.error("ring-as-border must stay 0");
   process.exit(1);

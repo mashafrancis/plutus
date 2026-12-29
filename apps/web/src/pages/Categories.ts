@@ -338,7 +338,7 @@ export const CategoriesPage = Html.component({
 												.attrs({ type: "button", class: "flex min-w-0 flex-1 flex-col items-start text-left" })
 												.on("click", Message.OpenEdit({ id: category.id }))
 												.children(
-													h.span.class("flex items-center gap-2 font-medium").children(
+													h.span.class("flex items-center gap-2").children(
 														h.span.attrs({
 															class: "size-2.5 rounded-full",
 															style: `background-color: ${/^#[0-9a-f]{3,8}$/i.test(category.color) ? category.color : "var(--muted-foreground)"}`,
@@ -409,7 +409,7 @@ export const CategoriesPage = Html.component({
 						h.div.class("flex items-center gap-3").children(
 							h.span
 								.attrs({
-									class: "flex size-14 items-center justify-center rounded-full text-3xl",
+									class: "flex size-14 items-center justify-center rounded-full text-lg",
 									style: `background-color: ${/^#[0-9a-f]{3,8}$/i.test(model.form.color ?? "") ? `${model.form.color}33` : "var(--muted)"}`,
 								})
 								.children(model.form.icon || "🏷️"),
@@ -437,7 +437,7 @@ export const CategoriesPage = Html.component({
 									}),
 								),
 						h.div.class("flex flex-col gap-2").children(
-							h.span.class("font-medium text-sm").children("Emoji"),
+							h.span.class("text-sm").children("Emoji"),
 							h.div
 								.attrs({ role: "radiogroup", "aria-label": "Emoji", class: "grid max-h-40 grid-cols-9 gap-1 overflow-y-auto" })
 								.children(
@@ -467,7 +467,7 @@ export const CategoriesPage = Html.component({
 							}),
 						),
 						h.div.class("flex flex-col gap-2").children(
-							h.span.class("font-medium text-sm").children("Colour"),
+							h.span.class("text-sm").children("Colour"),
 							h.div
 								.attrs({ role: "radiogroup", "aria-label": "Colour", class: "grid grid-cols-8 gap-2" })
 								.children(

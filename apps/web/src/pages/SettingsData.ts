@@ -725,7 +725,7 @@ export const dataActions = <M>(h: Html.H<M>, toMessage: (message: DataMessage) =
 				.class("flex items-center justify-between gap-4")
 				.children(
 					h.div.children(
-						h.p.class("font-medium text-sm").children("Import transactions"),
+						h.p.class("text-title").children("Import transactions"),
 						h.p.class("text-muted-foreground text-sm").children("From a CSV file or a statement PDF"),
 					),
 					Button(h, { variant: "outline" }, [Icon(h, { name: "arrow-down-right" }), "Import"]).on(
@@ -737,7 +737,7 @@ export const dataActions = <M>(h: Html.H<M>, toMessage: (message: DataMessage) =
 				.class("flex items-center justify-between gap-4")
 				.children(
 					h.div.children(
-						h.p.class("font-medium text-sm").children("Export transactions"),
+						h.p.class("text-title").children("Export transactions"),
 						h.p.class("text-muted-foreground text-sm").children("Download as CSV or save as PDF"),
 					),
 					Button(h, { variant: "outline" }, [Icon(h, { name: "download" }), "Export"]).on(
@@ -749,7 +749,7 @@ export const dataActions = <M>(h: Html.H<M>, toMessage: (message: DataMessage) =
 				.class("flex items-center justify-between gap-4")
 				.children(
 					h.div.children(
-						h.p.class("font-medium text-sm").children("Erase all data"),
+						h.p.class("text-title").children("Erase all data"),
 						h.p.class("text-muted-foreground text-sm").children("Delete all financial data and keep your login"),
 					),
 					Button(h, { variant: "destructive" }, [Icon(h, { name: "trash" }), "Erase all data"]).on(

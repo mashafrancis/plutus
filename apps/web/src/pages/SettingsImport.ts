@@ -34,7 +34,7 @@ const explainer = <M>(h: Html.H<M>, icon: IconName, title: string, description: 
 				)
 				.children(Icon(h, { name: icon, className: "size-5" })),
 			h.div.children(
-				h.p.class("font-semibold").children(title),
+				h.p.class("text-title").children(title),
 				h.p.class("text-muted-foreground text-sm").children(description),
 			),
 		)
@@ -147,13 +147,13 @@ export const importContent = <M>(h: Html.H<M>, model: DataModel, toMessage: (mes
 							.class("rounded-lg border border-border p-3")
 							.children(
 								h.p.class("text-muted-foreground text-xs").children(`Income · ${plural(income.length, "row")}`),
-								h.p.class("font-semibold font-mono text-success tabular-nums").children(formatCurrency(sum(income), currency)),
+								h.p.class("text-kpi text-success").children(formatCurrency(sum(income), currency)),
 							),
 						h.div
 							.class("rounded-lg border border-border p-3")
 							.children(
 								h.p.class("text-muted-foreground text-xs").children(`Expenses · ${plural(expenses.length, "row")}`),
-								h.p.class("font-semibold font-mono text-destructive tabular-nums").children(formatCurrency(sum(expenses), currency)),
+								h.p.class("text-kpi text-destructive").children(formatCurrency(sum(expenses), currency)),
 							),
 					),
 				model.source?.institution
@@ -254,7 +254,7 @@ export const importContent = <M>(h: Html.H<M>, model: DataModel, toMessage: (mes
 						)
 					: null,
 				h.div.class("flex flex-col gap-2").children(
-					h.p.class("font-medium").children("Suggested categories"),
+					h.p.class("text-title").children("Suggested categories"),
 					h.p
 						.class("text-muted-foreground text-sm")
 						.children("Change a category or kind to update every row with the same description."),
@@ -274,7 +274,7 @@ export const importContent = <M>(h: Html.H<M>, model: DataModel, toMessage: (mes
 									h.div
 										.class("min-w-0")
 										.children(
-											h.p.class("truncate text-sm font-medium").attrs({ title: group.note }).children(group.note),
+											h.p.class("truncate text-sm").attrs({ title: group.note }).children(group.note),
 											h.p
 												.class("text-muted-foreground text-xs")
 												.children(...figureContent(h, `${plural(group.count, "row")} · ${formatCurrency(group.total, currency)}`)),
@@ -304,7 +304,7 @@ export const importContent = <M>(h: Html.H<M>, model: DataModel, toMessage: (mes
 				),
 				model.subscriptions.length > 0
 					? h.div.class("flex flex-col gap-2").children(
-							h.p.class("font-medium").children(`Detected subscriptions (${model.subscriptions.length})`),
+							h.p.class("text-title").children(`Detected subscriptions (${model.subscriptions.length})`),
 							h.p
 								.class("text-muted-foreground text-sm")
 								.children("Untick any that are not subscriptions. Ticked ones are added and linked to their charges."),

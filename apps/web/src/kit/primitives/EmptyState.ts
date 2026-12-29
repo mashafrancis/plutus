@@ -19,9 +19,9 @@ export const EmptyState = <M>(h: Html.H<M>, options: EmptyStateOptions<M>) =>
 		})
 		.children(
 			Icon(h, { name: options.icon, className: "size-8 text-muted-foreground" }),
-			h.p.class("mt-4 text-muted-foreground").children(options.title),
+			h.p.class("mt-4 text-muted-foreground text-body").children(options.title),
 			options.description
-				? h.p.class("mt-2 text-muted-foreground text-sm").children(options.description)
+				? h.p.class("mt-1 text-muted-foreground text-body").children(options.description)
 				: null,
 			options.action ?? null,
 		)
@@ -40,13 +40,13 @@ export const PageHeader = <M>(h: Html.H<M>, options: PageHeaderOptions<M>) =>
 	h.div
 		.class("flex items-center justify-between gap-4")
 		.children(
-			h.div.children(
-				h.h1.class("font-bold text-2xl tracking-tight").children(options.title),
+			h.div.class("flex flex-col gap-1").children(
+				h.h1.class("text-page").children(options.title),
 				options.description
-					? h.p.class("text-muted-foreground text-sm").children(options.description)
+					? h.p.class("text-muted-foreground text-body").children(options.description)
 					: null,
 			),
-			options.meta ? h.p.class("text-muted-foreground text-sm").children(options.meta) : null,
+			options.meta ? h.p.class("text-muted-foreground text-body").children(options.meta) : null,
 			options.action ?? null,
 		)
 
