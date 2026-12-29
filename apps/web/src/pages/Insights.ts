@@ -938,7 +938,11 @@ export const InsightsPage = Html.component({
 				cardButton(h, { title: "Cash flow", description: "Income against spending, last 12 periods", sheet: "cashflow" }, [
 					BarChart(h, {
 						id: "insights-cashflow-card",
-						data: data.cashflow.map((point) => ({ name: "", income: point.income, spent: point.spent })),
+						data: data.cashflow.map((point) => ({
+							name: point.label.split(" ")[0] ?? point.label,
+							income: point.income,
+							spent: point.spent,
+						})),
 						children: [
 							Grid(),
 							Bar({ dataKey: "income", label: "Income", fill: "var(--chart-2)" }),
