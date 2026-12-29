@@ -322,7 +322,7 @@ export const QuickAddPage = Html.component({
 									]),
 									CardContent(h, { className: "flex items-center justify-between gap-3" }, [
 										h.span
-											.class("font-semibold text-xl tabular-nums")
+											.class("font-semibold text-xl font-mono tabular-nums")
 											.children(formatCurrency(template.amount, template.currency)),
 										Button(h, { size: "sm", disabled: model.pending }, [Icon(h, { name: "lightning" }), "Log"]).on(
 											"click",

@@ -179,8 +179,9 @@
           "#font-semibold": 23
         }
       },
-      "tabularNumsHits": 26,
+      "tabularNumsHits": 42,
       "moneyAmountSites": 95,
+      "amountSitesMissingFigures": 0,
       "formatCurrencyCalls": 51,
       "fmtCalls": 44
     },
@@ -227,9 +228,9 @@
     }
   },
   "bundle": {
-    "cssBytes": 64034,
-    "jsBytes": 2936405,
-    "jsGzipBytes": 896189,
+    "cssBytes": 64195,
+    "jsBytes": 2937920,
+    "jsGzipBytes": 896710,
     "fontBytes": 196564
   }
 }

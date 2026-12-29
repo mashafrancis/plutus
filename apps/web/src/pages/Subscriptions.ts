@@ -13,6 +13,7 @@ import {
 	type SubscriptionsSummary,
 	type UserSettings,
 } from "../data/client"
+import { figureContent } from "../kit/figures"
 import { formatCurrency, formatDate, todayInput } from "../kit/format"
 import { Icon } from "../kit/Icon"
 import { Badge } from "../kit/primitives/Badge"
@@ -403,21 +404,24 @@ export const SubscriptionsPage = Html.component({
 															h.p
 																.class("text-muted-foreground text-sm")
 																.children(
-																	subscription.frequency === "once"
-																		? `${formatCurrency(subscription.amount, subscription.currency)} · one-time`
-																		: `${formatCurrency(subscription.amount, subscription.currency)} / ${
-																				(subscription.intervalCount ?? 1) > 1
-																					? `every ${subscription.intervalCount} ${
-																							{
-																								daily: "days",
-																								weekly: "weeks",
-																								monthly: "months",
-																								quarterly: "quarters",
-																								yearly: "years",
-																							}[subscription.frequency]
-																						}`
-																					: subscription.frequency
-																			}`,
+																	...figureContent(
+																		h,
+																		subscription.frequency === "once"
+																			? `${formatCurrency(subscription.amount, subscription.currency)} · one-time`
+																			: `${formatCurrency(subscription.amount, subscription.currency)} / ${
+																					(subscription.intervalCount ?? 1) > 1
+																						? `every ${subscription.intervalCount} ${
+																								{
+																									daily: "days",
+																									weekly: "weeks",
+																									monthly: "months",
+																									quarterly: "quarters",
+																									yearly: "years",
+																								}[subscription.frequency]
+																							}`
+																						: subscription.frequency
+																				}`,
+																	),
 																),
 															subscription.frequency === "once"
 																? h.p

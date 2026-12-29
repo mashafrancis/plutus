@@ -26,6 +26,7 @@ type AuditScan = {
     readonly fontWeights: TokenCount;
     readonly tabularNumsHits: number;
     readonly moneyAmountSites: number;
+    readonly amountSitesMissingFigures: number;
     readonly formatCurrencyCalls: number;
     readonly fmtCalls: number;
   };
@@ -220,7 +221,10 @@ const iconSize = (className: string): string => {
   return DEFAULT_ICON_SIZE;
 };
 
+const amountSitesMissingFigureLines: string[] = [];
+
 const scan = (): AuditScan => {
+  amountSitesMissingFigureLines.length = 0;
   const files = scanFiles();
   const padding = new Map<string, number>();
   const margin = new Map<string, number>();
@@ -237,6 +241,7 @@ const scan = (): AuditScan => {
   let tabularNumsHits = 0;
   let formatCurrencyCalls = 0;
   let fmtCalls = 0;
+  let amountSitesMissingFigures = 0;
   let hoverOnlyOpacityRows = 0;
   const callsByWeight = { regular: 0, bold: 0, fill: 0 };
   const callsBySize = new Map<string, number>();
@@ -248,8 +253,34 @@ const scan = (): AuditScan => {
 
   for (const file of files) {
     const text = readFileSync(file, "utf8");
+    if (!file.endsWith(".test.ts")) {
     formatCurrencyCalls += [...text.matchAll(/formatCurrency\(/g)].length;
     fmtCalls += [...text.matchAll(/\bfmt\(/g)].length;
+    if (!file.endsWith("format.ts")) {
+      const lines = text.split("\n");
+      const listRowOwnsFigures = /listRow[\s\S]*font-mono tabular-nums/.test(text);
+      for (let index = 0; index < lines.length; index++) {
+        const line = lines[index] ?? "";
+        if (!/formatCurrency\(|\bfmt\(|formatAmount\(|formatPercent\(/.test(line)) continue;
+        if (/const fmt|const price|formatValue|referenceLine|centerValue/.test(line)) continue;
+        if (/^\s*formatAmount\(/.test(line) && !/children|class|value:|caption/.test(line)) continue;
+        const window = lines.slice(Math.max(0, index - 14), index + 6).join("\n");
+        const covered =
+          (window.includes("font-mono") && window.includes("tabular-nums")) ||
+          window.includes("figureContent(") ||
+          /\bvalue:/.test(line) ||
+          /\bvalue:/.test(lines[index - 1] ?? "") ||
+          /\bcaption:/.test(line) ||
+          /\bcaption:/.test(lines[index - 1] ?? "") ||
+          (/description:/.test(line) && text.includes("CheckboxView")) ||
+          (listRowOwnsFigures && /listRow\(/.test(lines.slice(Math.max(0, index - 12), index + 1).join("\n")));
+        if (!covered) {
+          amountSitesMissingFigures++;
+          amountSitesMissingFigureLines.push(`${file}:${index + 1}`);
+        }
+      }
+    }
+    }
 
     if (file !== ICON_PATHS) {
       for (const name of iconNames) {
@@ -340,6 +371,7 @@ const scan = (): AuditScan => {
       fontWeights: freezeCounts(fontWeights),
       tabularNumsHits,
       moneyAmountSites: formatCurrencyCalls + fmtCalls,
+      amountSitesMissingFigures,
       formatCurrencyCalls,
       fmtCalls,
     },
@@ -499,6 +531,10 @@ const printHuman = (
     TABULAR,
     `${scanResult.typography.tabularNumsHits} hits vs ${scanResult.typography.moneyAmountSites} money/amount sites`,
   );
+  line("amount sites missing figures", String(scanResult.typography.amountSitesMissingFigures));
+  if (scanResult.typography.amountSitesMissingFigures > 0) {
+    for (const site of amountSitesMissingFigureLines) console.error(site);
+  }
   line("icon paths", String(scanResult.icons.totalPaths));
   line(
     "unused icons",
@@ -547,6 +583,7 @@ if (args.has("--write-baseline")) {
   const baseline: Baseline = { scan: scanResult, bundle: measureBundle() };
   writeFileSync(BASELINE_PATH, encodeBaseline(baseline));
   printHuman(scanResult, baseline.bundle, true);
+  if (scanResult.typography.amountSitesMissingFigures > 0) process.exit(1);
   process.exit(0);
 }
 
@@ -571,3 +608,4 @@ if (args.has("--json")) {
 }
 
 if (baseline && stable(scanResult) !== stable(baseline.scan)) process.exit(1);
+if (scanResult.typography.amountSitesMissingFigures > 0) process.exit(1);

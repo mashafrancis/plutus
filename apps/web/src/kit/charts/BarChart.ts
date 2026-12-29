@@ -1,5 +1,5 @@
 import type { Html } from "effect/ui/html";
-import { ChartTooltip, chartContainerClass } from "./ChartTooltip";
+import { ChartTooltip, chartFigureAttrs, chartContainerClass } from "./ChartTooltip";
 import { extent, paletteColor, round } from "./geometry";
 
 export interface BarSeries {
@@ -104,6 +104,7 @@ export const BarChart = <M>(h: Html.H<M>, options: BarChartOptions<M>) => {
                 "text-anchor": "middle",
                 fill: barHeight > 22 ? "var(--background)" : "var(--muted-foreground)",
                 "font-size": "10",
+                ...chartFigureAttrs,
                 "font-weight": "600",
               })
               .children(format(value))
@@ -115,6 +116,7 @@ export const BarChart = <M>(h: Html.H<M>, options: BarChartOptions<M>) => {
                   "text-anchor": "middle",
                   fill: "var(--background)",
                   "font-size": "10",
+                  ...chartFigureAttrs,
                   "font-weight": "600",
                 })
                 .children(format(stackedOffset))
@@ -157,6 +159,7 @@ export const BarChart = <M>(h: Html.H<M>, options: BarChartOptions<M>) => {
                   "text-anchor": "end",
                   fill: "var(--muted-foreground)",
                   "font-size": "11",
+                  ...chartFigureAttrs,
                 })
                 .children(format(Math.abs(tick))),
             ),
@@ -174,6 +177,7 @@ export const BarChart = <M>(h: Html.H<M>, options: BarChartOptions<M>) => {
                       "text-anchor": "middle",
                       fill: "var(--muted-foreground)",
                       "font-size": "11",
+                      ...chartFigureAttrs,
                     })
                     .children(label)
                 : null,
@@ -198,6 +202,7 @@ export const BarChart = <M>(h: Html.H<M>, options: BarChartOptions<M>) => {
                     "text-anchor": "end",
                     fill: "var(--foreground)",
                     "font-size": "10",
+                    ...chartFigureAttrs,
                   })
                   .children(options.referenceLine?.label ?? `Average ${format(reference)}`),
               )

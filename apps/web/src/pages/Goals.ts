@@ -4,6 +4,7 @@ import { Command, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { goals, user, type Goal, type UserSettings } from "../data/client"
 import { cn } from "../kit/cn"
+import { figureContent } from "../kit/figures"
 import { formatCurrency, formatDate, formatPercent } from "../kit/format"
 import { Icon } from "../kit/Icon"
 import { Badge } from "../kit/primitives/Badge"
@@ -410,18 +411,18 @@ export const GoalsPage = Html.component({
 					h.div
 						.class("flex items-baseline justify-between")
 						.children(
-							h.span.class("font-bold text-xl").children(formatCurrency(goal.currentAmount, goal.currency)),
+							h.span.class("font-bold font-mono text-xl tabular-nums").children(formatCurrency(goal.currentAmount, goal.currency)),
 							h.span
 								.class("text-muted-foreground text-sm")
-								.children(`of ${formatCurrency(goal.targetAmount, goal.currency)}`),
+								.children(...figureContent(h, `of ${formatCurrency(goal.targetAmount, goal.currency)}`)),
 						),
 					Progress(h, { value: Math.min(progress, 100), className: "mt-2" }),
 					h.div
 						.class("mt-2 flex items-center justify-between text-muted-foreground text-xs")
 						.children(
-							h.span.children(`${formatPercent(progress)} complete`),
+							h.span.children(...figureContent(h, `${formatPercent(progress)} complete`)),
 							!isCompleted && remaining > 0
-								? h.span.children(`${formatCurrency(remaining, goal.currency)} to go`)
+								? h.span.children(...figureContent(h, `${formatCurrency(remaining, goal.currency)} to go`))
 								: null,
 							isCompleted ? Badge(h, { variant: "default" }, [goal.kind === "debt" ? "Paid off" : "Completed"]) : null,
 						),
@@ -441,10 +442,10 @@ export const GoalsPage = Html.component({
 							pace.monthlyNeeded !== null && pace.monthlyNeeded > 0 && !isCompleted
 								? h.span
 										.class("text-muted-foreground")
-										.children(`≈ ${formatCurrency(pace.monthlyNeeded, goal.currency)} a month`)
+										.children(...figureContent(h, `≈ ${formatCurrency(pace.monthlyNeeded, goal.currency)} a month`))
 								: null,
 							goal.kind === "debt" && goal.interestRate
-								? h.span.class("text-muted-foreground").children(`${goal.interestRate}% interest`)
+								? h.span.class("text-muted-foreground").children(...figureContent(h, `${goal.interestRate}% interest`))
 								: null,
 							goal.kind === "debt" && pace.payoffMonths !== null && pace.payoffMonths > 0 && !isCompleted
 								? h.span.class("text-muted-foreground").children(`Paid off in about ${pace.payoffMonths} months`)
@@ -485,7 +486,7 @@ export const GoalsPage = Html.component({
 										.class("flex flex-wrap gap-2")
 										.children(
 											[100, 500, 1000].map((amount) =>
-												Button(h, { size: "xs", variant: "outline" }, [
+												Button(h, { size: "xs", variant: "outline", className: "font-mono tabular-nums" }, [
 													`+${formatCurrency(amount, goal.currency, { maximumFractionDigits: 0, minimumFractionDigits: 0 })}`,
 												])
 													.key(String(amount))
@@ -519,16 +520,16 @@ export const GoalsPage = Html.component({
 							h.div
 								.class("flex items-baseline gap-2")
 								.children(
-									h.span.class("font-bold text-2xl").children(formatCurrency(totalProgress, currency)),
+									h.span.class("font-bold font-mono text-2xl tabular-nums").children(formatCurrency(totalProgress, currency)),
 									h.span
 										.class("text-muted-foreground text-sm")
-										.children(`of ${formatCurrency(totalTarget, currency)}`),
+										.children(...figureContent(h, `of ${formatCurrency(totalTarget, currency)}`)),
 								),
 							Progress(h, { value: overallPercent, className: "mt-2" }),
 							h.p
 								.class("mt-1 text-muted-foreground text-xs")
 								.children(
-									`${formatPercent(overallPercent)} complete across ${activeGoals.length} goals`,
+									...figureContent(h, `${formatPercent(overallPercent)} complete across ${activeGoals.length} goals`),
 								),
 						),
 					activeGoals.length > 0

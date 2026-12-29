@@ -17,6 +17,7 @@ import {
 } from "../data/client"
 import { addDays } from "@plutus/db/period"
 import { cn } from "../kit/cn"
+import { figureContent } from "../kit/figures"
 import { formatAmount, formatCurrency, formatDate, todayInput } from "../kit/format"
 import { Icon } from "../kit/Icon"
 import { Button } from "../kit/primitives/Button"
@@ -775,7 +776,7 @@ export const TransactionsPage = Html.component({
 							),
 						),
 					h.span
-						.class(cn("shrink-0 font-medium tabular-nums", transactionTextClass(transaction.type)))
+						.class(cn("shrink-0 font-medium font-mono tabular-nums", transactionTextClass(transaction.type)))
 						.children(money(transaction)),
 					MenuView(h, {
 						key: `transaction-menu-${transaction.id}`,
@@ -953,7 +954,7 @@ export const TransactionsPage = Html.component({
 															.children(`Due ${formatDate(item.nextRenewalDate)} · ${accountMap.get(item.accountId)?.name ?? ""}`),
 													),
 												h.span
-													.class("shrink-0 text-muted-foreground tabular-nums")
+													.class("shrink-0 text-muted-foreground font-mono tabular-nums")
 													.children(formatAmount(-item.amount, item.currency, settings, { signed: true })),
 											),
 									),
@@ -981,7 +982,7 @@ export const TransactionsPage = Html.component({
 												.children(
 													h.h3.class("font-semibold text-sm").children(dayHeading(day, today)),
 													h.span
-														.class(cn("text-sm tabular-nums", total >= 0 ? "text-green-500" : "text-muted-foreground"))
+														.class(cn("text-sm font-mono tabular-nums", total >= 0 ? "text-green-500" : "text-muted-foreground"))
 														.children(formatAmount(total, currency, settings, { signed: true })),
 												),
 											h.div.children(items.map(row)),
@@ -1066,7 +1067,7 @@ export const TransactionsPage = Html.component({
 							? h.div.class("flex flex-col gap-2 rounded-lg border bg-muted/30 p-2").children(
 									h.div.class("flex items-center justify-between px-2 text-sm").children(
 										h.span.class("text-muted-foreground").children(model.expression || "0"),
-										h.span.class("font-medium tabular-nums").children(expressionValue === null ? "" : `= ${expressionValue}`),
+										h.span.class("font-medium font-mono tabular-nums").children(expressionValue === null ? "" : `= ${expressionValue}`),
 									),
 									h.div.class("grid grid-cols-4 gap-1").children(
 										...calculatorKeys.map((key) =>
@@ -1137,9 +1138,12 @@ export const TransactionsPage = Html.component({
 													.children(
 														h.span.class("truncate").children(suggestion.description),
 														h.span
-															.class("shrink-0 text-muted-foreground text-xs tabular-nums")
+															.class("shrink-0 text-muted-foreground text-xs")
 															.children(
-																`${categoryMap.get(suggestion.categoryId)?.name ?? ""} · ${formatCurrency(suggestion.amount, currency)}`,
+																...figureContent(
+																	h,
+																	`${categoryMap.get(suggestion.categoryId)?.name ?? ""} · ${formatCurrency(suggestion.amount, currency)}`,
+																),
 															),
 													),
 											),

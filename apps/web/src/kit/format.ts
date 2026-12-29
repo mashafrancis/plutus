@@ -102,6 +102,25 @@ export const formatAmount = (
   return absolute;
 };
 
+const FIGURE_TOKEN =
+  /[+−-]?[•\d]+(?:\.[•\d]+)?%|[+−-]?(?:[A-Z]{2,3}\s|[A-Za-z]{0,2}[$€£¥₹])[•\d,]+(?:\.[•\d]+)?[KMB]?/g;
+
+/** Split a mixed sentence so only currency amounts and percents can take figure classes. */
+export const splitFigures = (
+  text: string,
+): ReadonlyArray<{ readonly text: string; readonly figure: boolean }> => {
+  const parts: Array<{ text: string; figure: boolean }> = [];
+  let last = 0;
+  for (const match of text.matchAll(FIGURE_TOKEN)) {
+    const index = match.index ?? 0;
+    if (index > last) parts.push({ text: text.slice(last, index), figure: false });
+    parts.push({ text: match[0], figure: true });
+    last = index + match[0].length;
+  }
+  if (last < text.length) parts.push({ text: text.slice(last), figure: false });
+  return parts.length > 0 ? parts : [{ text, figure: false }];
+};
+
 export const initialsOf = (name: string | null | undefined, email?: string | null): string => {
   const source = name?.trim() || email?.trim() || "";
   if (!source) return "?";

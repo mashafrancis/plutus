@@ -1,5 +1,5 @@
 import type { Html } from "effect/ui/html"
-import { ChartTooltip } from "./ChartTooltip"
+import { ChartTooltip, chartFigureAttrs } from "./ChartTooltip"
 import { paletteColor, round } from "./geometry"
 
 export interface RingItem {
@@ -105,6 +105,7 @@ export const RingChart = <M>(h: Html.H<M>, options: RingChartOptions) => {
 										"text-anchor": "middle",
 										fill: "var(--foreground)",
 										"font-size": "20",
+										...chartFigureAttrs,
 										"font-weight": "600",
 									})
 									.children(options.centerValue)
@@ -117,6 +118,7 @@ export const RingChart = <M>(h: Html.H<M>, options: RingChartOptions) => {
 										"text-anchor": "middle",
 										fill: "var(--muted-foreground)",
 										"font-size": "11",
+										...chartFigureAttrs,
 									})
 									.children(options.centerLabel)
 							: null,
@@ -181,6 +183,7 @@ export const RingChart = <M>(h: Html.H<M>, options: RingChartOptions) => {
 									"text-anchor": "middle",
 									fill: "var(--foreground)",
 									"font-size": "20",
+									...chartFigureAttrs,
 									"font-weight": "600",
 								})
 								.children(options.centerValue)
@@ -193,6 +196,7 @@ export const RingChart = <M>(h: Html.H<M>, options: RingChartOptions) => {
 									"text-anchor": "middle",
 									fill: "var(--muted-foreground)",
 									"font-size": "11",
+									...chartFigureAttrs,
 								})
 								.children(options.centerLabel)
 						: null,

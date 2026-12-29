@@ -13,6 +13,7 @@ import {
 	type Transaction,
 } from "../data/client"
 import { cn } from "../kit/cn"
+import { figureContent } from "../kit/figures"
 import { formatCurrency, formatDate } from "../kit/format"
 import { Icon } from "../kit/Icon"
 import { AreaChart } from "../kit/charts/AreaChart"
@@ -168,7 +169,7 @@ const changePill = (
 				good ? "bg-green-500/10 text-green-600" : "bg-red-500/10 text-red-600",
 			),
 		)
-		.children(`${percent > 0 ? "up" : "down"} ${Math.abs(percent)}% vs ${previousLabel}`)
+		.children(...figureContent(h, `${percent > 0 ? "up" : "down"} ${Math.abs(percent)}% vs ${previousLabel}`))
 }
 
 const cardButton = (
@@ -189,7 +190,7 @@ const cardButton = (
 				h.div.class("flex items-start justify-between gap-2").children(
 					h.div.children(
 						h.p.class("font-semibold text-sm").children(options.title),
-						options.description ? h.p.class("text-muted-foreground text-xs").children(options.description) : null,
+						options.description ? h.p.class("text-muted-foreground text-xs").children(...figureContent(h, options.description)) : null,
 					),
 					Icon(h, { name: "caret-right", className: "size-4 text-muted-foreground" }),
 				),
@@ -210,8 +211,8 @@ const listRow = (
 		.children(
 			h.div.class("flex min-w-0 items-center gap-2").children(left as never),
 			h.div.class("text-right").children(
-				h.p.class("font-medium text-sm tabular-nums").children(right),
-				detail ? h.p.class("text-muted-foreground text-xs").children(detail) : null,
+				h.p.class("font-medium text-sm font-mono tabular-nums").children(right),
+				detail ? h.p.class("text-muted-foreground text-xs").children(...figureContent(h, detail)) : null,
 			),
 		)
 
@@ -414,7 +415,7 @@ export const InsightsPage = Html.component({
 													categoryDot(h, category.color),
 													h.span.class("text-sm").children(`${category.icon} ${category.name}`),
 												),
-												h.span.class("flex items-center gap-3 text-sm tabular-nums").children(
+												h.span.class("flex items-center gap-3 text-sm font-mono tabular-nums").children(
 													h.span.class("text-muted-foreground").children(`${category.percentage.toFixed(1)}%`),
 													h.span.class("font-medium").children(fmt(category.amount)),
 												),
@@ -426,7 +427,7 @@ export const InsightsPage = Html.component({
 					if (!selectedCategory) return null
 					return h.div.class("flex flex-col gap-4").children(
 						h.div.class("flex items-baseline justify-between").children(
-							h.p.class("font-bold text-2xl tabular-nums").children(fmt(selectedCategory.amount)),
+							h.p.class("font-bold text-2xl font-mono tabular-nums").children(fmt(selectedCategory.amount)),
 							changePill(h, selectedCategory.changePercent, result.previousPeriod.title, result.view !== "income"),
 						),
 						BarChart(h, {
@@ -442,7 +443,10 @@ export const InsightsPage = Html.component({
 							label: `${selectedCategory.name} over ${result.period.title}`,
 						}),
 						h.p.class("text-muted-foreground text-sm").children(
-							`${selectedCategory.count} transaction${selectedCategory.count === 1 ? "" : "s"}, ${selectedCategory.percentage.toFixed(1)}% of ${result.view === "income" ? "income" : "spending"}. Previous period: ${fmt(selectedCategory.previousAmount)}.`,
+							...figureContent(
+								h,
+								`${selectedCategory.count} transaction${selectedCategory.count === 1 ? "" : "s"}, ${selectedCategory.percentage.toFixed(1)}% of ${result.view === "income" ? "income" : "spending"}. Previous period: ${fmt(selectedCategory.previousAmount)}.`,
+							),
 						),
 						h.a
 							.attrs({
@@ -494,11 +498,11 @@ export const InsightsPage = Html.component({
 						h.div.class("grid grid-cols-2 gap-3").children(
 							h.div.class("rounded-lg bg-muted p-3").children(
 								h.p.class("text-muted-foreground text-xs").children("Per month"),
-								h.p.class("font-semibold tabular-nums").children(fmt(result.recurring.monthly)),
+								h.p.class("font-semibold font-mono tabular-nums").children(fmt(result.recurring.monthly)),
 							),
 							h.div.class("rounded-lg bg-muted p-3").children(
 								h.p.class("text-muted-foreground text-xs").children("Per year"),
-								h.p.class("font-semibold tabular-nums").children(fmt(result.recurring.yearly)),
+								h.p.class("font-semibold font-mono tabular-nums").children(fmt(result.recurring.yearly)),
 							),
 						),
 						h.div.class("flex flex-col").children(
@@ -653,7 +657,7 @@ export const InsightsPage = Html.component({
 								),
 							}, [
 								h.span.class("text-muted-foreground text-sm").children(tile.label),
-								h.span.class(cn("font-bold text-xl tabular-nums", tile.tone)).children(fmt(tile.value)),
+								h.span.class(cn("font-bold text-xl font-mono tabular-nums", tile.tone)).children(fmt(tile.value)),
 							]),
 						),
 				),
@@ -664,13 +668,16 @@ export const InsightsPage = Html.component({
 						h.div.children(
 							CardTitle(h, {}, [model.accountId ? "Balance" : "Net worth"]),
 							CardDescription(h, {}, [
-								`${fmt(result.netWorth.current)} · ${result.netWorth.change >= 0 ? "+" : "−"}${fmt(Math.abs(result.netWorth.change))} this ${result.period.kind === "custom" ? "period" : result.period.kind}`,
+								...figureContent(
+									h,
+									`${fmt(result.netWorth.current)} · ${result.netWorth.change >= 0 ? "+" : "−"}${fmt(Math.abs(result.netWorth.change))} this ${result.period.kind === "custom" ? "period" : result.period.kind}`,
+								),
 							]),
 						),
 						h.span
 							.class(
 								cn(
-									"rounded-full px-2.5 py-1 font-medium text-xs",
+									"rounded-full px-2.5 py-1 font-medium font-mono text-xs tabular-nums",
 									result.netWorth.change >= 0 ? "bg-green-500/10 text-green-600" : "bg-red-500/10 text-red-600",
 								),
 							)
@@ -702,7 +709,10 @@ export const InsightsPage = Html.component({
 						label: "Balance over the period compared with the previous period",
 					}),
 					h.p.class("mt-2 text-muted-foreground text-sm").children(
-						`Net ${result.totals.net >= 0 ? "+" : "−"}${fmt(Math.abs(result.totals.net))} this ${result.period.kind === "custom" ? "period" : result.period.kind}`,
+						...figureContent(
+							h,
+							`Net ${result.totals.net >= 0 ? "+" : "−"}${fmt(Math.abs(result.totals.net))} this ${result.period.kind === "custom" ? "period" : result.period.kind}`,
+						),
 					),
 				]),
 			]),
@@ -712,9 +722,12 @@ export const InsightsPage = Html.component({
 						h.div.children(
 							CardTitle(h, {}, [viewLabel]),
 							CardDescription(h, {}, [
-								result.forecast !== null && result.view === "expense"
-									? `~${fmt(result.forecast)} forecasted`
-									: `Average ${fmt(result.average)} per ${result.averageUnit === "week" ? "week" : result.averageUnit}`,
+								...figureContent(
+									h,
+									result.forecast !== null && result.view === "expense"
+										? `~${fmt(result.forecast)} forecasted`
+										: `Average ${fmt(result.average)} per ${result.averageUnit === "week" ? "week" : result.averageUnit}`,
+								),
 							]),
 						),
 						result.comparison.compares
@@ -789,7 +802,7 @@ export const InsightsPage = Html.component({
 							result.categories.slice(0, 3).map((category) =>
 								h.div.key(category.categoryId).class("flex items-center justify-between text-sm").children(
 									h.span.class("flex items-center gap-2").children(categoryDot(h, category.color), `${category.icon} ${category.name}`),
-									h.span.class("tabular-nums").children(fmt(category.amount)),
+									h.span.class("font-mono tabular-nums").children(fmt(category.amount)),
 								),
 							),
 						),
@@ -809,7 +822,7 @@ export const InsightsPage = Html.component({
 								result.byAccount.slice(0, 3).map((account) =>
 									h.div.key(account.accountId).class("flex items-center justify-between text-sm").children(
 										h.span.children(account.name),
-										h.span.class("tabular-nums").children(fmt(account.amount)),
+										h.span.class("font-mono tabular-nums").children(fmt(account.amount)),
 									),
 								),
 							),
@@ -823,7 +836,7 @@ export const InsightsPage = Html.component({
 							result.largest.slice(0, 3).map((item) =>
 								h.div.key(item.id).class("flex items-center justify-between gap-2 text-sm").children(
 									h.span.class("truncate").children(`${item.categoryIcon} ${item.description}`),
-									h.span.class("tabular-nums").children(fmt(item.amount)),
+									h.span.class("font-mono tabular-nums").children(fmt(item.amount)),
 								),
 							),
 						),
@@ -834,13 +847,13 @@ export const InsightsPage = Html.component({
 						result.recurring.items.slice(0, 3).map((item) =>
 							h.div.key(item.id).class("flex items-center justify-between text-sm").children(
 								h.span.children(item.name),
-								h.span.class("tabular-nums").children(`${fmt(item.monthly)}/month`),
+								h.span.children(...figureContent(h, `${fmt(item.monthly)}/month`)),
 							),
 						),
 					),
 				]),
 				cardButton(h, { title: "Transfers", sheet: "transfers" }, [
-					h.p.class("font-semibold text-lg tabular-nums").children(fmt(result.totals.transfers)),
+					h.p.class("font-semibold text-lg font-mono tabular-nums").children(fmt(result.totals.transfers)),
 					h.p.class("text-muted-foreground text-xs").children(`${result.transfers.list.length} transfer${result.transfers.list.length === 1 ? "" : "s"} in this period`),
 				]),
 				cardButton(
@@ -854,7 +867,7 @@ export const InsightsPage = Html.component({
 						sheet: "pace",
 					},
 					[
-						h.p.class("font-semibold text-lg tabular-nums").children(fmt(result.setAside.amount)),
+						h.p.class("font-semibold text-lg font-mono tabular-nums").children(fmt(result.setAside.amount)),
 						h.div.class("flex flex-col gap-1").children(
 							result.pace.slice(0, 3).map((goal) =>
 								h.div.key(goal.id).class("flex items-center justify-between text-sm").children(

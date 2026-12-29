@@ -15,6 +15,12 @@ export interface ChartTooltipOptions {
 	readonly style?: string
 }
 
+/** Axis labels, center values, and bar values stay on the mono stack. */
+export const chartFigureAttrs = {
+	"font-family": "var(--font-mono)",
+	style: "font-variant-numeric: tabular-nums",
+} as const
+
 /** Bklit tooltip shell. Hidden until the hovered chart group reveals it. */
 export const ChartTooltip = <M>(h: Html.H<M>, options: ChartTooltipOptions) =>
 	h.div
@@ -53,7 +59,7 @@ export const ChartTooltip = <M>(h: Html.H<M>, options: ChartTooltipOptions) =>
 											: null,
 										row.label,
 									),
-								h.span.class("font-medium tabular-nums").children(row.value),
+								h.span.class("font-medium font-mono tabular-nums").children(row.value),
 							),
 					),
 				),

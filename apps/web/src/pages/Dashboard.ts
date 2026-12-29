@@ -546,9 +546,13 @@ export const DashboardPage = Html.component({
                       h.div.children(
                         h.p.class("font-medium").children(account.name),
                         h.p
-                          .class("text-muted-foreground text-sm capitalize")
+                          .class("text-muted-foreground text-sm")
                           .children(
-                            `${account.type} • ${formatCurrency(account.balance, account.currency)}`,
+                            h.span.class("capitalize").children(account.type),
+                            " • ",
+                            h.span
+                              .class("font-mono tabular-nums")
+                              .children(formatCurrency(account.balance, account.currency)),
                           ),
                       ),
                       Button(
@@ -743,7 +747,7 @@ export const DashboardPage = Html.component({
                           .children(formatDate(transaction.date)),
                       ),
                       h.span
-                        .class(cn("font-medium text-sm", transactionTextClass(transaction.type)))
+                        .class(cn("font-medium font-mono text-sm tabular-nums", transactionTextClass(transaction.type)))
                         .children(formatCurrency(transaction.amount, transaction.currency)),
                     ),
                 ),
@@ -901,7 +905,7 @@ export const DashboardPage = Html.component({
                 className: "rounded-full",
               }, [
                 `${category?.icon ? `${category.icon} ` : ""}${template.name}`,
-                h.span.class("text-muted-foreground tabular-nums").children(formatCurrency(template.amount, template.currency)),
+                h.span.class("text-muted-foreground font-mono tabular-nums").children(formatCurrency(template.amount, template.currency)),
               ]).on("click", Message.LogQuickAdd({ id: template.id })),
             );
           }),
@@ -981,10 +985,10 @@ export const DashboardPage = Html.component({
                             }),
                             h.span.class("flex-1 text-sm").children(item.categoryName),
                             h.span
-                              .class("font-medium text-sm")
+                              .class("font-medium font-mono text-sm tabular-nums")
                               .children(formatCurrency(item.amount, currency)),
                             h.span
-                              .class("text-muted-foreground text-xs")
+                              .class("font-mono text-muted-foreground text-xs tabular-nums")
                               .children(
                                 formatPercent(
                                   spendingTotal > 0
@@ -1035,7 +1039,7 @@ export const DashboardPage = Html.component({
                               ),
                             h.div
                               .class(
-                                cn("font-medium text-sm", transactionTextClass(transaction.type)),
+                                cn("font-medium font-mono text-sm tabular-nums", transactionTextClass(transaction.type)),
                               )
                               .children(
                                 `${signPrefix(transaction.type === "income" ? "+" : "-")}${formatCurrency(transaction.amount, transaction.currency)}`,
@@ -1087,7 +1091,7 @@ export const DashboardPage = Html.component({
                                 .children(account.type),
                             ),
                           h.p
-                            .class("font-medium text-sm")
+                            .class("font-medium font-mono text-sm tabular-nums")
                             .children(formatCurrency(account.balance, account.currency)),
                         ),
                     ),
@@ -1130,7 +1134,7 @@ export const DashboardPage = Html.component({
                                 .children(`Due ${formatDate(subscription.nextRenewalDate)}`),
                             ),
                           h.p
-                            .class("font-medium text-sm")
+                            .class("font-medium font-mono text-sm tabular-nums")
                             .children(formatCurrency(subscription.amount, subscription.currency)),
                         ),
                     ),
