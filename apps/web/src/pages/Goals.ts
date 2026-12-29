@@ -401,7 +401,7 @@ export const GoalsPage = Html.component({
 						open: model.openMenu === goal.id,
 						triggerLabel: "Goal options",
 						triggerClassName: menuTriggerClass,
-						trigger: Icon(h, { name: "dots-three", weight: "bold" }),
+						trigger: Icon(h, { name: "dots-three" }),
 						items,
 						onOpenChange: (open) => Message.MenuChanged({ id: open ? goal.id : null }),
 						onPick: (action) => Message.MenuPicked({ id: goal.id, action }),
@@ -555,7 +555,7 @@ export const GoalsPage = Html.component({
 					? h.div.class("grid gap-4 md:grid-cols-2").children(activeGoals.map((goal) => goalCard(goal, false)))
 					: Card(h, {}, [
 							CardContent(h, { className: "flex flex-col items-center justify-center py-8" }, [
-								Icon(h, { name: "target", className: "h-12 w-12 text-muted-foreground" }),
+								Icon(h, { name: "target", className: "size-8 text-muted-foreground" }),
 								h.p.class("mt-4 text-muted-foreground").children("No active goals"),
 								h.div.class("mt-4").children(addButton("Create your first goal", "outline")),
 							]),
@@ -564,7 +564,7 @@ export const GoalsPage = Html.component({
 			completedGoals.length > 0
 				? h.div.children(
 						Button(h, { variant: "ghost", className: "mb-4" }, [
-							Icon(h, { name: "check", weight: "bold" }),
+							Icon(h, { name: "check" }),
 							`${model.showCompleted ? "Hide" : "Show"} Completed (${completedGoals.length})`,
 						]).on("click", Message.ToggleCompleted()),
 						model.showCompleted

@@ -402,7 +402,7 @@ const asTheme = (value: string): ThemePreference =>
 
 const settingsCard = <M, const C extends View.Children<M, never>>(
 	h: Html.H<M>,
-	options: { icon: IconName; title: string; description: string; boldIcon?: boolean },
+	options: { icon: IconName; title: string; description: string },
 	content: C,
 ) =>
 	Card(h, {}, [
@@ -412,7 +412,6 @@ const settingsCard = <M, const C extends View.Children<M, never>>(
 				.children(
 					Icon(h, {
 						name: options.icon,
-						weight: options.boldIcon ? "bold" : "regular",
 						className: "size-5",
 					}),
 					CardTitle(h, {}, [options.title]),
@@ -588,7 +587,6 @@ export const SettingsPage = Html.component({
 					icon: "currency-dollar",
 					title: "Currency",
 					description: "Set your base currency for calculations and display",
-					boldIcon: true,
 				},
 				[
 					h.div

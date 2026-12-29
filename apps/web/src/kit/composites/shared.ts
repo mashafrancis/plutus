@@ -108,7 +108,7 @@ export const ErrorState = <M>(
 	h.div
 		.class("flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center")
 		.children(
-			Icon(h, { name: "warning-circle", className: "size-10 text-muted-foreground" }),
+			Icon(h, { name: "warning-circle", className: "size-8 text-muted-foreground" }),
 			h.p.class("text-muted-foreground text-sm").children(options.message),
 			Button(h, { variant: "outline" }, [
 				Icon(h, { name: "arrow-counter-clockwise" }),

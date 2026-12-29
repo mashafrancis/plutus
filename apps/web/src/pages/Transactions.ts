@@ -761,7 +761,7 @@ export const TransactionsPage = Html.component({
 							h.span.class("flex w-full min-w-0 items-center gap-2 font-medium").children(
 								h.span.class("min-w-0 truncate").children(transaction.description),
 								transaction.subscriptionId
-									? Icon(h, { name: "arrows-clockwise", className: "size-3.5 shrink-0 text-muted-foreground" })
+									? Icon(h, { name: "arrows-clockwise", className: "size-4 shrink-0 text-muted-foreground" })
 									: null,
 							),
 							h.span.class("w-full min-w-0 truncate text-muted-foreground text-xs").children(
@@ -783,7 +783,7 @@ export const TransactionsPage = Html.component({
 						open: model.openMenu === transaction.id,
 						triggerLabel: "Transaction options",
 						triggerClassName: menuTriggerClass,
-						trigger: Icon(h, { name: "dots-three", weight: "bold" }),
+						trigger: Icon(h, { name: "dots-three" }),
 						items: [
 							{ value: "edit", label: "Edit", icon: "pencil-simple" },
 							{ value: "delete", label: "Delete", icon: "trash", destructive: true },
@@ -846,7 +846,7 @@ export const TransactionsPage = Html.component({
 								.children(
 									h.span
 										.class("pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground")
-										.children(Icon(h, { name: "magnifying-glass", weight: "bold" })),
+										.children(Icon(h, { name: "magnifying-glass" })),
 									Input(h, {
 										name: "search",
 										value: model.search,
@@ -964,7 +964,7 @@ export const TransactionsPage = Html.component({
 						? h.div
 								.class("flex flex-col items-center justify-center py-8 text-center")
 								.children(
-									Icon(h, { name: "funnel", weight: "bold", className: "size-12 text-muted-foreground" }),
+									Icon(h, { name: "funnel", className: "size-8 text-muted-foreground" }),
 									h.p.class("mt-4 text-muted-foreground").children("No transactions found"),
 									activeAccounts.length > 0 && !hasFilters
 										? h.div.class("mt-4").children(addButton("Add your first transaction", "outline"))

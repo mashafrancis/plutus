@@ -355,7 +355,7 @@ export const SubscriptionsPage = Html.component({
 				.children(
 					StatCard(h, {
 						title: "Monthly Cost",
-						icon: Icon(h, { name: "currency-dollar", weight: "bold", className: "text-muted-foreground" }),
+						icon: Icon(h, { name: "currency-dollar", className: "text-muted-foreground" }),
 						value: formatCurrency(data.summary.monthlyBurn, currency),
 						caption: "per month",
 					}),
@@ -439,7 +439,7 @@ export const SubscriptionsPage = Html.component({
 													open: model.openMenu === subscription.id,
 													triggerLabel: "Subscription options",
 													triggerClassName: menuTriggerClass,
-													trigger: Icon(h, { name: "dots-three", weight: "bold" }),
+													trigger: Icon(h, { name: "dots-three" }),
 													items: statusActions(subscription),
 													onOpenChange: (open) =>
 														Message.MenuChanged({ id: open ? subscription.id : null }),

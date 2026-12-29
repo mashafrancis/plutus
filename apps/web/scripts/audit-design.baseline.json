@@ -192,20 +192,15 @@
       ],
       "unusedPathCount": 1,
       "callsByWeight": {
-        "regular": 69,
-        "bold": 28,
+        "regular": 91,
+        "bold": 6,
         "fill": 2
       },
       "callsBySize": {
-        "#h-12 w-12": 2,
-        "#size-10": 3,
-        "#size-12": 2,
-        "#size-3": 1,
-        "#size-3.5": 2,
-        "#size-4": 81,
-        "#size-5": 6,
-        "#size-7": 1,
-        "#size-8": 1
+        "#size-3": 10,
+        "#size-4": 73,
+        "#size-5": 8,
+        "#size-8": 8
       }
     },
     "rawPalette": {
@@ -228,9 +223,9 @@
     }
   },
   "bundle": {
-    "cssBytes": 64195,
-    "jsBytes": 2937920,
-    "jsGzipBytes": 896710,
+    "cssBytes": 63891,
+    "jsBytes": 2937646,
+    "jsGzipBytes": 896629,
     "fontBytes": 196564
   }
 }

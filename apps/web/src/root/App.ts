@@ -722,9 +722,9 @@ const AppComponent = Html.component({
 																				.attrs({
 																					"aria-hidden": "true",
 																					role: "presentation",
-																					class: "[&>svg]:size-3.5",
+																					class: "[&>svg]:size-3",
 																				})
-																				.children(Icon(h, { name: "caret-right" })),
+																				.children(Icon(h, { name: "caret-right", className: "size-3" })),
 																		]
 																	: null,
 																crumbs.flatMap((crumb, index) => [
@@ -734,9 +734,9 @@ const AppComponent = Html.component({
 																				.attrs({
 																					"aria-hidden": "true",
 																					role: "presentation",
-																					class: "[&>svg]:size-3.5",
+																					class: "[&>svg]:size-3",
 																				})
-																				.children(Icon(h, { name: "caret-right" }))
+																				.children(Icon(h, { name: "caret-right", className: "size-3" }))
 																		: null,
 																	h.li
 																		.key(crumb.path)
@@ -889,10 +889,7 @@ const AppComponent = Html.component({
 																													size: "icon-sm",
 																													label: "Mark notification as read",
 																												}, [
-																													Icon(h, {
-																														name: "check",
-																														weight: "bold",
-																													}),
+																													Icon(h, { name: "check" }),
 																												]).on(
 																													"click",
 																													Message.MarkRead({
@@ -907,10 +904,7 @@ const AppComponent = Html.component({
 																												"text-destructive hover:text-destructive",
 																											label: "Delete notification",
 																										}, [
-																											Icon(h, {
-																												name: "trash",
-																												weight: "bold",
-																											}),
+																											Icon(h, { name: "trash" }),
 																										]).on(
 																											"click",
 																											Message.DeleteNotification({

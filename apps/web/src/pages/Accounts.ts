@@ -224,7 +224,7 @@ export const AccountsPage = Html.component({
 						open: model.openMenu === account.id,
 						triggerLabel: "Account options",
 						triggerClassName: menuTriggerClass,
-						trigger: Icon(h, { name: "dots-three", weight: "bold" }),
+						trigger: Icon(h, { name: "dots-three" }),
 						items: [
 							account.isArchived
 								? { value: "restore", label: "Restore", icon: "arrow-counter-clockwise" }
@@ -251,7 +251,7 @@ export const AccountsPage = Html.component({
 			}),
 			StatCard(h, {
 				title: "Total Balance",
-				icon: Icon(h, { name: "bank", weight: "bold", className: "text-muted-foreground" }),
+				icon: Icon(h, { name: "bank", className: "text-muted-foreground" }),
 				value: formatCurrency(data.totalBalance, currency),
 				caption: `Across ${active.length} active accounts`,
 			}),
@@ -272,7 +272,7 @@ export const AccountsPage = Html.component({
 			archived.length > 0
 				? h.div.children(
 						Button(h, { variant: "ghost", className: "mb-4" }, [
-							Icon(h, { name: "archive", weight: "bold" }),
+							Icon(h, { name: "archive" }),
 							`${model.showArchived ? "Hide" : "Show"} Archived (${archived.length})`,
 						]).on("click", Message.ToggleArchived()),
 						model.showArchived

@@ -562,7 +562,7 @@ export const DashboardPage = Html.component({
                           size: "icon",
                           label: `Delete account ${account.name}`,
                         },
-                        [Icon(h, { name: "trash", weight: "bold" })],
+                        [Icon(h, { name: "trash" })],
                       ).on("click", Message.RemoveAccount({ id: account.id })),
                     ),
                 ),
@@ -761,7 +761,7 @@ export const DashboardPage = Html.component({
           h.div
             .class("flex h-20 w-20 items-center justify-center rounded-full bg-chart-2/10")
             .children(
-              Icon(h, { name: "check-circle", weight: "fill", className: "size-10 text-chart-2" }),
+              Icon(h, { name: "check-circle", weight: "fill", className: "size-8 text-chart-2" }),
             ),
           h.div
             .class("flex flex-col gap-2")
@@ -942,7 +942,7 @@ export const DashboardPage = Html.component({
           }),
           StatCard(h, {
             title: "Net Change",
-            icon: Icon(h, { name: "trend-up", weight: "bold", className: "text-muted-foreground" }),
+            icon: Icon(h, { name: "trend-up", className: "text-muted-foreground" }),
             value: `${netChange >= 0 ? "+" : ""}${formatCurrency(netChange, currency)}`,
             valueClassName: netChange >= 0 ? "text-chart-2" : "text-destructive",
             caption: `Last ${days} days`,
@@ -1121,7 +1121,6 @@ export const DashboardPage = Html.component({
                             .children(
                               Icon(h, {
                                 name: "currency-dollar",
-                                weight: "bold",
                                 className: "size-4 text-primary",
                               }),
                             ),
