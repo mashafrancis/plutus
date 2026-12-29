@@ -30,12 +30,12 @@ export const ChartTooltip = <M>(h: Html.H<M>, options: ChartTooltipOptions) =>
 			options.title
 				? h.div
 						.class(
-							"border-b px-3.5 py-2.5 text-left font-medium text-chart-tooltip-foreground text-sm",
+							"border-b px-4 py-2 text-left font-medium text-chart-tooltip-foreground text-sm",
 						)
 						.children(options.title)
 				: null,
 			h.div
-				.class("flex flex-col gap-1.5 px-3.5 py-3")
+				.class("flex flex-col gap-1.5 px-4 py-3")
 				.children(
 					options.rows.map((row, index) =>
 						h.div

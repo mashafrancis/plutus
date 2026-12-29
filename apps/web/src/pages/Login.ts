@@ -35,7 +35,7 @@ export const LoginPage = <M>(h: Html.H<M>) =>
 		.class("grid min-h-screen grid-cols-1 lg:grid-cols-2")
 		.children(
 			h.div
-				.class("flex flex-col justify-between bg-foreground p-8 text-background lg:p-12")
+				.class("flex flex-col justify-between bg-foreground p-8 text-background")
 				.children(
 					h.div.children(
 						h.a

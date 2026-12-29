@@ -204,7 +204,7 @@ const listRow = (
 ) =>
 	h.div
 		.key(key)
-		.class("flex items-center justify-between gap-3 border-b py-2.5 last:border-0")
+		.class("flex items-center justify-between gap-3 border-b py-2 last:border-0")
 		.children(
 			h.div.class("flex min-w-0 items-center gap-2").children(left as never),
 			h.div.class("text-right").children(
@@ -405,7 +405,7 @@ export const InsightsPage = Html.component({
 									result.categories.map((category) =>
 										h.button
 											.key(category.categoryId)
-											.attrs({ type: "button", class: "flex w-full items-center justify-between gap-3 border-b py-2.5 text-left last:border-0 hover:bg-muted/40" })
+											.attrs({ type: "button", class: "flex w-full items-center justify-between gap-3 border-b py-2 text-left last:border-0 hover:bg-muted/40" })
 											.on("click", Message.OpenSheet({ sheet: "category", id: category.categoryId }))
 											.children(
 												h.span.class("flex items-center gap-2").children(

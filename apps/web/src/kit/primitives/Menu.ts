@@ -77,7 +77,7 @@ export const MenuView = <M>(h: Html.H<M>, options: MenuViewOptions<M>) =>
 									options.label
 										? menu
 												.groupLabel({
-													element: h.div.class("px-1.5 py-1 font-medium text-muted-foreground text-xs"),
+													element: h.div.class("px-2 py-1 font-medium text-muted-foreground text-xs"),
 													group: "label",
 												})
 												.children(options.label)
@@ -90,7 +90,7 @@ export const MenuView = <M>(h: Html.H<M>, options: MenuViewOptions<M>) =>
 													.key(item.value)
 													.attrs({
 														class: cn(
-															"group/dropdown-menu-item relative flex cursor-default select-none items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+															"group/dropdown-menu-item relative flex cursor-default select-none items-center gap-1.5 rounded-md px-2 py-1 text-sm outline-hidden data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
 															item.destructive &&
 																"text-destructive data-highlighted:bg-destructive/10 data-highlighted:text-destructive",
 														),

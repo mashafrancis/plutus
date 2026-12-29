@@ -553,7 +553,7 @@ export const GoalsPage = Html.component({
 				activeGoals.length > 0
 					? h.div.class("grid gap-4 md:grid-cols-2").children(activeGoals.map((goal) => goalCard(goal, false)))
 					: Card(h, {}, [
-							CardContent(h, { className: "flex flex-col items-center justify-center py-12" }, [
+							CardContent(h, { className: "flex flex-col items-center justify-center py-8" }, [
 								Icon(h, { name: "target", className: "h-12 w-12 text-muted-foreground" }),
 								h.p.class("mt-4 text-muted-foreground").children("No active goals"),
 								h.div.class("mt-4").children(addButton("Create your first goal", "outline")),

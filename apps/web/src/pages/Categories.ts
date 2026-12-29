@@ -321,12 +321,12 @@ export const CategoriesPage = Html.component({
 			Card(h, {}, [
 				CardContent(h, { className: "pt-4" }, [
 					list.length === 0
-						? h.p.class("py-6 text-center text-muted-foreground text-sm").children("No categories yet")
+						? h.p.class("py-4 text-center text-muted-foreground text-sm").children("No categories yet")
 						: h.ul.class("flex flex-col").children(
 								list.map((category, index) =>
 									h.li
 										.key(category.id)
-										.class("flex items-center gap-3 border-b py-2.5 last:border-0")
+										.class("flex items-center gap-3 border-b py-2 last:border-0")
 										.children(
 											h.span
 												.attrs({

@@ -46,7 +46,7 @@ export const SuggestionList = <M>(h: Html.H<M>, options: SuggestionListOptions<M
 						role: "option",
 						"aria-selected": index === options.activeIndex ? "true" : "false",
 						class: cn(
-							"flex cursor-default items-center justify-between gap-3 rounded-md px-2 py-1.5 select-none",
+							"flex cursor-default items-center justify-between gap-3 rounded-md px-2 py-1 select-none",
 							index === options.activeIndex
 								? "bg-accent text-accent-foreground"
 								: "hover:bg-accent/60",
@@ -64,7 +64,7 @@ export const SuggestionList = <M>(h: Html.H<M>, options: SuggestionListOptions<M
 			options.footer
 				? h.div
 						.attrs({ role: "presentation" })
-						.class("border-t px-2 pt-1.5 pb-1 text-muted-foreground text-xs")
+						.class("border-t px-2 py-1 text-muted-foreground text-xs")
 						.children(options.footer)
 				: null,
 		)

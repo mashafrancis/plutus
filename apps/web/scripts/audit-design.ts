@@ -51,6 +51,7 @@ type AuditScan = {
     readonly iconMd: string;
     readonly iconLg: string;
     readonly edgeSurface: string;
+    readonly tabInset: string;
   };
 };
 
@@ -129,6 +130,7 @@ const REQUIRED_TOKENS = [
   ["iconMd", "--icon-md"],
   ["iconLg", "--icon-lg"],
   ["edgeSurface", "--edge-surface"],
+  ["tabInset", "--tab-inset"],
 ] as const;
 
 const cssVar = (css: string, name: string): string =>
@@ -358,6 +360,7 @@ const scan = (): AuditScan => {
       iconMd: cssVar(css, "--icon-md"),
       iconLg: cssVar(css, "--icon-lg"),
       edgeSurface: cssVar(css, "--edge-surface"),
+      tabInset: cssVar(css, "--tab-inset"),
     },
   };
 };
