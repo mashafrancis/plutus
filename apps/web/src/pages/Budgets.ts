@@ -18,8 +18,11 @@ import { cn } from "../kit/cn"
 import { figureContent } from "../kit/figures"
 import { formatCurrency, formatDate, todayInput } from "../kit/format"
 import { Icon } from "../kit/Icon"
-import { BarChart } from "../kit/charts/BarChart"
-import { RingChart } from "../kit/charts/RingChart"
+import { BarChart, Bar } from "../kit/charts/BarChart"
+import { ChartTooltip } from "../kit/charts/ChartTooltip"
+import { Grid } from "../kit/charts/Grid"
+import { RingChart, Ring, RingCenter } from "../kit/charts/RingChart"
+import { BarXAxis, YAxis } from "../kit/charts/axes"
 import { ShareBar } from "../kit/charts/ShareBar"
 import { Button } from "../kit/primitives/Button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../kit/primitives/Card"
@@ -540,20 +543,26 @@ export const BudgetsPage = Html.component({
 							? h.div.children(
 									h.p.class("mb-2 text-sm").children("Daily spending"),
 									BarChart(h, {
-										labels: detail.daily.map((item) => String(Number(item.date.slice(8, 10)))),
-										series: [
-											{
-												key: "daily",
-												label: "Spent",
-												color: safeColor(detail.category?.color),
-												values: detail.daily.map((item) => item.spent),
-											},
+										id: "budget-daily",
+										data: detail.daily.map((item) => ({
+											name: String(Number(item.date.slice(8, 10))),
+											daily: item.spent,
+										})),
+										children: [
+											Grid(),
+											Bar({ dataKey: "daily", label: "Spent", fill: safeColor(detail.category?.color) }),
+											BarXAxis(),
+											YAxis({ formatValue: fmt }),
+											ChartTooltip.child({
+												formatValue: fmt,
+												showCrosshair: false,
+												showDatePill: false,
+											}),
 										],
 										referenceLine: {
 											value: detail.limit / Math.max(1, detail.daily.length > 0 ? daysOf(detail) : 1),
 											label: "Daily budget",
 										},
-										formatValue: fmt,
 										height: 180,
 										label: "Spending on each day of this period",
 									}),
@@ -631,19 +640,26 @@ export const BudgetsPage = Html.component({
 										RingChart(h, {
 											arc: 0.75,
 											size: 180,
-											thickness: 14,
-											rings: [
+											strokeWidth: 14,
+											data: [
 												{
-													key: "overall",
 													label: "Used",
 													value: overall.share * 100,
-													max: 100,
+													maxValue: 100,
 													color: overall.status === "over" ? "var(--destructive)" : "var(--primary)",
 												},
 											],
-											centerValue: `${Math.round(overall.limit > 0 ? (overall.spent / overall.limit) * 100 : 0)}%`,
-											centerLabel: "used",
 											label: "Share of the overall budget used",
+											children: [
+												Ring({
+													index: 0,
+													color: overall.status === "over" ? "var(--destructive)" : "var(--primary)",
+												}),
+												RingCenter({
+													value: `${Math.round(overall.limit > 0 ? (overall.spent / overall.limit) * 100 : 0)}%`,
+													label: "used",
+												}),
+											],
 										}),
 									),
 									h.div.class("flex flex-col gap-3").children(

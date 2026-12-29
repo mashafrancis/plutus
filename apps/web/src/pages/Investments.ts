@@ -13,8 +13,11 @@ import {
 import { cn } from "../kit/cn"
 import { formatCurrency, formatDate, formatPercent, todayInput } from "../kit/format"
 import { Icon } from "../kit/Icon"
-import { AreaChart } from "../kit/charts/AreaChart"
-import { DonutChart } from "../kit/charts/DonutChart"
+import { AreaChart, Area } from "../kit/charts/AreaChart"
+import { ChartTooltip } from "../kit/charts/ChartTooltip"
+import { Grid } from "../kit/charts/Grid"
+import { PieChart, PieCenter, PieSlice } from "../kit/charts/PieChart"
+import { XAxis, YAxis } from "../kit/charts/axes"
 import { Badge } from "../kit/primitives/Badge"
 import { Button } from "../kit/primitives/Button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../kit/primitives/Card"
@@ -261,17 +264,20 @@ export const InvestmentsPage = Html.component({
 									data.history.length > 0
 										? AreaChart(h, {
 												id: "portfolio-history",
-												labels: data.history.map((point) => formatDate(point.date)),
-												series: [
-													{
-														key: "value",
-														label: "Value",
-														color: "var(--chart-1)",
-														values: data.history.map((point) => point.value),
-													},
+												data: data.history.map((point) => ({
+													date: formatDate(point.date),
+													value: point.value,
+												})),
+												children: [
+													Grid(),
+													Area({ dataKey: "value", label: "Value", fill: "var(--chart-1)" }),
+													XAxis(),
+													YAxis({ formatValue: (value) => formatCurrency(value, currency) }),
+													ChartTooltip.child({
+														formatValue: (value) => formatCurrency(value, currency),
+													}),
 												],
 												height: 220,
-												formatValue: (value) => formatCurrency(value, currency),
 												label: "Portfolio value over time",
 											})
 										: h.div
@@ -285,19 +291,25 @@ export const InvestmentsPage = Html.component({
 									CardDescription(h, {}, ["Value by investment type"]),
 								]),
 								CardContent(h, { className: "flex justify-center" }, [
-									DonutChart(h, {
-										slices: data.summary.byType.map((item) => ({
-											key: item.type,
+									PieChart(h, {
+										data: data.summary.byType.map((item) => ({
 											label: item.type.replace("_", " "),
 											value: item.currentValue,
 										})),
-										centerLabel: "Total",
-										centerValue: formatCurrency(total.currentValue, currency, {
-											notation: "compact",
-											maximumFractionDigits: 1,
-										}),
+										innerRadius: 60,
 										formatValue: (value) => formatCurrency(value, currency),
 										label: "Portfolio allocation by type",
+										children: [
+											...data.summary.byType.map((_, index) => PieSlice({ index })),
+											PieCenter({
+												defaultLabel: "Total",
+												value: formatCurrency(total.currentValue, currency, {
+													notation: "compact",
+													maximumFractionDigits: 1,
+												}),
+												formatValue: (value) => formatCurrency(value, currency),
+											}),
+										],
 									}),
 								]),
 							]),

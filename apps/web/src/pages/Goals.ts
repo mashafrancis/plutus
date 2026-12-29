@@ -16,7 +16,7 @@ import { Alert, Page, PageHeader } from "../kit/primitives/EmptyState"
 import { Field, Input } from "../kit/primitives/Input"
 import { MenuView, type MenuItemOption } from "../kit/primitives/Menu"
 import { Progress } from "../kit/primitives/Skeleton"
-import { RingChart } from "../kit/charts/RingChart"
+import { RingChart, Ring, RingCenter } from "../kit/charts/RingChart"
 import {
 	currencies,
 	DialogFooterButtons,
@@ -535,16 +535,17 @@ export const GoalsPage = Html.component({
 					activeGoals.length > 0
 						? RingChart(h, {
 								size: 120,
-								thickness: 8,
-								rings: activeGoals.slice(0, 4).map((goal) => ({
-									key: goal.id,
+								strokeWidth: 8,
+								data: activeGoals.slice(0, 4).map((goal) => ({
 									label: goal.name,
 									value: goal.currentAmount,
-									max: goal.targetAmount,
+									maxValue: goal.targetAmount,
 								})),
-								centerValue: formatPercent(overallPercent, 0),
-								centerLabel: "saved",
 								label: "Progress of active goals",
+								children: [
+									...activeGoals.slice(0, 4).map((_, index) => Ring({ index })),
+									RingCenter({ value: formatPercent(overallPercent, 0), label: "saved" }),
+								],
 							})
 						: null,
 				]),

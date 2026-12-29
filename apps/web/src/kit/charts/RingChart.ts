@@ -1,213 +1,177 @@
-import type { Html } from "effect/ui/html"
-import { ChartTooltip, chartFigureAttrs } from "./ChartTooltip"
-import { paletteColor, round } from "./geometry"
+import type { Html } from "effect/ui/html";
+import { ChartTooltip, chartContainerClass } from "./ChartTooltip";
+import { arcPath, paletteColor } from "./geometry";
 
-export interface RingItem {
-	readonly key: string
-	readonly label: string
-	readonly value: number
-	readonly max: number
-	readonly color?: string
+export interface RingDatum {
+  readonly label: string;
+  readonly value: number;
+  readonly maxValue: number;
+  readonly color?: string;
 }
+
+export interface RingOptions {
+  readonly index: number;
+  readonly color?: string;
+  readonly lineCap?: "round" | "butt";
+}
+
+export interface RingChild extends RingOptions {
+  readonly _tag: "Ring";
+}
+
+export const Ring = (options: RingOptions): RingChild => ({
+  _tag: "Ring",
+  lineCap: options.lineCap ?? "round",
+  index: options.index,
+  color: options.color,
+});
+
+export interface RingCenterOptions {
+  readonly defaultLabel?: string;
+  readonly formatValue?: (value: number) => string;
+  readonly value?: string;
+  readonly label?: string;
+  readonly suffix?: string;
+}
+
+export interface RingCenterChild extends RingCenterOptions {
+  readonly _tag: "RingCenter";
+}
+
+export const RingCenter = (options: RingCenterOptions = {}): RingCenterChild => ({
+  _tag: "RingCenter",
+  defaultLabel: options.defaultLabel ?? "Total",
+  formatValue: options.formatValue,
+  value: options.value,
+  label: options.label,
+  suffix: options.suffix,
+});
+
+export type RingChartChild = RingChild | RingCenterChild;
 
 export interface RingChartOptions {
-	readonly rings: ReadonlyArray<RingItem>
-	readonly size?: number
-	readonly thickness?: number
-	readonly gap?: number
-	readonly formatValue?: (value: number) => string
-	readonly centerValue?: string
-	readonly centerLabel?: string
-	readonly label?: string
-	/** Portion of the circle the rings cover, from 0 to 1. Dime's category ring uses 0.7. */
-	readonly arc?: number
-}
-
-const OPEN_ARC_START = 135
-const OPEN_ARC_SWEEP = 270
-
-const describeArc = (cx: number, cy: number, radius: number, from: number, to: number): string => {
-	const point = (degrees: number) => {
-		const radians = ((degrees - 90) * Math.PI) / 180
-		return `${round(cx + radius * Math.cos(radians))} ${round(cy + radius * Math.sin(radians))}`
-	}
-	const large = to - from > 180 ? 1 : 0
-	return `M ${point(from)} A ${round(radius)} ${round(radius)} 0 ${large} 1 ${point(to)}`
+  readonly data?: ReadonlyArray<RingDatum>;
+  readonly size?: number;
+  readonly strokeWidth?: number;
+  readonly ringGap?: number;
+  readonly baseInnerRadius?: number;
+  readonly padding?: number;
+  readonly startAngle?: number;
+  readonly endAngle?: number;
+  readonly children?: ReadonlyArray<RingChartChild>;
+  readonly label?: string;
+  readonly formatValue?: (value: number) => string;
+  readonly arc?: number;
 }
 
 export const RingChart = <M>(h: Html.H<M>, options: RingChartOptions) => {
-	const size = options.size ?? 200
-	const thickness = options.thickness ?? 10
-	const gap = options.gap ?? 4
-	const format = options.formatValue ?? ((value: number) => `${value.toFixed(0)}%`)
-	const cx = size / 2
-	const cy = size / 2
-	const outer = size / 2 - thickness / 2 - 2
+  const data = options.data ?? [];
+  const size = options.size ?? 200;
+  const strokeWidthProp = options.strokeWidth ?? 12;
+  const ringGapProp = options.ringGap ?? 6;
+  const baseInnerRadiusProp = options.baseInnerRadius ?? 60;
+  const padding = options.padding ?? 8;
+  const arc = options.arc;
+  const startAngle =
+    options.startAngle ?? (arc !== undefined && arc < 1 ? Math.PI * 0.75 : -Math.PI / 2);
+  const endAngle =
+    options.endAngle ??
+    (arc !== undefined && arc < 1 ? startAngle + Math.PI * 2 * arc : (3 * Math.PI) / 2);
+  const children = options.children ?? [
+    ...data.map((_, index) => Ring({ index })),
+    RingCenter({
+      defaultLabel: "Total",
+      formatValue: options.formatValue,
+    }),
+  ];
+  const rings = children.filter((child): child is RingChild => child._tag === "Ring");
+  const center = children.find((child): child is RingCenterChild => child._tag === "RingCenter");
+  const chartCenter = size / 2;
+  const ringCount = Math.max(data.length, 1);
+  const availableRadius = chartCenter - padding;
+  const designOuterRadius =
+    baseInnerRadiusProp + (ringCount - 1) * (strokeWidthProp + ringGapProp) + strokeWidthProp;
+  const scale = Math.min(1, availableRadius / Math.max(designOuterRadius, 1));
+  const strokeWidth = strokeWidthProp * scale;
+  const ringGap = ringGapProp * scale;
+  const baseInnerRadius = baseInnerRadiusProp * scale;
+  const format =
+    options.formatValue ??
+    center?.formatValue ??
+    ((value: number) => `${Math.round(value)}%`);
+  const total = data.reduce((sum, item) => sum + item.value, 0);
 
-	const arc = Math.max(0.1, Math.min(1, options.arc ?? 1))
-	const open = arc < 1
-	const rings = options.rings.map((ring, index) => {
-		const radius = outer - index * (thickness + gap)
-		const circumference = 2 * Math.PI * Math.max(radius, 0) * arc
-		const ratio = ring.max > 0 ? Math.max(0, Math.min(1, ring.value / ring.max)) : 0
-		return {
-			ring,
-			radius,
-			circumference,
-			offset: circumference * (1 - ratio),
-			color: ring.color ?? paletteColor(index + 1),
-			percent: ratio * 100,
-		}
-	})
-
-	if (open) {
-		const sweep = 360 * arc
-		const start = OPEN_ARC_START + (OPEN_ARC_SWEEP - sweep) / 2
-		return h.div
-			.attrs({
-				class: "group/point relative mx-auto outline-none",
-				style: `width: ${size}px; height: ${size}px`,
-				role: "img",
-				"aria-label": options.label ?? "Ring chart",
-				tabindex: "0",
-			})
-			.children(
-				h.svg
-					.attrs({ viewBox: `0 0 ${size} ${size}`, width: String(size), height: String(size) })
-					.children(
-						...rings.flatMap((item) =>
-							item.radius <= 0
-								? []
-								: [
-										h.path.key(`${item.ring.key}-track`).attrs({
-											d: describeArc(cx, cy, item.radius, start, start + sweep),
-											fill: "none",
-											stroke: "var(--muted)",
-											"stroke-width": String(thickness),
-											"stroke-linecap": "round",
-										}),
-										item.percent > 0
-											? h.path.key(`${item.ring.key}-value`).attrs({
-													d: describeArc(cx, cy, item.radius, start, start + Math.max(0.5, (sweep * item.percent) / 100)),
-													fill: "none",
-													stroke: item.color,
-													"stroke-width": String(thickness),
-													"stroke-linecap": "round",
-												})
-											: null,
-									],
-						),
-						options.centerValue
-							? h.svgText
-									.attrs({
-										x: String(cx),
-										y: String(cy + (options.centerLabel ? -2 : 6)),
-										"text-anchor": "middle",
-										fill: "var(--foreground)",
-										"font-size": "20",
-										...chartFigureAttrs,
-										"font-weight": "600",
-									})
-									.children(options.centerValue)
-							: null,
-						options.centerLabel
-							? h.svgText
-									.attrs({
-										x: String(cx),
-										y: String(cy + 18),
-										"text-anchor": "middle",
-										fill: "var(--muted-foreground)",
-										"font-size": "11",
-										...chartFigureAttrs,
-									})
-									.children(options.centerLabel)
-							: null,
-					),
-				ChartTooltip(h, {
-					rows: rings.map((item) => ({
-						label: item.ring.label,
-						value: format(item.percent),
-						color: item.color,
-					})),
-					style: "left: 50%; top: 20%",
-				}),
-			)
-	}
-
-	return h.div
-		.attrs({
-			class: "group/point relative mx-auto outline-none",
-			style: `width: ${size}px; height: ${size}px`,
-			role: "img",
-			"aria-label": options.label ?? "Ring chart",
-			tabindex: "0",
-		})
-		.children(
-			h.svg
-				.attrs({ viewBox: `0 0 ${size} ${size}`, width: String(size), height: String(size) })
-				.children(
-					...rings.flatMap((item) =>
-						item.radius <= 0
-							? []
-							: [
-									h.circle.key(`${item.ring.key}-track`).attrs({
-										cx: String(cx),
-										cy: String(cy),
-										r: String(round(item.radius)),
-										fill: "none",
-										stroke: "var(--muted)",
-										"stroke-width": String(thickness),
-									}),
-									h.circle
-										.key(`${item.ring.key}-value`)
-										.attrs({
-											cx: String(cx),
-											cy: String(cy),
-											r: String(round(item.radius)),
-											fill: "none",
-											stroke: item.color,
-											"stroke-width": String(thickness),
-											"stroke-linecap": "round",
-											"stroke-dasharray": `${round(item.circumference)} ${round(item.circumference)}`,
-											"stroke-dashoffset": String(round(item.offset)),
-											transform: `rotate(-90 ${cx} ${cy})`,
-											class: "transition-[stroke-dashoffset] duration-500",
-										}),
-								],
-					),
-					options.centerValue
-						? h.svgText
-								.attrs({
-									x: String(cx),
-									y: String(cy + (options.centerLabel ? -2 : 6)),
-									"text-anchor": "middle",
-									fill: "var(--foreground)",
-									"font-size": "20",
-									...chartFigureAttrs,
-									"font-weight": "600",
-								})
-								.children(options.centerValue)
-						: null,
-					options.centerLabel
-						? h.svgText
-								.attrs({
-									x: String(cx),
-									y: String(cy + 18),
-									"text-anchor": "middle",
-									fill: "var(--muted-foreground)",
-									"font-size": "11",
-									...chartFigureAttrs,
-								})
-								.children(options.centerLabel)
-						: null,
-				),
-			ChartTooltip(h, {
-				rows: rings.map((item) => ({
-					label: item.ring.label,
-					value: format(item.percent),
-					color: item.color,
-				})),
-				style: "left: 50%; top: 20%",
-			}),
-		)
-}
+  return h.div
+    .attrs({
+      class: `${chartContainerClass} chart-ring group/point mx-auto outline-none`,
+      style: `width: ${size}px; height: ${size}px`,
+      role: "img",
+      "aria-label": options.label ?? "Ring chart",
+      tabindex: "0",
+    })
+    .children(
+      h.svg
+        .attrs({
+          viewBox: `0 0 ${size} ${size}`,
+          width: String(size),
+          height: String(size),
+        })
+        .children(
+          h.g.attrs({ transform: `translate(${chartCenter} ${chartCenter})` }).children(
+            ...rings.flatMap((ring) => {
+              const item = data[ring.index];
+              if (!item) return [];
+              const innerRadius = baseInnerRadius + ring.index * (strokeWidth + ringGap);
+              const outerRadius = innerRadius + strokeWidth;
+              const ratio =
+                item.maxValue > 0 ? Math.max(0, Math.min(1, item.value / item.maxValue)) : 0;
+              const sweepEnd = startAngle + (endAngle - startAngle) * ratio;
+              const color = ring.color ?? item.color ?? paletteColor(ring.index);
+              const cap = ring.lineCap === "butt" ? 0 : Math.min(strokeWidth / 2, 6);
+              return [
+                h.path.key(`${ring.index}-track`).attrs({
+                  d: arcPath(innerRadius, outerRadius, startAngle, endAngle, cap),
+                  fill: "var(--border)",
+                }),
+                ratio > 0
+                  ? h.path.key(`${ring.index}-value`).attrs({
+                      class: "chart-ring-progress",
+                      d: arcPath(
+                        innerRadius,
+                        outerRadius,
+                        startAngle,
+                        Math.max(startAngle + 0.01, sweepEnd),
+                        cap,
+                      ),
+                      fill: color,
+                    })
+                  : null,
+              ];
+            }),
+          ),
+        ),
+      center
+        ? h.div
+            .attrs({
+              class:
+                "pointer-events-none absolute inset-0 flex flex-col items-center justify-center",
+            })
+            .children(
+              h.div
+                .class("text-kpi")
+                .children(center.value ?? `${format(total)}${center.suffix ?? ""}`),
+              h.div
+                .class("text-xs text-muted-foreground")
+                .children(center.label ?? center.defaultLabel ?? "Total"),
+            )
+        : null,
+      ChartTooltip(h, {
+        rows: data.map((item, index) => ({
+          label: item.label,
+          value: format(item.maxValue > 0 ? (item.value / item.maxValue) * 100 : 0),
+          color: item.color ?? paletteColor(index),
+        })),
+        style: "left: 50%; top: 20%",
+      }),
+    );
+};
