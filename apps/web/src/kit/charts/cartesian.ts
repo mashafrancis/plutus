@@ -79,7 +79,7 @@ export const renderGrid = <M>(
               const y = options.yScale(tick);
               const emphasized = highlight.has(tick);
               return h.line.key(`row-${tick}`).attrs({
-                "data-grid-row": "",
+                "data-grid-row": String(tick),
                 x1: "0",
                 x2: String(options.innerWidth),
                 y1: String(round(y)),
@@ -115,9 +115,18 @@ export const renderGrid = <M>(
   );
 };
 
-export const paintGrid = (node: HTMLElement, innerWidth: number, innerHeight: number) => {
+export const paintGrid = (
+  node: HTMLElement,
+  innerWidth: number,
+  innerHeight: number,
+  yScale: (tick: number) => number,
+) => {
   node.querySelectorAll("[data-grid-row]").forEach((line) => {
+    const tick = Number(line.getAttribute("data-grid-row"));
+    const y = String(round(yScale(tick)));
     line.setAttribute("x2", String(innerWidth));
+    line.setAttribute("y1", y);
+    line.setAttribute("y2", y);
   });
   node.querySelectorAll("[data-grid-col]").forEach((line) => {
     const index = Number(line.getAttribute("data-grid-col"));

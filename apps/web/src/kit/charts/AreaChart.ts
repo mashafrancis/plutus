@@ -274,7 +274,7 @@ const paintArea = (node: HTMLElement, options: AreaChartOptions, size: ChartSize
     (label as HTMLElement).style.top =
       `${round(((layout.margin.top + layout.yScale(tick)) / layout.height) * 100)}%`;
   });
-  paintGrid(node, layout.innerWidth, layout.innerHeight);
+  paintGrid(node, layout.innerWidth, layout.innerHeight, layout.yScale);
   node.querySelectorAll("[data-line-fade]").forEach((gradient) => {
     gradient.setAttribute("x2", String(layout.innerWidth));
   });

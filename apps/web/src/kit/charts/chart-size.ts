@@ -8,6 +8,7 @@ export interface ChartSize {
 
 const sizes = new Map<string, ChartSize>();
 const painters = new Map<string, (node: HTMLElement, size: ChartSize) => void>();
+const mounts = new Map<string, number>();
 
 export const cachedChartSize = (id: string, fallback: ChartSize): ChartSize =>
   sizes.get(id) ?? fallback;
@@ -66,6 +67,8 @@ export const ChartSizeMount = Mount.make(
   { args: { id: Schema.String } },
   (node: HTMLElement, { id }) =>
     Effect.callback<Component.Noop>((_resume, signal) => {
+      const token = (mounts.get(id) ?? 0) + 1;
+      mounts.set(id, token);
       const apply = () => {
         const size = readSize(node);
         sizes.set(id, size);
@@ -74,6 +77,16 @@ export const ChartSizeMount = Mount.make(
       apply();
       const observer = new ResizeObserver(() => apply());
       observer.observe(node);
-      signal.addEventListener("abort", () => observer.disconnect(), { once: true });
+      signal.addEventListener(
+        "abort",
+        () => {
+          observer.disconnect();
+          if (mounts.get(id) !== token) return;
+          mounts.delete(id);
+          sizes.delete(id);
+          painters.delete(id);
+        },
+        { once: true },
+      );
     }),
 );

@@ -121,9 +121,7 @@ const layoutBar = <M>(options: BarChartOptions<M>, size: ChartSize) => {
   const orientation = yAxis?.orientation ?? "left";
   const provisional = plotMargin(options.margin, height, [], orientation);
   const provisionalInner = Math.max(0, height - provisional.top - provisional.bottom);
-  const tickLabels = yTicks(linearScale(yDomain, [provisionalInner, 0])).map((tick) =>
-    format(Math.abs(tick)),
-  );
+  const tickLabels = yTicks(linearScale(yDomain, [provisionalInner, 0])).map((tick) => format(tick));
   const margin = plotMargin(options.margin, height, tickLabels, orientation);
   const innerWidth = Math.max(0, width - margin.left - margin.right);
   const innerHeight = Math.max(0, height - margin.top - margin.bottom);
@@ -153,7 +151,7 @@ const paintBar = <M>(node: HTMLElement, options: BarChartOptions<M>, size: Chart
   node
     .querySelector("[data-chart-plot]")
     ?.setAttribute("transform", `translate(${layout.margin.left} ${layout.margin.top})`);
-  paintGrid(node, layout.innerWidth, layout.innerHeight);
+  paintGrid(node, layout.innerWidth, layout.innerHeight, yScale);
   if (options.referenceLine) {
     const y = String(round(yScale(options.referenceLine.value)));
     const reference = node.querySelector("[data-reference-line]");
@@ -371,7 +369,7 @@ export const BarChart = <M>(h: Html.H<M>, options: BarChartOptions<M>) => {
                         rx: String(round(rx)),
                         fill: bar.fill ?? chartCssVars.linePrimary,
                         opacity: dimmed ? String(bar.fadedOpacity ?? 0.3) : "1",
-                        style: `transform-origin: ${round(x + barWidth / 2)}px ${round(zeroY)}px; animation-delay: ${index * 40}ms`,
+                        style: `transform-origin: ${value < 0 ? "top" : "bottom"}; animation-delay: ${index * 40}ms`,
                       }),
                       bar.showValue && value !== 0
                         ? h.svgText
@@ -422,7 +420,7 @@ export const BarChart = <M>(h: Html.H<M>, options: BarChartOptions<M>) => {
         const target = h.div
           .key(`hover-${index}`)
           .attrs({
-            class: `group/point absolute top-0 bottom-0 outline-none ${options.onBarClick ? "cursor-pointer" : ""}`,
+            class: `group/point absolute top-0 bottom-0 outline-none ${options.onBarClick ? "cursor-pointer rounded-md focus-visible:ring-2 focus-visible:ring-ring/60" : ""}`,
             "data-bar-hover": String(index),
             style: `left: ${round(left)}%; width: ${round(widthPct)}%`,
             tabindex: "0",

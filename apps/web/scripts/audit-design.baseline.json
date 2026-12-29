@@ -132,7 +132,7 @@
       }
     },
     "radius": {
-      "totalHits": 103,
+      "totalHits": 104,
       "uniqueTokens": 10,
       "tokens": {
         "#rounded-[4px]": 1,
@@ -142,7 +142,7 @@
         "#rounded-b-xl": 2,
         "#rounded-full": 46,
         "#rounded-lg": 23,
-        "#rounded-md": 19,
+        "#rounded-md": 20,
         "#rounded-t-xl": 1,
         "#rounded-xl": 6
       },
@@ -237,8 +237,8 @@
   },
   "bundle": {
     "cssBytes": 66565,
-    "jsBytes": 3018737,
-    "jsGzipBytes": 922142,
+    "jsBytes": 3019019,
+    "jsGzipBytes": 922186,
     "fontBytes": 196564
   }
 }
