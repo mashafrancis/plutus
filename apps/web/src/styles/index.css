@@ -282,6 +282,15 @@
   }
 }
 
+/* iOS Safari zooms a focused field under 16px. Desktop form controls stay text-sm. */
+@media (width < 48rem) {
+  input,
+  textarea,
+  select {
+    font-size: 1rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

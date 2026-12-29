@@ -64,12 +64,12 @@
       }
     },
     "gap": {
-      "totalHits": 239,
+      "totalHits": 240,
       "uniqueTokens": 11,
       "tokens": {
         "#gap-0": 1,
         "#gap-0.5": 1,
-        "#gap-1": 27,
+        "#gap-1": 28,
         "#gap-1.5": 12,
         "#gap-16": 1,
         "#gap-2": 69,
@@ -153,7 +153,7 @@
       "fontSans": "\"Geist Sans\", \"Geist Sans Fallback\", ui-sans-serif, system-ui, sans-serif",
       "fontMono": "\"OpenMono\", \"OpenMono Fallback\", ui-monospace, \"SF Mono\", monospace",
       "textSizes": {
-        "totalHits": 244,
+        "totalHits": 245,
         "uniqueTokens": 8,
         "tokens": {
           "#text-body": 6,
@@ -161,7 +161,7 @@
           "#text-kpi": 15,
           "#text-lg": 3,
           "#text-page": 8,
-          "#text-sm": 139,
+          "#text-sm": 140,
           "#text-title": 20,
           "#text-xs": 50
         }
@@ -186,10 +186,10 @@
         "tokens": {}
       },
       "tabularNumsHits": 29,
-      "moneyAmountSites": 95,
+      "moneyAmountSites": 94,
       "amountSitesMissingFigures": 0,
       "formatCurrencyCalls": 51,
-      "fmtCalls": 44
+      "fmtCalls": 43
     },
     "icons": {
       "totalPaths": 153,
@@ -236,9 +236,9 @@
     }
   },
   "bundle": {
-    "cssBytes": 62282,
-    "jsBytes": 2935994,
-    "jsGzipBytes": 896193,
+    "cssBytes": 62354,
+    "jsBytes": 2937137,
+    "jsGzipBytes": 896476,
     "fontBytes": 196564
   }
 }

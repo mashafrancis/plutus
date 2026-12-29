@@ -365,11 +365,9 @@ export const BudgetsPage = Html.component({
 
 		const summaryLines = (status: BudgetStatus): View.Content<Message>[] => [
 			h.div.class("flex items-baseline justify-between gap-2").children(
-				h.span.class("text-kpi").children(
-					...figureContent(
-						h,
-						status.remaining >= 0 ? `${fmt(status.remaining)} left` : `${fmt(Math.abs(status.remaining))} over`,
-					),
+				h.span.class("flex items-baseline gap-1").children(
+					h.span.class("text-kpi").children(fmt(status.remaining >= 0 ? status.remaining : Math.abs(status.remaining))),
+					h.span.class("text-sm").children(status.remaining >= 0 ? "left" : "over"),
 				),
 				h.span.class(cn("text-xs", statusClass[status.status])).children(statusLabel[status.status]),
 			),

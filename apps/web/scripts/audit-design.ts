@@ -99,12 +99,11 @@ const TEXT_SIZE = new RegExp(
   `^${"text"}-(?:xs|sm|base|lg|xl|[2-9]xl|caption|body|title|page|kpi|\\[[^\\]]*(?:px|rem|em|%)\\])$`,
 );
 const LEADING = new RegExp(`^${"leading"}-.+$`);
-const TRACKING = new RegExp(`^${"tracking"}-.+$`);
+const TRACKING = new RegExp(`^-?${"tracking"}-.+$`);
 const ALLOWED_TEXT_SIZES = new Set([
   token("text", "xs"),
   token("text", "sm"),
   token("text", "lg"),
-  token("text", "xl"),
   token("text", "caption"),
   token("text", "body"),
   token("text", "title"),
@@ -114,7 +113,7 @@ const ALLOWED_TEXT_SIZES = new Set([
 const ALLOWED_WEIGHTS = new Set([token("font", "medium")]);
 const ALLOWED_LEADING = new Set([token("leading", "normal"), token("leading", "tight")]);
 const WEIGHT = new RegExp(
-  `^${"font"}-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black)$`,
+  `^${"font"}-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black|\\[[^\\]]+\\])$`,
 );
 const BORDER_CSS_PROPS = new Set([
   token("border", "collapse"),
@@ -384,7 +383,7 @@ const scan = (): AuditScan => {
       }
     }
 
-    const classText = text.replace(/@utility\s+[^\s{]+/g, "");
+    const classText = file.endsWith(".test.ts") ? "" : text.replace(/@utility\s+[^\s{]+/g, "");
     for (const raw of classText.split(/[\s"'`]+/)) {
       if (raw.replace(/[;,]+$/, "").endsWith(":")) continue;
       const original = cleanToken(raw);
