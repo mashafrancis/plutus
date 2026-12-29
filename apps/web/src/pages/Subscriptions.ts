@@ -401,7 +401,7 @@ export const SubscriptionsPage = Html.component({
 																	]),
 																),
 															h.p
-																.class("text-muted-foreground text-sm")
+																.class("font-mono text-muted-foreground text-sm tabular-nums")
 																.children(
 																	subscription.frequency === "once"
 																		? `${formatCurrency(subscription.amount, subscription.currency)} · one-time`

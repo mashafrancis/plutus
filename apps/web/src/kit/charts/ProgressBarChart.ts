@@ -35,7 +35,7 @@ export const ProgressBarChart = <M>(h: Html.H<M>, options: ProgressBarChartOptio
 							.children(
 								h.span.class("font-medium").children(item.label),
 								h.span
-									.class("text-muted-foreground tabular-nums")
+									.class("font-mono text-muted-foreground tabular-nums")
 									.children(item.detail ?? formatPercent(percent)),
 							),
 						h.div

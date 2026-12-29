@@ -1,5 +1,5 @@
 import type { Html } from "effect/ui/html";
-import { ChartTooltip, chartContainerClass } from "./ChartTooltip";
+import { ChartTooltip, chartFigureAttrs, chartContainerClass } from "./ChartTooltip";
 import { extent, monotonePath, paletteColor, round, type Point } from "./geometry";
 
 export interface AreaSeries {
@@ -92,6 +92,7 @@ export const AreaChart = <M>(h: Html.H<M>, options: AreaChartOptions) => {
                   "text-anchor": "end",
                   fill: "var(--muted-foreground)",
                   "font-size": "11",
+                  ...chartFigureAttrs,
                 })
                 .children(format(tick)),
             ),
@@ -106,6 +107,7 @@ export const AreaChart = <M>(h: Html.H<M>, options: AreaChartOptions) => {
                     "text-anchor": "middle",
                     fill: "var(--muted-foreground)",
                     "font-size": "11",
+                    ...chartFigureAttrs,
                   })
                   .children(label)
               : null,

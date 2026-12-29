@@ -410,18 +410,18 @@ export const GoalsPage = Html.component({
 					h.div
 						.class("flex items-baseline justify-between")
 						.children(
-							h.span.class("font-bold text-xl").children(formatCurrency(goal.currentAmount, goal.currency)),
+							h.span.class("font-bold font-mono text-xl tabular-nums").children(formatCurrency(goal.currentAmount, goal.currency)),
 							h.span
-								.class("text-muted-foreground text-sm")
+								.class("font-mono text-muted-foreground text-sm tabular-nums")
 								.children(`of ${formatCurrency(goal.targetAmount, goal.currency)}`),
 						),
 					Progress(h, { value: Math.min(progress, 100), className: "mt-2" }),
 					h.div
 						.class("mt-2 flex items-center justify-between text-muted-foreground text-xs")
 						.children(
-							h.span.children(`${formatPercent(progress)} complete`),
+							h.span.class("font-mono tabular-nums").children(`${formatPercent(progress)} complete`),
 							!isCompleted && remaining > 0
-								? h.span.children(`${formatCurrency(remaining, goal.currency)} to go`)
+								? h.span.class("font-mono tabular-nums").children(`${formatCurrency(remaining, goal.currency)} to go`)
 								: null,
 							isCompleted ? Badge(h, { variant: "default" }, [goal.kind === "debt" ? "Paid off" : "Completed"]) : null,
 						),
@@ -440,7 +440,7 @@ export const GoalsPage = Html.component({
 								: null,
 							pace.monthlyNeeded !== null && pace.monthlyNeeded > 0 && !isCompleted
 								? h.span
-										.class("text-muted-foreground")
+										.class("font-mono text-muted-foreground tabular-nums")
 										.children(`≈ ${formatCurrency(pace.monthlyNeeded, goal.currency)} a month`)
 								: null,
 							goal.kind === "debt" && goal.interestRate
@@ -485,7 +485,7 @@ export const GoalsPage = Html.component({
 										.class("flex flex-wrap gap-2")
 										.children(
 											[100, 500, 1000].map((amount) =>
-												Button(h, { size: "xs", variant: "outline" }, [
+												Button(h, { size: "xs", variant: "outline", className: "font-mono tabular-nums" }, [
 													`+${formatCurrency(amount, goal.currency, { maximumFractionDigits: 0, minimumFractionDigits: 0 })}`,
 												])
 													.key(String(amount))
@@ -519,14 +519,14 @@ export const GoalsPage = Html.component({
 							h.div
 								.class("flex items-baseline gap-2")
 								.children(
-									h.span.class("font-bold text-2xl").children(formatCurrency(totalProgress, currency)),
+									h.span.class("font-bold font-mono text-2xl tabular-nums").children(formatCurrency(totalProgress, currency)),
 									h.span
-										.class("text-muted-foreground text-sm")
+										.class("font-mono text-muted-foreground text-sm tabular-nums")
 										.children(`of ${formatCurrency(totalTarget, currency)}`),
 								),
 							Progress(h, { value: overallPercent, className: "mt-2" }),
 							h.p
-								.class("mt-1 text-muted-foreground text-xs")
+								.class("mt-1 font-mono text-muted-foreground text-xs tabular-nums")
 								.children(
 									`${formatPercent(overallPercent)} complete across ${activeGoals.length} goals`,
 								),

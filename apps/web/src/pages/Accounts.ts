@@ -236,7 +236,7 @@ export const AccountsPage = Html.component({
 					}),
 				]),
 				CardContent(h, {}, [
-					h.div.class("font-bold text-2xl").children(formatCurrency(account.balance, account.currency)),
+					h.div.class("font-bold font-mono text-2xl tabular-nums").children(formatCurrency(account.balance, account.currency)),
 					h.p.class("text-muted-foreground text-xs").children(account.currency),
 				]),
 			]).key(account.id)

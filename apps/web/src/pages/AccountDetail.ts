@@ -270,11 +270,14 @@ export const AccountDetailPage = Html.component({
 											TableCell(h, { className: "text-right" }, [
 												h.span
 													.class(
-														incoming && transaction.type !== "expense"
-															? transaction.type === "income"
-																? transactionTextClass("income")
-																: "text-blue-500"
-															: transactionTextClass(transaction.type),
+														cn(
+															"font-mono tabular-nums",
+															incoming && transaction.type !== "expense"
+																? transaction.type === "income"
+																	? transactionTextClass("income")
+																	: "text-blue-500"
+																: transactionTextClass(transaction.type),
+														),
 													)
 													.children(
 														`${signPrefix(incoming ? "+" : "-")}${formatCurrency(transaction.amount, transaction.currency)}`,

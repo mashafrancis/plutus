@@ -146,13 +146,13 @@ export const importContent = <M>(h: Html.H<M>, model: DataModel, toMessage: (mes
 							.class("rounded-lg border border-border p-3")
 							.children(
 								h.p.class("text-muted-foreground text-xs").children(`Income · ${plural(income.length, "row")}`),
-								h.p.class("font-semibold text-success").children(formatCurrency(sum(income), currency)),
+								h.p.class("font-semibold font-mono text-success tabular-nums").children(formatCurrency(sum(income), currency)),
 							),
 						h.div
 							.class("rounded-lg border border-border p-3")
 							.children(
 								h.p.class("text-muted-foreground text-xs").children(`Expenses · ${plural(expenses.length, "row")}`),
-								h.p.class("font-semibold text-destructive").children(formatCurrency(sum(expenses), currency)),
+								h.p.class("font-semibold font-mono text-destructive tabular-nums").children(formatCurrency(sum(expenses), currency)),
 							),
 					),
 				model.source?.institution
@@ -218,7 +218,7 @@ export const importContent = <M>(h: Html.H<M>, model: DataModel, toMessage: (mes
 						: null,
 					model.openingBalance !== null
 						? h.p
-								.class("text-muted-foreground text-xs")
+								.class("font-mono text-muted-foreground text-xs tabular-nums")
 								.children(
 									`Sets opening balance to ${formatCurrency(model.openingBalance, currency)} if the account has no transactions yet. If it already has transactions, the opening balance is ignored.${model.closingBalance !== null ? ` The statement closes at ${formatCurrency(model.closingBalance, currency)}.` : ""}`,
 								)
@@ -272,7 +272,7 @@ export const importContent = <M>(h: Html.H<M>, model: DataModel, toMessage: (mes
 										.children(
 											h.p.class("truncate text-sm font-medium").attrs({ title: group.note }).children(group.note),
 											h.p
-												.class("text-muted-foreground text-xs")
+												.class("font-mono text-muted-foreground text-xs tabular-nums")
 												.children(`${plural(group.count, "row")} · ${formatCurrency(group.total, currency)}`),
 										),
 									Input(h, {
@@ -355,7 +355,7 @@ export const importContent = <M>(h: Html.H<M>, model: DataModel, toMessage: (mes
 						),
 						result.accountCreated
 							? h.li.children(`Account "${result.accountName}" created`)
-							: h.li.children(
+							: h.li.class("font-mono tabular-nums").children(
 									`Imported into "${result.accountName}", balance now ${formatCurrency(
 										result.balance,
 										model.importAccounts.find((item) => item.id === result.accountId)?.currency ??

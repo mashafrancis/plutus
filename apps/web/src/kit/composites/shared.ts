@@ -60,10 +60,10 @@ export const StatCard = <M>(h: Html.H<M>, options: StatCardOptions<M>) =>
 			options.icon ?? null,
 		]),
 		CardContent(h, {}, [
-			h.div.class(cn("font-bold text-2xl", options.valueClassName)).children(options.value),
+			h.div.class(cn("font-mono font-bold text-2xl tabular-nums", options.valueClassName)).children(options.value),
 			options.extra ?? null,
 			options.caption
-				? h.p.class(cn("text-muted-foreground text-xs", options.captionClassName)).children(options.caption)
+				? h.p.class(cn("text-muted-foreground text-xs", /[$€£¥%]|[+-]?\d+[.,]\d+/.test(options.caption) && "font-mono tabular-nums", options.captionClassName)).children(options.caption)
 				: null,
 		]),
 	])

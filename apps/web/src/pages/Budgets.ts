@@ -364,12 +364,12 @@ export const BudgetsPage = Html.component({
 
 		const summaryLines = (status: BudgetStatus): View.Content<Message>[] => [
 			h.div.class("flex items-baseline justify-between gap-2").children(
-				h.span.class("font-semibold text-lg tabular-nums").children(
+				h.span.class("font-semibold text-lg font-mono tabular-nums").children(
 					status.remaining >= 0 ? `${fmt(status.remaining)} left` : `${fmt(Math.abs(status.remaining))} over`,
 				),
 				h.span.class(cn("font-medium text-xs", statusClass[status.status])).children(statusLabel[status.status]),
 			),
-			h.p.class("text-muted-foreground text-xs").children(
+			h.p.class("font-mono text-muted-foreground text-xs tabular-nums").children(
 				`${fmt(status.spent)} of ${fmt(status.limit)} ${periodWord[status.budget.period]}${status.carryIn ? ` · ${status.carryIn >= 0 ? "+" : "−"}${fmt(Math.abs(status.carryIn))} rolled over` : ""}`,
 			),
 		]
@@ -403,7 +403,7 @@ export const BudgetsPage = Html.component({
 					),
 					bar(status, safeColor(status.category?.color)),
 					...summaryLines(status),
-					h.p.class("text-muted-foreground text-xs").children(
+					h.p.class("font-mono text-muted-foreground text-xs tabular-nums").children(
 						`≈ ${fmt(status.dailyAllowance)} a day · forecast ${fmt(status.forecast)} · ${status.daysLeft} day${status.daysLeft === 1 ? "" : "s"} to go`,
 					),
 				]),
@@ -508,8 +508,8 @@ export const BudgetsPage = Html.component({
 					h.div.class("flex flex-col gap-4").children(
 						h.div.class("flex items-center justify-between").children(
 							h.div.children(
-								h.p.class("font-bold text-2xl tabular-nums").children(fmt(detail.spent)),
-								h.p.class("text-muted-foreground text-sm").children(`of ${fmt(detail.limit)} · ${rangeLabel(detail.periodStart, detail.periodEnd)}`),
+								h.p.class("font-bold text-2xl font-mono tabular-nums").children(fmt(detail.spent)),
+								h.p.class("font-mono text-muted-foreground text-sm tabular-nums").children(`of ${fmt(detail.limit)} · ${rangeLabel(detail.periodStart, detail.periodEnd)}`),
 							),
 							h.span.class(cn("font-medium text-sm", statusClass[detail.status])).children(statusLabel[detail.status]),
 						),
@@ -522,7 +522,7 @@ export const BudgetsPage = Html.component({
 							].map(([label, value]) =>
 								h.div.key(label).class("rounded-lg bg-muted p-2").children(
 									h.p.class("text-muted-foreground text-xs").children(label ?? ""),
-									h.p.class("font-medium text-sm tabular-nums").children(value ?? ""),
+									h.p.class("font-medium text-sm font-mono tabular-nums").children(value ?? ""),
 								),
 							),
 						),
@@ -561,7 +561,7 @@ export const BudgetsPage = Html.component({
 												.children(
 													h.span.children(rangeLabel(item.start, item.end)),
 													h.span
-														.class(cn("tabular-nums", item.over && "text-red-600"))
+														.class(cn("font-mono tabular-nums", item.over && "text-red-600"))
 														.children(`${fmt(item.spent)} of ${fmt(item.limit)}`),
 												),
 										),
@@ -638,7 +638,7 @@ export const BudgetsPage = Html.component({
 									),
 									h.div.class("flex flex-col gap-3").children(
 										...summaryLines(overall),
-										h.p.class("text-muted-foreground text-sm").children(
+										h.p.class("font-mono text-muted-foreground text-sm tabular-nums").children(
 											`≈ ${fmt(overall.dailyAllowance)} a day · forecast ${fmt(overall.forecast)}`,
 										),
 										categoryBudgets.length > 0

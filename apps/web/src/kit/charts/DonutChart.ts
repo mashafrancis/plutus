@@ -1,5 +1,5 @@
 import type { Html } from "effect/ui/html"
-import { ChartTooltip, chartContainerClass } from "./ChartTooltip"
+import { ChartTooltip, chartFigureAttrs, chartContainerClass } from "./ChartTooltip"
 import { arcPath, paletteColor, polar, round } from "./geometry"
 
 export interface DonutSlice {
@@ -86,6 +86,7 @@ export const DonutChart = <M>(h: Html.H<M>, options: DonutChartOptions) => {
 									"text-anchor": "middle",
 									fill: "var(--foreground)",
 									"font-size": "16",
+									...chartFigureAttrs,
 									"font-weight": "600",
 								})
 								.children(options.centerValue)
@@ -98,6 +99,7 @@ export const DonutChart = <M>(h: Html.H<M>, options: DonutChartOptions) => {
 									"text-anchor": "middle",
 									fill: "var(--muted-foreground)",
 									"font-size": "11",
+									...chartFigureAttrs,
 								})
 								.children(options.centerLabel)
 						: null,

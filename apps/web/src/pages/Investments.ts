@@ -240,7 +240,7 @@ export const InvestmentsPage = Html.component({
 						value: `${isPositive ? "+" : ""}${formatCurrency(total.gainLoss, currency)}`,
 						valueClassName: isPositive ? "text-chart-2" : "text-destructive",
 						caption: `${isPositive ? "+" : ""}${formatPercent(total.gainLossPercent)}`,
-						captionClassName: isPositive ? "text-chart-2" : "text-destructive",
+						captionClassName: cn("font-mono tabular-nums", isPositive ? "text-chart-2" : "text-destructive"),
 					}),
 					StatCard(h, {
 						title: "Holdings",
@@ -355,7 +355,7 @@ export const InvestmentsPage = Html.component({
 																	]),
 																),
 															h.p
-																.class("text-muted-foreground text-sm")
+																.class("font-mono text-muted-foreground text-sm tabular-nums")
 																.children(formatCurrency(value, investment.currency)),
 														),
 													),
@@ -367,13 +367,13 @@ export const InvestmentsPage = Html.component({
 															.children(
 																h.p
 																	.class(
-																		cn("font-medium", positive ? "text-chart-2" : "text-destructive"),
+																		cn("font-medium font-mono tabular-nums", positive ? "text-chart-2" : "text-destructive"),
 																	)
 																	.children(
 																		`${positive ? "+" : ""}${formatCurrency(gain, investment.currency)}`,
 																	),
 																h.p
-																	.class(cn("text-sm", positive ? "text-chart-2" : "text-destructive"))
+																	.class(cn("font-mono text-sm tabular-nums", positive ? "text-chart-2" : "text-destructive"))
 																	.children(`${positive ? "+" : ""}${formatPercent(gainPercent)}`),
 															),
 														MenuView(h, {
