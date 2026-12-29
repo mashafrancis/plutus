@@ -167,10 +167,10 @@
         }
       },
       "fontWeights": {
-        "totalHits": 9,
+        "totalHits": 10,
         "uniqueTokens": 1,
         "tokens": {
-          "#font-medium": 9
+          "#font-medium": 10
         }
       },
       "leading": {
@@ -236,9 +236,9 @@
     }
   },
   "bundle": {
-    "cssBytes": 62354,
-    "jsBytes": 2937137,
-    "jsGzipBytes": 896476,
+    "cssBytes": 62396,
+    "jsBytes": 2937159,
+    "jsGzipBytes": 896506,
     "fontBytes": 196564
   }
 }

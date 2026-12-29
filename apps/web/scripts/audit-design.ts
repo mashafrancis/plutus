@@ -408,9 +408,10 @@ const scan = (): AuditScan => {
       if (isBorderLike(utility)) bump(borderLike, utility);
       if (isRingAsBorder(utility, original)) bump(ringAsBorder, utility);
       if (utility === ROUNDED || utility.startsWith(`${ROUNDED}-`)) bump(radius, utility);
-      if (TEXT_SIZE.test(utility)) {
-        bump(textSizes, utility);
-        if (!ALLOWED_TEXT_SIZES.has(utility) || utility.includes("[")) {
+      const sizeUtility = utility.replace(/\/[^/]+$/, "");
+      if (TEXT_SIZE.test(sizeUtility) || /^text-\[(?:length:|calc\(|min\(|max\(|clamp\()/.test(sizeUtility)) {
+        bump(textSizes, sizeUtility);
+        if (!ALLOWED_TEXT_SIZES.has(sizeUtility) || sizeUtility.includes("[")) {
           typeRampMisses.push(`${file} size ${utility}`);
         }
       }
