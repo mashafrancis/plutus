@@ -1,7 +1,7 @@
 {
   "scan": {
     "padding": {
-      "totalHits": 158,
+      "totalHits": 160,
       "uniqueTokens": 30,
       "tokens": {
         "#p-0": 3,
@@ -24,10 +24,10 @@
         "#px-2": 12,
         "#px-2.5": 11,
         "#px-3": 7,
-        "#px-4": 13,
+        "#px-4": 14,
         "#px-6": 6,
         "#py-0.5": 2,
-        "#py-1": 12,
+        "#py-1": 13,
         "#py-16": 1,
         "#py-2": 9,
         "#py-24": 1,
@@ -38,7 +38,7 @@
       "arbitraryValues": 0
     },
     "margin": {
-      "totalHits": 58,
+      "totalHits": 57,
       "uniqueTokens": 20,
       "tokens": {
         "#mb-1": 2,
@@ -59,7 +59,7 @@
         "#mt-8": 2,
         "#mt-auto": 1,
         "#mx-2": 1,
-        "#mx-auto": 8,
+        "#mx-auto": 7,
         "#my-1": 1
       }
     },
@@ -70,9 +70,9 @@
         "#gap-0": 1,
         "#gap-0.5": 1,
         "#gap-1": 28,
-        "#gap-1.5": 12,
+        "#gap-1.5": 11,
         "#gap-16": 1,
-        "#gap-2": 69,
+        "#gap-2": 70,
         "#gap-2.5": 1,
         "#gap-3": 40,
         "#gap-4": 76,
@@ -101,13 +101,14 @@
     },
     "borders": {
       "borderLike": {
-        "totalHits": 112,
-        "uniqueTokens": 18,
+        "totalHits": 116,
+        "uniqueTokens": 19,
         "tokens": {
           "#border": 34,
           "#border-0": 10,
-          "#border-2": 3,
+          "#border-2": 5,
           "#border-b": 15,
+          "#border-background": 2,
           "#border-border": 21,
           "#border-dashed": 2,
           "#border-destructive": 2,
@@ -131,20 +132,19 @@
       }
     },
     "radius": {
-      "totalHits": 102,
-      "uniqueTokens": 11,
+      "totalHits": 103,
+      "uniqueTokens": 10,
       "tokens": {
         "#rounded-[4px]": 1,
         "#rounded-[inherit]": 1,
         "#rounded-[min(var(--radius-md),10px)]": 2,
         "#rounded-[min(var(--radius-md),12px)]": 2,
         "#rounded-b-xl": 2,
-        "#rounded-full": 44,
-        "#rounded-lg": 24,
+        "#rounded-full": 46,
+        "#rounded-lg": 23,
         "#rounded-md": 19,
-        "#rounded-sm": 1,
         "#rounded-t-xl": 1,
-        "#rounded-xl": 5
+        "#rounded-xl": 6
       },
       "arbitraryValues": 6
     },
@@ -153,24 +153,24 @@
       "fontSans": "\"Geist Sans\", \"Geist Sans Fallback\", ui-sans-serif, system-ui, sans-serif",
       "fontMono": "\"OpenMono\", \"OpenMono Fallback\", ui-monospace, \"SF Mono\", monospace",
       "textSizes": {
-        "totalHits": 245,
+        "totalHits": 255,
         "uniqueTokens": 8,
         "tokens": {
           "#text-body": 5,
           "#text-caption": 3,
-          "#text-kpi": 15,
+          "#text-kpi": 17,
           "#text-lg": 3,
           "#text-page": 8,
-          "#text-sm": 140,
-          "#text-title": 21,
-          "#text-xs": 50
+          "#text-sm": 144,
+          "#text-title": 20,
+          "#text-xs": 55
         }
       },
       "fontWeights": {
-        "totalHits": 10,
+        "totalHits": 12,
         "uniqueTokens": 1,
         "tokens": {
-          "#font-medium": 10
+          "#font-medium": 12
         }
       },
       "leading": {
@@ -185,10 +185,10 @@
         "uniqueTokens": 0,
         "tokens": {}
       },
-      "tabularNumsHits": 29,
-      "moneyAmountSites": 94,
+      "tabularNumsHits": 32,
+      "moneyAmountSites": 99,
       "amountSitesMissingFigures": 0,
-      "formatCurrencyCalls": 51,
+      "formatCurrencyCalls": 56,
       "fmtCalls": 43
     },
     "icons": {
@@ -236,9 +236,9 @@
     }
   },
   "bundle": {
-    "cssBytes": 62396,
-    "jsBytes": 2937160,
-    "jsGzipBytes": 896504,
+    "cssBytes": 66496,
+    "jsBytes": 3011978,
+    "jsGzipBytes": 920514,
     "fontBytes": 196564
   }
 }

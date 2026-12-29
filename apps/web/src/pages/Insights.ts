@@ -16,9 +16,12 @@ import { cn } from "../kit/cn"
 import { figureContent } from "../kit/figures"
 import { formatCurrency, formatDate } from "../kit/format"
 import { Icon } from "../kit/Icon"
-import { AreaChart } from "../kit/charts/AreaChart"
-import { BarChart } from "../kit/charts/BarChart"
-import { RingChart } from "../kit/charts/RingChart"
+import { AreaChart, Area, Line } from "../kit/charts/AreaChart"
+import { BarChart, Bar } from "../kit/charts/BarChart"
+import { ChartTooltip } from "../kit/charts/ChartTooltip"
+import { Grid } from "../kit/charts/Grid"
+import { RingChart, Ring, RingCenter } from "../kit/charts/RingChart"
+import { BarXAxis, XAxis, YAxis } from "../kit/charts/axes"
 import { ShareBar } from "../kit/charts/ShareBar"
 import { Button } from "../kit/primitives/Button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../kit/primitives/Card"
@@ -394,12 +397,17 @@ export const InsightsPage = Html.component({
 							RingChart(h, {
 								arc: 0.7,
 								size: 180,
-								thickness: 16,
-								rings: [{ key: "share", label: "Top category", value: result.categories[0]?.percentage ?? 0, max: 100, color: result.categories[0]?.color }],
-								centerValue: result.categories[0] ? `${Math.round(result.categories[0].percentage)}%` : "0%",
-								centerLabel: result.categories[0]?.name ?? "No spending",
+								strokeWidth: 16,
+								data: [{ label: "Top category", value: result.categories[0]?.percentage ?? 0, maxValue: 100, color: result.categories[0]?.color }],
 								formatValue: (value) => `${value.toFixed(0)}%`,
 								label: "Share of the top category",
+								children: [
+									Ring({ index: 0, color: result.categories[0]?.color }),
+									RingCenter({
+										value: result.categories[0] ? `${Math.round(result.categories[0].percentage)}%` : "0%",
+										label: result.categories[0]?.name ?? "No spending",
+									}),
+								],
 							}),
 						),
 						result.categories.length === 0
@@ -431,14 +439,19 @@ export const InsightsPage = Html.component({
 							changePill(h, selectedCategory.changePercent, result.previousPeriod.title, result.view !== "income"),
 						),
 						BarChart(h, {
-							labels: selectedCategory.buckets.map((item) => item.label),
-							series: [{ key: "amount", label: selectedCategory.name, color: selectedCategory.color, values: selectedCategory.buckets.map((item) => item.value) }],
+							data: selectedCategory.buckets.map((item) => ({ name: item.label, amount: item.value })),
+							children: [
+								Grid(),
+								Bar({ dataKey: "amount", fill: selectedCategory.color }),
+								BarXAxis(),
+								YAxis({ formatValue: fmt }),
+								ChartTooltip.child({ formatValue: fmt, showCrosshair: false, showDatePill: false }),
+							],
 							referenceLine: {
 								value:
 									selectedCategory.amount /
 									Math.max(1, selectedCategory.buckets.filter((item) => item.start <= localToday()).length),
 							},
-							formatValue: fmt,
 							height: 200,
 							label: `${selectedCategory.name} over ${result.period.title}`,
 						}),
@@ -461,10 +474,15 @@ export const InsightsPage = Html.component({
 							RingChart(h, {
 								arc: 0.7,
 								size: 180,
-								thickness: 16,
-								rings: [{ key: "account", label: "Top account", value: result.byAccount[0]?.percentage ?? 0, max: 100, color: "var(--muted-foreground)" }],
-								centerValue: result.byAccount[0] ? `${Math.round(result.byAccount[0].percentage)}%` : "0%",
-								centerLabel: result.byAccount[0]?.name ?? "No data",
+								strokeWidth: 16,
+								data: [{ label: "Top account", value: result.byAccount[0]?.percentage ?? 0, maxValue: 100, color: "var(--muted-foreground)" }],
+								children: [
+									Ring({ index: 0, color: "var(--muted-foreground)" }),
+									RingCenter({
+										value: result.byAccount[0] ? `${Math.round(result.byAccount[0].percentage)}%` : "0%",
+										label: result.byAccount[0]?.name ?? "No data",
+									}),
+								],
 							}),
 						),
 						h.div.class("flex flex-col").children(
@@ -534,12 +552,19 @@ export const InsightsPage = Html.component({
 				case "cashflow":
 					return h.div.class("flex flex-col gap-3").children(
 						BarChart(h, {
-							labels: data.cashflow.map((point) => point.label.split(" ")[0] ?? point.label),
-							series: [
-								{ key: "income", label: "Income", color: "var(--chart-2)", values: data.cashflow.map((point) => point.income) },
-								{ key: "spent", label: "Spending", color: "var(--destructive)", values: data.cashflow.map((point) => point.spent) },
+							data: data.cashflow.map((point) => ({
+								name: point.label.split(" ")[0] ?? point.label,
+								income: point.income,
+								spent: point.spent,
+							})),
+							children: [
+								Grid(),
+								Bar({ dataKey: "income", fill: "var(--chart-2)" }),
+								Bar({ dataKey: "spent", fill: "var(--destructive)" }),
+								BarXAxis(),
+								YAxis({ formatValue: fmt }),
+								ChartTooltip.child({ formatValue: fmt, showCrosshair: false, showDatePill: false }),
 							],
-							formatValue: fmt,
 							height: 220,
 							label: "Income against spending over the last 12 periods",
 						}),
@@ -687,24 +712,26 @@ export const InsightsPage = Html.component({
 				CardContent(h, {}, [
 					AreaChart(h, {
 						id: "insights-net-worth",
-						labels: result.netWorth.series.map((_, index) =>
-							index === 0 ? formatDate(`${result.period.start}T12:00:00Z`) : index === result.netWorth.series.length - 1 ? "Now" : "",
-						),
-						series: [
-							{ key: "current", label: result.period.title, color: "var(--chart-1)", values: result.netWorth.series },
+						data: result.netWorth.series.map((value, index) => ({
+							date:
+								index === 0
+									? formatDate(`${result.period.start}T12:00:00Z`)
+									: index === result.netWorth.series.length - 1
+										? "Now"
+										: "",
+							current: value,
+							previous: result.netWorth.previousSeries[index] ?? 0,
+						})),
+						children: [
+							Grid(),
+							Area({ dataKey: "current", fill: "var(--chart-1)" }),
 							...(result.period.kind === "custom"
 								? []
-								: [
-										{
-											key: "previous",
-											label: result.previousPeriod.title,
-											color: "var(--muted-foreground)",
-											values: result.netWorth.previousSeries,
-											dashed: true,
-										},
-									]),
+								: [Line({ dataKey: "previous", stroke: "var(--muted-foreground)", dashFromIndex: 0 })]),
+							XAxis(),
+							YAxis({ formatValue: fmt }),
+							ChartTooltip.child({ formatValue: fmt }),
 						],
-						formatValue: fmt,
 						height: 200,
 						label: "Balance over the period compared with the previous period",
 					}),
@@ -738,38 +765,36 @@ export const InsightsPage = Html.component({
 				CardContent(h, {}, [
 					result.view === "transfer"
 						? BarChart(h, {
-								labels: result.transfers.buckets.map((item) => item.label),
-								series: [
-									{
-										key: "in",
-										label: "In",
-										color: "var(--chart-2)",
-										values: result.transfers.buckets.map((item) => (model.accountId ? item.incoming : item.outgoing)),
-									},
-									{
-										key: "out",
-										label: "Out",
-										color: "var(--chart-4)",
-										below: true,
-										values: result.transfers.buckets.map((item) => item.outgoing),
-									},
+								data: result.transfers.buckets.map((item) => ({
+									name: item.label,
+									in: model.accountId ? item.incoming : item.outgoing,
+									out: -Math.abs(item.outgoing),
+								})),
+								children: [
+									Grid({ highlightRowValues: [0] }),
+									Bar({ dataKey: "in", fill: "var(--chart-2)" }),
+									Bar({ dataKey: "out", fill: "var(--chart-4)" }),
+									BarXAxis(),
+									YAxis({ formatValue: fmt }),
+									ChartTooltip.child({ formatValue: fmt, showCrosshair: false, showDatePill: false }),
 								],
-								formatValue: fmt,
 								label: "Transfers in and out",
 							})
 						: BarChart(h, {
-								labels: result.buckets.map((item) => item.label),
-								series: [
-									{
-										key: "value",
-										label: viewLabel,
-										color: result.view === "income" ? "var(--chart-2)" : "var(--chart-1)",
-										values: result.buckets.map((item) => item.value),
-									},
+								data: result.buckets.map((item) => ({ name: item.label, value: item.value })),
+								children: [
+									Grid(),
+									Bar({
+										dataKey: "value",
+										fill: result.view === "income" ? "var(--chart-2)" : "var(--chart-1)",
+										showValue: result.period.kind === "month",
+										valueLabelFormatter: fmt,
+									}),
+									BarXAxis(),
+									YAxis({ formatValue: fmt }),
+									ChartTooltip.child({ formatValue: fmt, showCrosshair: false, showDatePill: false }),
 								],
 								referenceLine: { value: result.average, label: `Average ${fmt(result.average)}` },
-								showValues: result.period.kind === "month",
-								formatValue: fmt,
 								onBarClick: (index) => Message.OpenBucket({ index }),
 								label: `${viewLabel} by period. Select a bar to see its transactions.`,
 							}),
@@ -887,12 +912,14 @@ export const InsightsPage = Html.component({
 				),
 				cardButton(h, { title: "Cash flow", description: "Income against spending, last 12 periods", sheet: "cashflow" }, [
 					BarChart(h, {
-						labels: data.cashflow.map(() => ""),
-						series: [
-							{ key: "income", label: "Income", color: "var(--chart-2)", values: data.cashflow.map((point) => point.income) },
-							{ key: "spent", label: "Spending", color: "var(--destructive)", values: data.cashflow.map((point) => point.spent) },
+						data: data.cashflow.map((point) => ({ name: "", income: point.income, spent: point.spent })),
+						children: [
+							Grid(),
+							Bar({ dataKey: "income", fill: "var(--chart-2)" }),
+							Bar({ dataKey: "spent", fill: "var(--destructive)" }),
+							YAxis({ formatValue: fmt }),
+							ChartTooltip.child({ formatValue: fmt, showCrosshair: false, showDatePill: false }),
 						],
-						formatValue: fmt,
 						height: 120,
 						label: "Cash flow over the last 12 periods",
 					}),

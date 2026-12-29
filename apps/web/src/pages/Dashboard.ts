@@ -22,8 +22,11 @@ import { cn } from "../kit/cn";
 import { formatCurrency, formatDate, formatPercent, signPrefix, todayInput } from "../kit/format";
 import { Icon } from "../kit/Icon";
 import { Logo } from "../kit/Logo";
-import { BarChart } from "../kit/charts/BarChart";
-import { DonutChart } from "../kit/charts/DonutChart";
+import { BarChart, Bar } from "../kit/charts/BarChart";
+import { ChartTooltip } from "../kit/charts/ChartTooltip";
+import { Grid } from "../kit/charts/Grid";
+import { PieChart, PieCenter, PieSlice } from "../kit/charts/PieChart";
+import { BarXAxis, YAxis } from "../kit/charts/axes";
 import { Button } from "../kit/primitives/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../kit/primitives/Card";
 import { NativeSelect } from "../kit/primitives/Controls";
@@ -958,19 +961,23 @@ export const DashboardPage = Html.component({
               spending.length > 0
                 ? h.div.class("flex flex-col gap-4").children(
                     h.div.class("flex h-[200px] items-center justify-center").children(
-                      DonutChart(h, {
-                        slices: spending.map((item) => ({
-                          key: item.categoryId,
+                      PieChart(h, {
+                        data: spending.map((item) => ({
                           label: item.categoryName,
                           value: item.amount,
                           color: safeColor(item.categoryColor),
                         })),
                         size: 200,
                         innerRadius: 60,
-                        outerRadius: 80,
-                        paddingAngle: 2,
                         formatValue: (value) => formatCurrency(value, currency),
                         label: "Spending by category",
+                        children: [
+                          ...spending.map((_, index) => PieSlice({ index })),
+                          PieCenter({
+                            defaultLabel: "Spent",
+                            formatValue: (value) => formatCurrency(value, currency),
+                          }),
+                        ],
                       }),
                     ),
                     h.div.class("flex flex-col gap-2").children(
@@ -1154,23 +1161,24 @@ export const DashboardPage = Html.component({
           CardContent(h, {}, [
             charts.cashflow.length > 0
               ? BarChart(h, {
-                  labels: charts.cashflow.map((period) => formatDate(period.period)),
-                  series: [
-                    {
-                      key: "income",
-                      label: "Income",
-                      color: "var(--chart-positive)",
-                      values: charts.cashflow.map((period) => period.income),
-                    },
-                    {
-                      key: "expenses",
-                      label: "Expenses",
-                      color: "var(--chart-negative)",
-                      values: charts.cashflow.map((period) => period.expenses),
-                    },
+                  data: charts.cashflow.map((period) => ({
+                    name: formatDate(period.period),
+                    income: period.income,
+                    expenses: period.expenses,
+                  })),
+                  children: [
+                    Grid(),
+                    Bar({ dataKey: "income", fill: "var(--chart-positive)" }),
+                    Bar({ dataKey: "expenses", fill: "var(--chart-negative)" }),
+                    BarXAxis(),
+                    YAxis({ formatValue: (value) => formatCurrency(value, currency) }),
+                    ChartTooltip.child({
+                      formatValue: (value) => formatCurrency(value, currency),
+                      showCrosshair: false,
+                      showDatePill: false,
+                    }),
                   ],
                   height: 240,
-                  formatValue: (value) => formatCurrency(value, currency),
                   label: "Income and expenses over time",
                 })
               : h.div

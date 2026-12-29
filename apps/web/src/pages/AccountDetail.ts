@@ -13,7 +13,10 @@ import {
 import { cn } from "../kit/cn"
 import { formatCurrency, formatDate, signPrefix } from "../kit/format"
 import { Icon } from "../kit/Icon"
-import { AreaChart } from "../kit/charts/AreaChart"
+import { AreaChart, Area } from "../kit/charts/AreaChart"
+import { ChartTooltip } from "../kit/charts/ChartTooltip"
+import { Grid } from "../kit/charts/Grid"
+import { XAxis, YAxis } from "../kit/charts/axes"
 import { Badge } from "../kit/primitives/Badge"
 import { LinkButton } from "../kit/primitives/Button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../kit/primitives/Card"
@@ -197,17 +200,20 @@ export const AccountDetailPage = Html.component({
 					history.length > 0
 						? AreaChart(h, {
 								id: `account-history-${account.id}`,
-								labels: history.map((transaction) => formatDate(transaction.date)),
-								series: [
-									{
-										key: "balance",
-										label: "Balance",
-										color: "var(--chart-1)",
-										values: historyBalances,
-									},
+								data: history.map((transaction, index) => ({
+									date: formatDate(transaction.date),
+									balance: historyBalances[index] ?? 0,
+								})),
+								children: [
+									Grid(),
+									Area({ dataKey: "balance", fill: "var(--chart-1)" }),
+									XAxis(),
+									YAxis({ formatValue: (value) => formatCurrency(value, account.currency) }),
+									ChartTooltip.child({
+										formatValue: (value) => formatCurrency(value, account.currency),
+									}),
 								],
 								height: 220,
-								formatValue: (value) => formatCurrency(value, account.currency),
 								label: `Balance history for ${account.name}`,
 							})
 						: h.div

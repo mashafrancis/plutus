@@ -1,0 +1,26 @@
+import { describe, expect, it } from "vitest";
+import { areaPath, linePath, pieArcs, resolveTimeSeriesYDomain, arcPath } from "./geometry";
+
+describe("chart geometry", () => {
+  it("anchors a non-negative series at zero and pads the top by 10%", () => {
+    expect(resolveTimeSeriesYDomain([10, 20, 40])).toEqual([0, 44]);
+  });
+
+  it("builds a monotone line and a closed area from d3-shape", () => {
+    const points = [
+      { x: 0, y: 10 },
+      { x: 10, y: 4 },
+      { x: 20, y: 8 },
+    ];
+    expect(linePath(points).startsWith("M")).toBe(true);
+    expect(areaPath(points, 20).includes("Z")).toBe(true);
+  });
+
+  it("lays pie slices with d3-shape and draws an annular arc", () => {
+    const arcs = pieArcs([1, 1]);
+    expect(arcs).toHaveLength(2);
+    expect(
+      arcPath(20, 40, arcs[0]?.startAngle ?? 0, arcs[0]?.endAngle ?? 0).length,
+    ).toBeGreaterThan(0);
+  });
+});

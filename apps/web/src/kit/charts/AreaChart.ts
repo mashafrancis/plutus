@@ -1,181 +1,537 @@
 import type { Html } from "effect/ui/html";
-import { ChartTooltip, chartFigureAttrs, chartContainerClass } from "./ChartTooltip";
-import { extent, monotonePath, paletteColor, round, type Point } from "./geometry";
+import { curveMonotoneX, curveNatural } from "d3-shape";
+import { Grid, type GridChild } from "./Grid";
+import {
+  ChartTooltip,
+  DatePill,
+  chartContainerClass,
+  type ChartTooltipChild,
+} from "./ChartTooltip";
+import { XAxis, YAxis, pickTickIndexes, type XAxisChild, type YAxisChild } from "./axes";
+import {
+  defaultGrid,
+  findChild,
+  findChildren,
+  renderGrid,
+  renderYAxisLabels,
+  seriesValues,
+} from "./cartesian";
+import {
+  chartCssVars,
+  chartLabelClass,
+  readLabel,
+  readNumber,
+  resolveMargin,
+  type ChartDatum,
+  type Margin,
+} from "./chart-context";
+import {
+  ChartSizeMount,
+  cachedChartSize,
+  registerChartPainter,
+  type ChartSize,
+} from "./chart-size";
+import {
+  areaPath,
+  linePath,
+  linearScale,
+  parseChartDate,
+  resolveTimeSeriesYDomain,
+  round,
+  shortDateLabel,
+  timeScale,
+  pointScale,
+  type Point,
+} from "./geometry";
 
-export interface AreaSeries {
-  readonly key: string;
-  readonly label: string;
-  readonly color?: string;
-  readonly values: ReadonlyArray<number>;
-  /** Draws the series as a dashed line without a fill, for comparison with an earlier period. */
-  readonly dashed?: boolean;
+export interface AreaOptions {
+  readonly dataKey: string;
+  readonly label?: string;
+  readonly fill?: string;
+  readonly fillOpacity?: number;
+  readonly stroke?: string;
+  readonly strokeWidth?: number;
+  readonly curve?: "monotone" | "natural";
+  readonly showLine?: boolean;
+  readonly gradientToOpacity?: number;
+  readonly dashFromIndex?: number;
+  readonly dashArray?: string;
 }
+
+export interface AreaChild extends AreaOptions {
+  readonly _tag: "Area";
+}
+
+export const Area = (options: AreaOptions): AreaChild => ({
+  _tag: "Area",
+  fill: options.fill ?? chartCssVars.linePrimary,
+  fillOpacity: options.fillOpacity ?? 0.4,
+  stroke: options.stroke,
+  strokeWidth: options.strokeWidth ?? 2,
+  curve: options.curve ?? "monotone",
+  showLine: options.showLine ?? true,
+  gradientToOpacity: options.gradientToOpacity ?? 0,
+  dashFromIndex: options.dashFromIndex,
+  dashArray: options.dashArray ?? "6,4",
+  dataKey: options.dataKey,
+  label: options.label,
+});
+
+export interface LineOptions {
+  readonly dataKey: string;
+  readonly label?: string;
+  readonly stroke?: string;
+  readonly strokeWidth?: number;
+  readonly curve?: "monotone" | "natural";
+  readonly fadeEdges?: boolean;
+  readonly dashFromIndex?: number;
+  readonly dashArray?: string;
+}
+
+export interface LineChild extends LineOptions {
+  readonly _tag: "Line";
+}
+
+export const Line = (options: LineOptions): LineChild => ({
+  _tag: "Line",
+  stroke: options.stroke ?? chartCssVars.lineSecondary,
+  strokeWidth: options.strokeWidth ?? 2.5,
+  curve: options.curve ?? "natural",
+  fadeEdges: options.fadeEdges ?? true,
+  dashFromIndex: options.dashFromIndex,
+  dashArray: options.dashArray ?? "6,4",
+  dataKey: options.dataKey,
+  label: options.label,
+});
+
+export type AreaChartChild =
+  | GridChild
+  | AreaChild
+  | LineChild
+  | XAxisChild
+  | YAxisChild
+  | ChartTooltipChild;
 
 export interface AreaChartOptions {
-  readonly id: string;
-  readonly labels: ReadonlyArray<string>;
-  readonly series: ReadonlyArray<AreaSeries>;
+  readonly id?: string;
+  readonly data?: ReadonlyArray<ChartDatum>;
+  readonly xDataKey?: string;
+  readonly margin?: Partial<Margin>;
+  readonly animationDuration?: number;
+  readonly aspectRatio?: string;
   readonly height?: number;
-  readonly formatValue?: (value: number) => string;
+  readonly width?: number;
+  readonly children?: ReadonlyArray<AreaChartChild>;
   readonly label?: string;
+  readonly formatValue?: (value: number) => string;
 }
 
-const WIDTH = 600;
+const splitDash = (
+  points: Point[],
+  dashFromIndex: number | undefined,
+): { solid: Point[]; dashed: Point[] } => {
+  if (dashFromIndex === undefined || dashFromIndex <= 0) return { solid: points, dashed: [] };
+  if (dashFromIndex >= points.length) return { solid: points, dashed: [] };
+  return { solid: points.slice(0, dashFromIndex + 1), dashed: points.slice(dashFromIndex) };
+};
+
+const layoutArea = (options: AreaChartOptions, size: ChartSize) => {
+  const data = options.data ?? [];
+  const children = options.children ?? [Grid(), XAxis(), YAxis(), ChartTooltip.child()];
+  const xDataKey = options.xDataKey ?? "date";
+  const margin = resolveMargin(options.margin);
+  const width = size.width;
+  const height = size.height;
+  const innerWidth = Math.max(0, width - margin.left - margin.right);
+  const innerHeight = Math.max(0, height - margin.top - margin.bottom);
+  const areas = findChildren<AreaChild>(children, "Area");
+  const lines = findChildren<LineChild>(children, "Line");
+  const keys = [...areas.map((area) => area.dataKey), ...lines.map((line) => line.dataKey)];
+  const yDomain = resolveTimeSeriesYDomain(seriesValues(data, keys));
+  const yScale = linearScale(yDomain, [innerHeight, 0]);
+  const labels = data.map((row) => readLabel(row, xDataKey));
+  const dates = data.map((row) => parseChartDate(row[xDataKey]));
+  const useTime = dates.every((date) => date !== null) && dates.length > 0;
+  const xAt = (index: number): number => {
+    if (useTime) {
+      const first = dates[0];
+      const last = dates[dates.length - 1];
+      if (!first || !last) return 0;
+      return timeScale([first, last], [0, innerWidth])(dates[index] ?? first);
+    }
+    return pointScale(labels, [0, innerWidth])(labels[index] ?? "") ?? 0;
+  };
+  const pointsFor = (key: string): Point[] =>
+    data.map((row, index) => ({ x: xAt(index), y: yScale(readNumber(row, key)) }));
+  return {
+    data,
+    children,
+    margin,
+    width,
+    height,
+    innerWidth,
+    innerHeight,
+    areas,
+    lines,
+    keys,
+    yScale,
+    labels,
+    useTime,
+    xAt,
+    pointsFor,
+    xDataKey,
+    grid: findChild<GridChild>(children, "Grid") ?? defaultGrid(),
+    xAxis: findChild<XAxisChild>(children, "XAxis"),
+    yAxis: findChild<YAxisChild>(children, "YAxis"),
+    tooltip: findChild<ChartTooltipChild>(children, "ChartTooltip"),
+    baseline: yScale(Math.max(yDomain[0], 0)),
+  };
+};
+
+const paintArea = (node: HTMLElement, options: AreaChartOptions, size: ChartSize) => {
+  const layout = layoutArea(options, size);
+  const svg = node.querySelector("svg");
+  if (svg) svg.setAttribute("viewBox", `0 0 ${layout.width} ${layout.height}`);
+  const plot = node.querySelector("[data-chart-plot]");
+  if (plot) plot.setAttribute("transform", `translate(${layout.margin.left} ${layout.margin.top})`);
+  for (const area of layout.areas) {
+    const points = layout.pointsFor(area.dataKey);
+    const curve = area.curve === "natural" ? curveNatural : curveMonotoneX;
+    node
+      .querySelector(`[data-area-fill="${area.dataKey}"]`)
+      ?.setAttribute("d", areaPath(points, layout.baseline, curve));
+    const split = splitDash(points, area.dashFromIndex);
+    node
+      .querySelector(`[data-area-line="${area.dataKey}"]`)
+      ?.setAttribute("d", linePath(split.solid, curve));
+    node
+      .querySelector(`[data-area-dash="${area.dataKey}"]`)
+      ?.setAttribute("d", split.dashed.length > 0 ? linePath(split.dashed, curve) : "");
+  }
+  for (const line of layout.lines) {
+    const points = layout.pointsFor(line.dataKey);
+    const curve = line.curve === "monotone" ? curveMonotoneX : curveNatural;
+    const split = splitDash(points, line.dashFromIndex);
+    node
+      .querySelector(`[data-line="${line.dataKey}"]`)
+      ?.setAttribute("d", linePath(split.solid, curve));
+    node
+      .querySelector(`[data-line-dash="${line.dataKey}"]`)
+      ?.setAttribute("d", split.dashed.length > 0 ? linePath(split.dashed, curve) : "");
+  }
+  node.querySelectorAll("[data-chart-y]").forEach((label) => {
+    const tick = Number((label as HTMLElement).dataset.chartY);
+    (label as HTMLElement).style.top =
+      `${round(((layout.margin.top + layout.yScale(tick)) / layout.height) * 100)}%`;
+  });
+  node.querySelectorAll("line").forEach((line) => {
+    if (line.getAttribute("x2") !== null) line.setAttribute("x2", String(layout.innerWidth));
+  });
+  const visibleTicks = new Set(
+    pickTickIndexes(layout.data.length, layout.width < 420 ? 3 : (layout.xAxis?.numTicks ?? 5)),
+  );
+  node.querySelectorAll("[data-area-x]").forEach((label) => {
+    const index = Number((label as HTMLElement).dataset.areaX);
+    const left = ((layout.margin.left + layout.xAt(index)) / layout.width) * 100;
+    (label as HTMLElement).style.left = `${round(left)}%`;
+    (label as HTMLElement).style.display = visibleTicks.has(index) ? "" : "none";
+  });
+  layout.data.forEach((_, index) => {
+    const hover = node.querySelector(`[data-area-hover="${index}"]`) as HTMLElement | null;
+    if (!hover) return;
+    const left = ((layout.margin.left + layout.xAt(index)) / layout.width) * 100;
+    const widthPct = layout.data.length <= 1 ? 100 : 100 / layout.data.length;
+    hover.style.left = `${round(left - widthPct / 2)}%`;
+    hover.style.width = `${round(widthPct)}%`;
+  });
+};
 
 export const AreaChart = <M>(h: Html.H<M>, options: AreaChartOptions) => {
-  const height = options.height ?? 240;
-  const format = options.formatValue ?? ((value: number) => String(value));
-  const allValues = options.series.flatMap((series) => series.values);
-  const range = extent([0, ...allValues]);
-  const min = Math.min(0, range.min);
-  const max = range.max <= min ? min + 1 : range.max;
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((fraction) => min + (max - min) * fraction);
-  const longestTick = Math.max(...ticks.map((tick) => format(tick).length));
-  const padding = {
-    top: 12,
-    right: 8,
-    bottom: 28,
-    left: Math.max(44, Math.ceil(longestTick * 6.5) + 12),
+  const chartId = options.id ?? "area-chart";
+  const fallback = {
+    width: options.width ?? 640,
+    height: options.height ?? Math.round((options.width ?? 640) / 2),
   };
-  const plotWidth = WIDTH - padding.left - padding.right;
-  const plotHeight = height - padding.top - padding.bottom;
-  const count = Math.max(
-    options.labels.length,
-    ...options.series.map((series) => series.values.length),
-    0,
+  const size = cachedChartSize(chartId, fallback);
+  const layout = layoutArea(options, size);
+  const format =
+    layout.tooltip?.formatValue ??
+    options.formatValue ??
+    layout.yAxis?.formatValue ??
+    ((value: number) => String(value));
+  const tickIndexes = pickTickIndexes(
+    layout.data.length,
+    layout.width < 420 ? 3 : (layout.xAxis?.numTicks ?? 5),
   );
-  const xAt = (index: number) =>
-    padding.left + (count <= 1 ? plotWidth / 2 : (index / (count - 1)) * plotWidth);
-  const yAt = (value: number) =>
-    padding.top + plotHeight - ((value - min) / (max - min)) * plotHeight;
-  const baseline = yAt(Math.max(min, 0));
+  registerChartPainter(chartId, (node, next) => paintArea(node, options, next));
 
-  const labelStep = Math.max(1, Math.ceil(count / 6));
-  const gradientId = (key: string) => `${options.id}-${key}-fill`;
+  if (layout.data.length === 0) {
+    return h.div
+      .attrs({
+        class: `${chartContainerClass} flex items-center justify-center text-sm text-muted-foreground`,
+        style: `height: ${fallback.height}px`,
+        role: "img",
+        "aria-label": options.label ?? "Area chart",
+      })
+      .children("No data");
+  }
 
   return h.div
-    .attrs({ class: chartContainerClass, role: "img", "aria-label": options.label ?? "Area chart" })
+    .attrs({
+      class: chartContainerClass,
+      style: `aspect-ratio: ${options.aspectRatio ?? "2 / 1"}; height: ${fallback.height}px`,
+      role: "img",
+      "aria-label": options.label ?? "Area chart",
+      "data-chart-id": chartId,
+    })
+    .onMount(ChartSizeMount({ id: chartId }))
     .children(
       h.svg
         .attrs({
-          viewBox: `0 0 ${WIDTH} ${height}`,
-          class: "h-auto w-full overflow-visible",
-          preserveAspectRatio: "none",
+          viewBox: `0 0 ${layout.width} ${layout.height}`,
+          class: "h-full w-full overflow-visible",
+          preserveAspectRatio: "xMidYMid meet",
         })
         .children(
           h.defs.children(
-            options.series.map((series, index) => {
-              const color = series.color ?? paletteColor(index + 1);
-              return h.linearGradient
-                .key(series.key)
-                .attrs({ id: gradientId(series.key), x1: "0", y1: "0", x2: "0", y2: "1" })
-                .children(
-                  h.stop.attrs({ offset: "0%", "stop-color": color, "stop-opacity": "0.4" }),
-                  h.stop.attrs({ offset: "100%", "stop-color": color, "stop-opacity": "0" }),
-                );
-            }),
-          ),
-          ...ticks.map((tick, index) =>
-            h.g.key(`tick-${index}`).children(
-              h.line.attrs({
-                x1: String(padding.left),
-                x2: String(WIDTH - padding.right),
-                y1: String(round(yAt(tick))),
-                y2: String(round(yAt(tick))),
-                stroke: "var(--border)",
-                "stroke-dasharray": "3 3",
-              }),
-              h.svgText
+            ...layout.areas.map((area) =>
+              h.linearGradient
+                .key(area.dataKey)
                 .attrs({
-                  x: String(padding.left - 8),
-                  y: String(round(yAt(tick)) + 4),
-                  "text-anchor": "end",
-                  fill: "var(--muted-foreground)",
-                  "font-size": "11",
-                  ...chartFigureAttrs,
+                  id: `${chartId}-${area.dataKey}-fill`,
+                  x1: "0",
+                  y1: "0",
+                  x2: "0",
+                  y2: "1",
                 })
-                .children(format(tick)),
-            ),
-          ),
-          ...options.labels.map((label, index) =>
-            index % labelStep === 0
-              ? h.svgText
-                  .key(`label-${index}`)
-                  .attrs({
-                    x: String(round(xAt(index))),
-                    y: String(height - 8),
-                    "text-anchor": "middle",
-                    fill: "var(--muted-foreground)",
-                    "font-size": "11",
-                    ...chartFigureAttrs,
-                  })
-                  .children(label)
-              : null,
-          ),
-          ...options.series.map((series, seriesIndex) => {
-            const color = series.color ?? paletteColor(seriesIndex + 1);
-            const points: Point[] = series.values.map((value, index) => ({
-              x: xAt(index),
-              y: yAt(value),
-            }));
-            const line = monotonePath(points);
-            const start = points[0];
-            const end = points[points.length - 1];
-            if (!start || !end) return null;
-            const area =
-              points.length === 1
-                ? ""
-                : `${line} L${round(end.x)},${round(baseline)} L${round(start.x)},${round(baseline)} Z`;
-            return h.g.key(series.key).children(
-              area && !series.dashed
-                ? h.path.attrs({ d: area, fill: `url(#${gradientId(series.key)})`, stroke: "none" })
-                : null,
-              points.length === 1
-                ? h.circle.attrs({
-                    cx: String(round(start.x)),
-                    cy: String(round(start.y)),
-                    r: "3",
-                    fill: color,
-                  })
-                : h.path.attrs({
-                    d: line,
-                    fill: "none",
-                    stroke: color,
-                    "stroke-width": series.dashed ? "1.5" : "2",
-                    "stroke-dasharray": series.dashed ? "5 4" : undefined,
-                    opacity: series.dashed ? "0.6" : "1",
-                    "stroke-linecap": "round",
-                    "stroke-linejoin": "round",
-                    "vector-effect": "non-scaling-stroke",
+                .children(
+                  h.stop.attrs({
+                    offset: "0%",
+                    "stop-color": area.fill ?? chartCssVars.linePrimary,
+                    "stop-opacity": String(area.fillOpacity ?? 0.4),
                   }),
-            );
-          }),
+                  h.stop.attrs({
+                    offset: "100%",
+                    "stop-color": area.fill ?? chartCssVars.linePrimary,
+                    "stop-opacity": String(area.gradientToOpacity ?? 0),
+                  }),
+                ),
+            ),
+            ...layout.lines
+              .filter((line) => line.fadeEdges !== false)
+              .map((line) =>
+                h.linearGradient
+                  .key(`fade-${line.dataKey}`)
+                  .attrs({
+                    id: `${chartId}-${line.dataKey}-fade`,
+                    x1: "0",
+                    y1: "0",
+                    x2: String(layout.innerWidth),
+                    y2: "0",
+                    gradientUnits: "userSpaceOnUse",
+                  })
+                  .children(
+                    h.stop.attrs({
+                      offset: "0%",
+                      "stop-color": line.stroke ?? chartCssVars.lineSecondary,
+                      "stop-opacity": "0",
+                    }),
+                    h.stop.attrs({
+                      offset: "15%",
+                      "stop-color": line.stroke ?? chartCssVars.lineSecondary,
+                      "stop-opacity": "1",
+                    }),
+                    h.stop.attrs({
+                      offset: "85%",
+                      "stop-color": line.stroke ?? chartCssVars.lineSecondary,
+                      "stop-opacity": "1",
+                    }),
+                    h.stop.attrs({
+                      offset: "100%",
+                      "stop-color": line.stroke ?? chartCssVars.lineSecondary,
+                      "stop-opacity": "0",
+                    }),
+                  ),
+              ),
+          ),
+          h.g
+            .attrs({
+              transform: `translate(${layout.margin.left} ${layout.margin.top})`,
+              "data-chart-plot": "",
+            })
+            .children(
+              renderGrid(h, {
+                grid: layout.grid,
+                yScale: layout.yScale,
+                innerWidth: layout.innerWidth,
+                innerHeight: layout.innerHeight,
+                fadeId: `${chartId}-grid-fade`,
+              }),
+              h.g.attrs({ class: "chart-plot" }).children(
+                ...layout.areas.map((area) => {
+                  const points = layout.pointsFor(area.dataKey);
+                  const curve = area.curve === "natural" ? curveNatural : curveMonotoneX;
+                  const stroke = area.stroke ?? area.fill ?? chartCssVars.linePrimary;
+                  const split = splitDash(points, area.dashFromIndex);
+                  return h.g.key(area.dataKey).children(
+                    h.path.attrs({
+                      "data-area-fill": area.dataKey,
+                      d: areaPath(points, layout.baseline, curve),
+                      fill: `url(#${chartId}-${area.dataKey}-fill)`,
+                      stroke: "none",
+                    }),
+                    area.showLine === false
+                      ? null
+                      : h.path.attrs({
+                          "data-area-line": area.dataKey,
+                          d: linePath(split.solid, curve),
+                          fill: "none",
+                          stroke,
+                          "stroke-width": String(area.strokeWidth ?? 2),
+                          "stroke-linecap": "round",
+                          "stroke-linejoin": "round",
+                        }),
+                    split.dashed.length > 0
+                      ? h.path.attrs({
+                          "data-area-dash": area.dataKey,
+                          d: linePath(split.dashed, curve),
+                          fill: "none",
+                          stroke,
+                          "stroke-width": String(area.strokeWidth ?? 2),
+                          "stroke-linecap": "round",
+                          "stroke-dasharray": area.dashArray ?? "6,4",
+                        })
+                      : null,
+                  );
+                }),
+                ...layout.lines.map((line) => {
+                  const points = layout.pointsFor(line.dataKey);
+                  const curve = line.curve === "monotone" ? curveMonotoneX : curveNatural;
+                  const split = splitDash(points, line.dashFromIndex);
+                  const stroke =
+                    line.fadeEdges === false
+                      ? (line.stroke ?? chartCssVars.lineSecondary)
+                      : `url(#${chartId}-${line.dataKey}-fade)`;
+                  return h.g.key(line.dataKey).children(
+                    h.path.attrs({
+                      "data-line": line.dataKey,
+                      d: linePath(split.solid, curve),
+                      fill: "none",
+                      stroke,
+                      "stroke-width": String(line.strokeWidth ?? 2.5),
+                      "stroke-linecap": "round",
+                      "stroke-linejoin": "round",
+                    }),
+                    split.dashed.length > 0
+                      ? h.path.attrs({
+                          "data-line-dash": line.dataKey,
+                          d: linePath(split.dashed, curve),
+                          fill: "none",
+                          stroke: line.stroke ?? chartCssVars.lineSecondary,
+                          "stroke-width": String(line.strokeWidth ?? 2.5),
+                          "stroke-dasharray": line.dashArray ?? "6,4",
+                        })
+                      : null,
+                  );
+                }),
+              ),
+            ),
         ),
-      ...Array.from({ length: count }, (_, index) => {
-        const left = (xAt(index) / WIDTH) * 100;
-        const width = count <= 1 ? 100 : 100 / count;
+      ...renderYAxisLabels(h, {
+        axis: layout.yAxis,
+        yScale: layout.yScale,
+        margin: layout.margin,
+        innerHeight: layout.innerHeight,
+        height: layout.height,
+        formatValue: format,
+      }),
+      ...(layout.xAxis
+        ? tickIndexes.map((index) => {
+            const label =
+              layout.xAxis?.labels?.[index] ??
+              (layout.useTime
+                ? shortDateLabel(layout.data[index]?.[layout.xDataKey])
+                : (layout.labels[index] ?? ""));
+            const left = ((layout.margin.left + layout.xAt(index)) / layout.width) * 100;
+            return h.div
+              .key(`x-${index}`)
+              .attrs({
+                class: `pointer-events-none absolute ${chartLabelClass}`,
+                "data-area-x": String(index),
+                style: `left: ${round(left)}%; bottom: 12px; transform: translateX(-50%)`,
+              })
+              .children(label);
+          })
+        : []),
+      ...layout.data.map((row, index) => {
+        const left = ((layout.margin.left + layout.xAt(index)) / layout.width) * 100;
+        const widthPct = layout.data.length <= 1 ? 100 : 100 / layout.data.length;
+        const title =
+          layout.xAxis?.labels?.[index] ??
+          (layout.useTime ? shortDateLabel(row[layout.xDataKey]) : (layout.labels[index] ?? ""));
+        const peak = Math.max(...layout.keys.map((key) => readNumber(row, key)), 0);
         return h.div
           .key(`hover-${index}`)
           .attrs({
-            class: "group/point absolute top-0 bottom-7 outline-none",
-            style: `left: ${round(left - width / 2)}%; width: ${round(width)}%`,
+            class: "group/point absolute top-0 bottom-0 outline-none",
+            "data-area-hover": String(index),
+            style: `left: ${round(left - widthPct / 2)}%; width: ${round(widthPct)}%`,
             tabindex: "0",
           })
           .children(
-            h.div.attrs({
-              class:
-                "pointer-events-none absolute inset-y-0 left-1/2 hidden w-px bg-border group-hover/point:block group-focus-within/point:block",
-            }),
-            ChartTooltip(h, {
-              title: options.labels[index] ?? "",
-              rows: options.series.map((series, seriesIndex) => ({
-                label: series.label,
-                value: format(series.values[index] ?? 0),
-                color: series.color ?? paletteColor(seriesIndex + 1),
-              })),
-              style: `left: 50%; top: ${round((yAt(Math.max(...options.series.map((series) => series.values[index] ?? 0))) / height) * 100)}%`,
-            }),
+            layout.tooltip?.showCrosshair === false
+              ? null
+              : h.div.attrs({
+                  class:
+                    "pointer-events-none absolute inset-y-10 left-1/2 hidden w-px bg-chart-crosshair group-hover/point:block group-focus-within/point:block",
+                }),
+            ...layout.areas.map((area) =>
+              h.span.attrs({
+                class:
+                  "chart-hover-dot pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background",
+                style: `left: 50%; top: ${round(((layout.margin.top + layout.yScale(readNumber(row, area.dataKey))) / layout.height) * 100)}%; background-color: ${area.fill ?? chartCssVars.linePrimary}`,
+              }),
+            ),
+            ...layout.lines.map((line) =>
+              h.span.attrs({
+                class:
+                  "chart-hover-dot pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background",
+                style: `left: 50%; top: ${round(((layout.margin.top + layout.yScale(readNumber(row, line.dataKey))) / layout.height) * 100)}%; background-color: ${line.stroke ?? chartCssVars.lineSecondary}`,
+              }),
+            ),
+            layout.tooltip
+              ? ChartTooltip(h, {
+                  title,
+                  formatValue: format,
+                  rows: [
+                    ...layout.areas.map((area) => ({
+                      label: area.label ?? area.dataKey,
+                      value: format(readNumber(row, area.dataKey)),
+                      color: area.fill ?? chartCssVars.linePrimary,
+                    })),
+                    ...layout.lines.map((line) => ({
+                      label: line.label ?? line.dataKey,
+                      value: format(readNumber(row, line.dataKey)),
+                      color: line.stroke ?? chartCssVars.lineSecondary,
+                    })),
+                  ],
+                  style: (() => {
+                    const topPct =
+                      ((layout.margin.top + layout.yScale(peak)) / layout.height) * 100;
+                    return topPct < 42
+                      ? `left: 50%; top: ${round(topPct)}%; transform: translate(-50%, 12px)`
+                      : `left: 50%; top: ${round(topPct)}%; transform: translate(-50%, calc(-100% - 12px))`;
+                  })(),
+                })
+              : null,
+            layout.tooltip?.showDatePill === false ? null : DatePill(h, title),
           );
       }),
     );
 };
+
+export interface LineChartOptions extends Omit<AreaChartOptions, "children"> {
+  readonly children?: ReadonlyArray<AreaChartChild>;
+}
+
+export const LineChart = <M>(h: Html.H<M>, options: LineChartOptions) => AreaChart(h, options);
