@@ -253,6 +253,7 @@ const scan = (): AuditScan => {
 
   for (const file of files) {
     const text = readFileSync(file, "utf8");
+    if (!file.endsWith(".test.ts")) {
     formatCurrencyCalls += [...text.matchAll(/formatCurrency\(/g)].length;
     fmtCalls += [...text.matchAll(/\bfmt\(/g)].length;
     if (!file.endsWith("format.ts")) {
@@ -278,6 +279,7 @@ const scan = (): AuditScan => {
           amountSitesMissingFigureLines.push(`${file}:${index + 1}`);
         }
       }
+    }
     }
 
     if (file !== ICON_PATHS) {

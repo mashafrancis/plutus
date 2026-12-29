@@ -103,7 +103,7 @@ export const formatAmount = (
 };
 
 const FIGURE_TOKEN =
-  /[+-]?[$€£¥][•\d,]+(?:\.[•\d]+)?[KMB]?|[+-]?[•\d]+(?:\.[•\d]+)?%/g;
+  /[+−-]?[•\d]+(?:\.[•\d]+)?%|[+−-]?(?:[A-Z]{2,3}\s|[A-Za-z]{0,2}[$€£¥₹])[•\d,]+(?:\.[•\d]+)?[KMB]?/g;
 
 /** Split a mixed sentence so only currency amounts and percents can take figure classes. */
 export const splitFigures = (
