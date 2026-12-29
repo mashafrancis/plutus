@@ -626,6 +626,8 @@ if (args.has("--write-baseline")) {
   printHuman(scanResult, baseline.bundle, true);
   if (scanResult.typography.amountSitesMissingFigures > 0) process.exit(1);
   if (iconScaleMisses.length > 0 || iconWeightMisses.length > 0) process.exit(1);
+  if (scanResult.borders.ringAsBorder.totalHits > 0) process.exit(1);
+  if (/mono/i.test(scanResult.typography.fontSans)) process.exit(1);
   process.exit(0);
 }
 
@@ -645,10 +647,29 @@ if (args.has("--json")) {
     const diffs: string[] = [];
     diffPaths(baseline.scan, scanResult, "", diffs);
     for (const diff of diffs) console.error(diff);
-    process.exit(1);
   }
 }
 
-if (baseline && stable(scanResult) !== stable(baseline.scan)) process.exit(1);
 if (scanResult.typography.amountSitesMissingFigures > 0) process.exit(1);
 if (iconScaleMisses.length > 0 || iconWeightMisses.length > 0) process.exit(1);
+if (scanResult.borders.ringAsBorder.totalHits > 0) {
+  console.error("ring-as-border must stay 0");
+  process.exit(1);
+}
+if (/mono/i.test(scanResult.typography.fontSans)) {
+  console.error("--font-sans must not contain Mono");
+  process.exit(1);
+}
+if (baseline) {
+  const allowed = new Set(Object.keys(baseline.scan.padding.tokens).map((key) => key.replace(/^#/, "")));
+  const unknown = Object.keys(scanResult.padding.tokens).filter((key) => !allowed.has(key.replace(/^#/, "")));
+  if (unknown.length > 0) {
+    for (const key of unknown) console.error(`unknown padding token ${key}`);
+    process.exit(1);
+  }
+  if (!Object.keys(scanResult.padding.tokens).some((key) => key.replace(/^#/, "") === "p-tab-inset")) {
+    console.error("padding audit must count p-tab-inset");
+    process.exit(1);
+  }
+}
+if (baseline && stable(scanResult) !== stable(baseline.scan)) process.exit(1);

@@ -64,7 +64,7 @@ bun run dev:web   # Web app on :3000
 - `bun run build` - Build all workspaces
 - `bun run dev` - Start all dev servers
 - `bun run typecheck` - Type check all workspaces
-- `bun run lint` - Lint with oxlint
+- `bun run lint` - Lint with oxlint and the design audit
 - `bun run test` - Run tests with Vitest
 - `bun run db:migrate` - Run database migrations
 - `bun run db:generate` - Generate migration files
