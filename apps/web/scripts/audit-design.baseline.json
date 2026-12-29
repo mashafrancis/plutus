@@ -156,13 +156,13 @@
         "totalHits": 245,
         "uniqueTokens": 8,
         "tokens": {
-          "#text-body": 6,
+          "#text-body": 5,
           "#text-caption": 3,
           "#text-kpi": 15,
           "#text-lg": 3,
           "#text-page": 8,
           "#text-sm": 140,
-          "#text-title": 20,
+          "#text-title": 21,
           "#text-xs": 50
         }
       },
@@ -237,8 +237,8 @@
   },
   "bundle": {
     "cssBytes": 62396,
-    "jsBytes": 2937159,
-    "jsGzipBytes": 896506,
+    "jsBytes": 2937160,
+    "jsGzipBytes": 896504,
     "fontBytes": 196564
   }
 }

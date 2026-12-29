@@ -19,7 +19,7 @@ export const EmptyState = <M>(h: Html.H<M>, options: EmptyStateOptions<M>) =>
 		})
 		.children(
 			Icon(h, { name: options.icon, className: "size-8 text-muted-foreground" }),
-			h.p.class("mt-4 text-muted-foreground text-body").children(options.title),
+			h.p.class("mt-4 text-muted-foreground text-title").children(options.title),
 			options.description
 				? h.p.class("mt-1 text-muted-foreground text-body").children(options.description)
 				: null,
