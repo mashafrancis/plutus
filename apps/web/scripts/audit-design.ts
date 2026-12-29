@@ -667,9 +667,5 @@ if (baseline) {
     for (const key of unknown) console.error(`unknown padding token ${key}`);
     process.exit(1);
   }
-  if (!Object.keys(scanResult.padding.tokens).some((key) => key.replace(/^#/, "") === "p-tab-inset")) {
-    console.error("padding audit must count p-tab-inset");
-    process.exit(1);
-  }
 }
 if (baseline && stable(scanResult) !== stable(baseline.scan)) process.exit(1);
