@@ -227,9 +227,9 @@
     }
   },
   "bundle": {
-    "cssBytes": 64053,
+    "cssBytes": 64034,
     "jsBytes": 2936405,
-    "jsGzipBytes": 896187,
+    "jsGzipBytes": 896189,
     "fontBytes": 196564
   }
 }
