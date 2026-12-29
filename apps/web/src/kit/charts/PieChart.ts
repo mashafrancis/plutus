@@ -1,5 +1,6 @@
 import type { Html } from "effect/ui/html";
 import { ChartTooltip, chartContainerClass } from "./ChartTooltip";
+import { PieHoverMount } from "./chart-size";
 import { paletteColor, pieArcs, arcPath, round } from "./geometry";
 
 export interface PieDatum {
@@ -75,15 +76,18 @@ export const PieChart = <M>(h: Html.H<M>, options: PieChartOptions) => {
   const cornerRadius = options.cornerRadius ?? 0;
   const startAngle = options.startAngle ?? -Math.PI / 2;
   const endAngle = options.endAngle ?? (3 * Math.PI) / 2;
-  const data = options.data.filter((item) => Number.isFinite(item.value) && item.value > 0);
-  const total = data.reduce((sum, item) => sum + item.value, 0);
+  const data = options.data;
+  const total = data.reduce(
+    (sum, item) => sum + (Number.isFinite(item.value) && item.value > 0 ? item.value : 0),
+    0,
+  );
   const center = size / 2;
   const outerRadius = Math.max(0, center - hoverOffset);
   const children = options.children ?? data.map((_, index) => PieSlice({ index }));
   const slices = children.filter((child): child is PieSliceChild => child._tag === "PieSlice");
   const pieCenter = children.find((child): child is PieCenterChild => child._tag === "PieCenter");
   const arcs = pieArcs(
-    data.map((item) => item.value),
+    data.map((item) => (Number.isFinite(item.value) && item.value > 0 ? item.value : 0)),
     startAngle,
     endAngle,
     padAngle,
@@ -98,6 +102,7 @@ export const PieChart = <M>(h: Html.H<M>, options: PieChartOptions) => {
       role: "img",
       "aria-label": options.label ?? "Pie chart",
     })
+    .onMount(PieHoverMount())
     .children(
       h.svg
         .attrs({
@@ -108,7 +113,7 @@ export const PieChart = <M>(h: Html.H<M>, options: PieChartOptions) => {
         })
         .children(
           h.g.attrs({ transform: `translate(${center} ${center})` }).children(
-            data.length === 0
+            data.every((item) => !Number.isFinite(item.value) || item.value <= 0)
               ? h.circle.attrs({
                   cx: "0",
                   cy: "0",
@@ -120,7 +125,7 @@ export const PieChart = <M>(h: Html.H<M>, options: PieChartOptions) => {
               : slices.map((slice) => {
                   const item = data[slice.index];
                   const arc = arcs[slice.index];
-                  if (!item || !arc) return null;
+                  if (!item || !arc || item.value <= 0) return null;
                   const color = slice.color ?? item.color ?? paletteColor(slice.index);
                   const mid = (arc.startAngle + arc.endAngle) / 2;
                   const offset = slice.hoverOffset ?? hoverOffset;
@@ -128,7 +133,11 @@ export const PieChart = <M>(h: Html.H<M>, options: PieChartOptions) => {
                   const dy = slice.hoverEffect === "none" ? 0 : -Math.cos(mid) * offset;
                   return h.g
                     .key(String(slice.index))
-                    .attrs({ class: "group/point outline-none", tabindex: "0" })
+                    .attrs({
+                      class: "outline-none",
+                      tabindex: "0",
+                      "data-pie-slice": String(slice.index),
+                    })
                     .children(
                       h.path.attrs({
                         class: "chart-slice",
@@ -142,17 +151,6 @@ export const PieChart = <M>(h: Html.H<M>, options: PieChartOptions) => {
                         ),
                         fill: item.fill ?? color,
                         style: `--slice-dx: ${round(dx)}px; --slice-dy: ${round(dy)}px`,
-                      }),
-                      ChartTooltip(h, {
-                        title: item.label,
-                        rows: [
-                          { label: "Amount", value: format(item.value), color },
-                          {
-                            label: "Share",
-                            value: `${total === 0 ? 0 : ((item.value / total) * 100).toFixed(1)}%`,
-                          },
-                        ],
-                        style: "left: 50%; top: 0",
                       }),
                     );
                 }),
@@ -176,5 +174,22 @@ export const PieChart = <M>(h: Html.H<M>, options: PieChartOptions) => {
                 .children(pieCenter.label ?? pieCenter.defaultLabel ?? "Total"),
             )
         : null,
+      ...slices.map((slice) => {
+        const item = data[slice.index];
+        if (!item || item.value <= 0) return null;
+        const color = slice.color ?? item.color ?? paletteColor(slice.index);
+        return ChartTooltip(h, {
+          title: item.label,
+          className: "hidden",
+          rows: [
+            { label: "Amount", value: format(item.value), color },
+            {
+              label: "Share",
+              value: `${total === 0 ? 0 : ((item.value / total) * 100).toFixed(1)}%`,
+            },
+          ],
+          style: "left: 50%; top: 8px",
+        }).attrs({ "data-pie-tip": String(slice.index) });
+      }),
     );
 };

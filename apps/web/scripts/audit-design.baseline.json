@@ -185,7 +185,7 @@
         "uniqueTokens": 0,
         "tokens": {}
       },
-      "tabularNumsHits": 32,
+      "tabularNumsHits": 33,
       "moneyAmountSites": 99,
       "amountSitesMissingFigures": 0,
       "formatCurrencyCalls": 56,
@@ -236,9 +236,9 @@
     }
   },
   "bundle": {
-    "cssBytes": 66496,
-    "jsBytes": 3011978,
-    "jsGzipBytes": 920514,
+    "cssBytes": 66494,
+    "jsBytes": 3016346,
+    "jsGzipBytes": 921582,
     "fontBytes": 196564
   }
 }

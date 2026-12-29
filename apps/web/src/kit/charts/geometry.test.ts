@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { areaPath, linePath, pieArcs, resolveTimeSeriesYDomain, arcPath } from "./geometry";
+import {
+  areaPath,
+  curveFor,
+  indexX,
+  linePath,
+  pieArcs,
+  resolveTimeSeriesYDomain,
+  arcPath,
+} from "./geometry";
+import { curveLinear } from "d3-shape";
 
 describe("chart geometry", () => {
   it("anchors a non-negative series at zero and pads the top by 10%", () => {
@@ -22,5 +31,11 @@ describe("chart geometry", () => {
     expect(
       arcPath(20, 40, arcs[0]?.startAngle ?? 0, arcs[0]?.endAngle ?? 0).length,
     ).toBeGreaterThan(0);
+  });
+
+  it("keeps a linear curve and spaces repeated labels by index", () => {
+    expect(curveFor("linear")).toBe(curveLinear);
+    expect(indexX(1, 3, 100)).toBe(50);
+    expect(indexX(0, 1, 100)).toBe(50);
   });
 });

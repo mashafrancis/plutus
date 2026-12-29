@@ -206,7 +206,7 @@ export const AccountDetailPage = Html.component({
 								})),
 								children: [
 									Grid(),
-									Area({ dataKey: "balance", fill: "var(--chart-1)" }),
+									Area({ dataKey: "balance", label: "Balance", fill: "var(--chart-1)" }),
 									XAxis(),
 									YAxis({ formatValue: (value) => formatCurrency(value, account.currency) }),
 									ChartTooltip.child({

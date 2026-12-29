@@ -47,6 +47,7 @@ export const renderGrid = <M>(
             ),
           h.mask.attrs({ id: `${options.fadeId}-mask` }).children(
             h.rect.attrs({
+              "data-grid-mask": "",
               x: "0",
               y: "0",
               width: String(options.innerWidth),

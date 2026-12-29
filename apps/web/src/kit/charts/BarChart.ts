@@ -5,10 +5,11 @@ import { BarXAxis, pickBarLabelIndexes, type BarXAxisChild, type YAxisChild } fr
 import { defaultGrid, findChild, findChildren, renderGrid, renderYAxisLabels } from "./cartesian";
 import {
   chartCssVars,
+  chartDomId,
   chartLabelClass,
+  plotMargin,
   readLabel,
   readNumber,
-  resolveMargin,
   type ChartDatum,
   type Margin,
 } from "./chart-context";
@@ -18,7 +19,7 @@ import {
   registerChartPainter,
   type ChartSize,
 } from "./chart-size";
-import { bandScale, linearScale, resolveBarYDomain, round } from "./geometry";
+import { bandScale, linearScale, resolveBarYDomain, round, yTicks } from "./geometry";
 
 export interface BarOptions {
   readonly dataKey: string;
@@ -76,6 +77,16 @@ const cornerRadius = (lineCap: BarChild["lineCap"], barWidth: number): number =>
   return 0;
 };
 
+const barFormat = <M>(options: BarChartOptions<M>) => {
+  const children = options.children ?? [];
+  return (
+    findChild<ChartTooltipChild>(children, "ChartTooltip")?.formatValue ??
+    options.formatValue ??
+    findChild<YAxisChild>(children, "YAxis")?.formatValue ??
+    ((value: number) => String(value))
+  );
+};
+
 const layoutBar = <M>(options: BarChartOptions<M>, size: ChartSize) => {
   const data = options.data ?? [];
   const children = options.children ?? [
@@ -84,9 +95,25 @@ const layoutBar = <M>(options: BarChartOptions<M>, size: ChartSize) => {
     ChartTooltip.child({ showCrosshair: false }),
   ];
   const xDataKey = options.xDataKey ?? "name";
-  const margin = resolveMargin(options.margin);
   const width = size.width;
   const height = size.height;
+  const bars = findChildren<BarChild>(children, "Bar");
+  const keys = bars.map((bar) => bar.dataKey);
+  const stacked = options.stacked ?? false;
+  const totals = data.map((row) =>
+    stacked
+      ? keys.reduce((sum, key) => sum + readNumber(row, key), 0)
+      : Math.max(...keys.map((key) => readNumber(row, key)), 0),
+  );
+  const signed = data.flatMap((row) => keys.map((key) => readNumber(row, key)));
+  const yDomain = resolveBarYDomain(stacked ? totals : signed);
+  const format = barFormat(options);
+  const provisional = plotMargin(options.margin, height, []);
+  const provisionalInner = Math.max(0, height - provisional.top - provisional.bottom);
+  const tickLabels = yTicks(linearScale(yDomain, [provisionalInner, 0])).map((tick) =>
+    format(Math.abs(tick)),
+  );
+  const margin = plotMargin(options.margin, height, tickLabels);
   const innerWidth = Math.max(0, width - margin.left - margin.right);
   const innerHeight = Math.max(0, height - margin.top - margin.bottom);
   return { data, children, xDataKey, margin, width, height, innerWidth, innerHeight };
@@ -119,6 +146,20 @@ const paintBar = <M>(node: HTMLElement, options: BarChartOptions<M>, size: Chart
   node.querySelectorAll("line").forEach((line) => {
     if (line.getAttribute("x2") !== null) line.setAttribute("x2", String(layout.innerWidth));
   });
+  node.querySelector("[data-grid-mask]")?.setAttribute("width", String(layout.innerWidth));
+  node.querySelector("[data-grid-mask]")?.setAttribute("height", String(layout.innerHeight));
+  if (options.referenceLine) {
+    const y = String(round(yScale(options.referenceLine.value)));
+    const reference = node.querySelector("[data-reference-line]");
+    reference?.setAttribute("y1", y);
+    reference?.setAttribute("y2", y);
+    const referenceLabel = node.querySelector("[data-reference-label]");
+    referenceLabel?.setAttribute("x", String(layout.innerWidth));
+    referenceLabel?.setAttribute("y", String(round(yScale(options.referenceLine.value) - 4)));
+  }
+  node.querySelectorAll("[data-chart-y]").forEach((label) => {
+    (label as HTMLElement).style.width = `${layout.margin.left - 8}px`;
+  });
   layout.data.forEach((row, index) => {
     const category = categories[index] ?? String(index);
     const bandX = xScale(category) ?? 0;
@@ -143,6 +184,14 @@ const paintBar = <M>(node: HTMLElement, options: BarChartOptions<M>, size: Chart
       rect.setAttribute("width", String(round(Math.max(barWidth, 0))));
       rect.setAttribute("height", String(round(barHeight)));
       rect.setAttribute("rx", String(round(cornerRadius(bar.lineCap, barWidth))));
+      const valueLabel = node.querySelector(`[data-bar-value="${bar.dataKey}-${index}"]`);
+      if (valueLabel) {
+        valueLabel.setAttribute("x", String(round(x + barWidth / 2)));
+        valueLabel.setAttribute(
+          "y",
+          String(round(value < 0 ? top + barHeight + 12 : top - 4)),
+        );
+      }
     });
     const hover = node.querySelector(`[data-bar-hover="${index}"]`) as HTMLElement | null;
     if (hover) {
@@ -176,7 +225,7 @@ const paintBar = <M>(node: HTMLElement, options: BarChartOptions<M>, size: Chart
 };
 
 export const BarChart = <M>(h: Html.H<M>, options: BarChartOptions<M>) => {
-  const chartId = options.id ?? options.label ?? "bar-chart";
+  const chartId = chartDomId(options.id, options.label, "bar-chart");
   const fallback = {
     width: options.width ?? 640,
     height: options.height ?? Math.round((options.width ?? 640) / 2),
@@ -245,17 +294,35 @@ export const BarChart = <M>(h: Html.H<M>, options: BarChartOptions<M>) => {
                 yScale,
                 innerWidth,
                 innerHeight,
-                fadeId: `${options.id ?? "bar-chart"}-grid-fade`,
+                fadeId: `${chartId}-grid-fade`,
               }),
               options.referenceLine
-                ? h.line.attrs({
-                    x1: "0",
-                    x2: String(innerWidth),
-                    y1: String(round(yScale(options.referenceLine.value))),
-                    y2: String(round(yScale(options.referenceLine.value))),
-                    stroke: chartCssVars.foregroundMuted,
-                    "stroke-dasharray": "4,4",
-                  })
+                ? h.g.children(
+                    h.line.attrs({
+                      "data-reference-line": "",
+                      x1: "0",
+                      x2: String(innerWidth),
+                      y1: String(round(yScale(options.referenceLine.value))),
+                      y2: String(round(yScale(options.referenceLine.value))),
+                      stroke: chartCssVars.foregroundMuted,
+                      "stroke-dasharray": "4,4",
+                    }),
+                    h.svgText
+                      .attrs({
+                        "data-reference-label": "",
+                        x: String(innerWidth),
+                        y: String(round(yScale(options.referenceLine.value) - 4)),
+                        "text-anchor": "end",
+                        fill: "var(--chart-label)",
+                        "font-size": "12",
+                        "font-family": "var(--font-mono)",
+                        style: "font-variant-numeric: tabular-nums",
+                      })
+                      .children(
+                        options.referenceLine.label ??
+                          `Average ${format(options.referenceLine.value)}`,
+                      ),
+                  )
                 : null,
               ...data.map((row, index) => {
                 const category = categories[index] ?? String(index);
@@ -294,15 +361,16 @@ export const BarChart = <M>(h: Html.H<M>, options: BarChartOptions<M>) => {
                       bar.showValue && value !== 0
                         ? h.svgText
                             .attrs({
+                              "data-bar-value": `${bar.dataKey}-${index}`,
                               x: String(round(x + barWidth / 2)),
-                              y: String(round(top - 4)),
+                              y: String(round(value < 0 ? top + barHeight + 12 : top - 4)),
                               "text-anchor": "middle",
                               fill: "var(--chart-label)",
                               "font-size": "12",
                               "font-family": "var(--font-mono)",
                               style: "font-variant-numeric: tabular-nums",
                             })
-                            .children((bar.valueLabelFormatter ?? format)(Math.abs(value)))
+                            .children((bar.valueLabelFormatter ?? format)(value))
                         : null,
                     );
                   }),
@@ -344,6 +412,14 @@ export const BarChart = <M>(h: Html.H<M>, options: BarChartOptions<M>) => {
             style: `left: ${round(left)}%; width: ${round(widthPct)}%`,
             tabindex: "0",
             role: options.onBarClick ? "button" : undefined,
+            "aria-label": options.onBarClick
+              ? `${category || `Bar ${index + 1}`}: ${bars
+                  .map(
+                    (bar) =>
+                      `${bar.label ?? bar.dataKey} ${format(readNumber(row, bar.dataKey))}`,
+                  )
+                  .join(", ")}`
+              : undefined,
           })
           .children(
             tooltip
@@ -352,7 +428,7 @@ export const BarChart = <M>(h: Html.H<M>, options: BarChartOptions<M>) => {
                   formatValue: format,
                   rows: bars.map((bar) => ({
                     label: bar.label ?? bar.dataKey,
-                    value: format(Math.abs(readNumber(row, bar.dataKey))),
+                    value: format(readNumber(row, bar.dataKey)),
                     color: bar.fill ?? chartCssVars.linePrimary,
                   })),
                   style: "left: 50%; top: 18%; transform: translate(-50%, 0)",
@@ -360,7 +436,11 @@ export const BarChart = <M>(h: Html.H<M>, options: BarChartOptions<M>) => {
               : null,
           );
         if (!options.onBarClick) return target;
-        return target.on("click", options.onBarClick(index));
+        const message = options.onBarClick(index);
+        return target.on("click", message).on("keydown", (payload: { readonly key: string }) => {
+          if (payload.key === "Enter" || payload.key === " ") return message;
+          return undefined;
+        });
       }),
     );
 };

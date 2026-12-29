@@ -724,10 +724,17 @@ export const InsightsPage = Html.component({
 						})),
 						children: [
 							Grid(),
-							Area({ dataKey: "current", fill: "var(--chart-1)" }),
+							Area({ dataKey: "current", label: result.period.title, fill: "var(--chart-1)" }),
 							...(result.period.kind === "custom"
 								? []
-								: [Line({ dataKey: "previous", stroke: "var(--muted-foreground)", dashFromIndex: 0 })]),
+								: [
+										Line({
+											dataKey: "previous",
+											label: result.previousPeriod.title,
+											stroke: "var(--muted-foreground)",
+											dashFromIndex: 0,
+										}),
+									]),
 							XAxis(),
 							YAxis({ formatValue: fmt }),
 							ChartTooltip.child({ formatValue: fmt }),

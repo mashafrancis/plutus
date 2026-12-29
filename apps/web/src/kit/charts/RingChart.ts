@@ -95,7 +95,10 @@ export const RingChart = <M>(h: Html.H<M>, options: RingChartOptions) => {
   const strokeWidth = strokeWidthProp * scale;
   const ringGap = ringGapProp * scale;
   const baseInnerRadius = baseInnerRadiusProp * scale;
-  const format = options.formatValue ?? center?.formatValue ?? ((value: number) => String(value));
+  const format =
+    options.formatValue ??
+    center?.formatValue ??
+    ((value: number) => `${Math.round(value)}%`);
   const total = data.reduce((sum, item) => sum + item.value, 0);
 
   return h.div

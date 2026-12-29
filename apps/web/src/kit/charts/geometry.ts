@@ -1,6 +1,15 @@
 import { max, min } from "d3-array";
 import { scaleBand, scaleLinear, scalePoint, scaleTime } from "d3-scale";
-import { arc, area, curveMonotoneX, curveNatural, line, pie, type CurveFactory } from "d3-shape";
+import {
+  arc,
+  area,
+  curveLinear,
+  curveMonotoneX,
+  curveNatural,
+  line,
+  pie,
+  type CurveFactory,
+} from "d3-shape";
 
 export interface Point {
   readonly x: number;
@@ -81,8 +90,17 @@ export const bandScale = (
 export const yTicks = (scale: ReturnType<typeof linearScale>, count = 5): number[] =>
   scale.ticks(count);
 
-export const curveFor = (name: "monotone" | "natural" | "linear"): CurveFactory =>
-  name === "natural" ? curveNatural : curveMonotoneX;
+export const curveFor = (name: "monotone" | "natural" | "linear"): CurveFactory => {
+  if (name === "natural") return curveNatural;
+  if (name === "linear") return curveLinear;
+  return curveMonotoneX;
+};
+
+/** Evenly spaced x when labels repeat or dates are missing. */
+export const indexX = (index: number, count: number, innerWidth: number): number => {
+  if (count <= 1) return innerWidth / 2;
+  return (index / (count - 1)) * innerWidth;
+};
 
 export const linePath = (
   points: ReadonlyArray<Point>,

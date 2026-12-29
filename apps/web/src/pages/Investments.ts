@@ -270,7 +270,7 @@ export const InvestmentsPage = Html.component({
 												})),
 												children: [
 													Grid(),
-													Area({ dataKey: "value", fill: "var(--chart-1)" }),
+													Area({ dataKey: "value", label: "Value", fill: "var(--chart-1)" }),
 													XAxis(),
 													YAxis({ formatValue: (value) => formatCurrency(value, currency) }),
 													ChartTooltip.child({

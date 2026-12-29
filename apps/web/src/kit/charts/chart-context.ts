@@ -32,6 +32,24 @@ export const resolveMargin = (margin?: Partial<Margin>): Margin => ({
   left: margin?.left ?? DEFAULT_MARGIN.left,
 });
 
+/** Bklit uses 40px. Short Plutus cards and currency ticks need a tighter plot. */
+export const plotMargin = (
+  margin: Partial<Margin> | undefined,
+  height: number,
+  tickLabels: ReadonlyArray<string>,
+): Margin => {
+  const base = resolveMargin(margin);
+  const longest = tickLabels.reduce((max, label) => Math.max(max, label.length), 0);
+  const left = margin?.left ?? Math.max(base.left, Math.ceil(longest * 7) + 12);
+  if (margin?.top !== undefined || margin?.bottom !== undefined || height >= 180) {
+    return { ...base, left };
+  }
+  return { top: 12, right: base.right, bottom: 22, left };
+};
+
+export const chartDomId = (id: string | undefined, label: string | undefined, fallback: string) =>
+  (id ?? label ?? fallback).replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-|-$/g, "") || fallback;
+
 export type ChartDatum = Record<string, unknown>;
 
 export const readNumber = (row: ChartDatum, key: string): number => {
