@@ -78,6 +78,50 @@ const localToday = (): string => {
 	return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
 }
 
+const insightsFromSearch = () => {
+	const params = new URLSearchParams(window.location.search)
+	const kindParam = kinds.find((item) => item.value === params.get("kind"))?.value
+	const kind: Model["kind"] =
+		kindParam === "week" || kindParam === "quarter" || kindParam === "year" || kindParam === "custom"
+			? kindParam
+			: "month"
+	const viewParam = params.get("view")
+	const view: View = viewParam === "income" || viewParam === "transfer" ? viewParam : "expense"
+	const today = localToday()
+	return {
+		kind,
+		anchor: params.get("anchor") || today,
+		customStart: params.get("start") || addDays(today, -13),
+		customEnd: params.get("end") || today,
+		accountId: params.get("account") ?? "",
+		view,
+	}
+}
+
+const writeInsightsSearch = (model: {
+	readonly kind: string
+	readonly anchor: string
+	readonly customStart: string
+	readonly customEnd: string
+	readonly accountId: string
+	readonly view: string
+}) => {
+	const params = new URLSearchParams()
+	if (model.kind !== "month") params.set("kind", model.kind)
+	if (model.kind !== "custom" && model.anchor !== localToday()) params.set("anchor", model.anchor)
+	if (model.kind === "custom") {
+		params.set("start", model.customStart)
+		params.set("end", model.customEnd)
+	}
+	if (model.accountId) params.set("account", model.accountId)
+	if (model.view !== "expense") params.set("view", model.view)
+	const query = params.toString()
+	const next = query ? `/insights?${query}` : "/insights"
+	if (`${window.location.pathname}${window.location.search}` !== next) {
+		window.history.replaceState(window.history.state, "", next)
+	}
+}
+
 const Load = Command.make(
 	"LoadInsights",
 	{
@@ -161,19 +205,14 @@ const changePill = (
 	lowerIsBetter: boolean,
 ) => {
 	if (percent === null) {
-		return h.span.class("rounded-full bg-muted px-2.5 py-1 text-muted-foreground text-xs").children(`No ${previousLabel} to compare`)
+		return h.span.class("text-muted-foreground text-xs").children(`No ${previousLabel} to compare`)
 	}
 	if (percent === 0) {
-		return h.span.class("rounded-full bg-muted px-2.5 py-1 text-muted-foreground text-xs").children(`Same as ${previousLabel}`)
+		return h.span.class("text-muted-foreground text-xs").children(`Same as ${previousLabel}`)
 	}
 	const good = lowerIsBetter ? percent < 0 : percent > 0
 	return h.span
-		.class(
-			cn(
-				"rounded-full px-2.5 py-1 text-xs",
-				good ? "bg-green-500/10 text-green-600" : "bg-red-500/10 text-red-600",
-			),
-		)
+		.class(cn("text-xs", good ? "text-green-600" : "text-red-600"))
 		.children(...figureContent(h, `${percent > 0 ? "up" : "down"} ${Math.abs(percent)}% vs ${previousLabel}`))
 }
 
@@ -212,11 +251,11 @@ const listRow = (
 ) =>
 	h.div
 		.key(key)
-		.class("flex items-center justify-between gap-3 border-b py-2 last:border-0")
+		.class("flex min-h-11 items-center justify-between gap-3 border-b py-2 last:border-0")
 		.children(
 			h.div.class("flex min-w-0 items-center gap-2").children(left as never),
 			h.div.class("text-right").children(
-				h.p.class("text-sm font-mono tabular-nums").children(right),
+				h.p.class("whitespace-nowrap text-sm font-mono tabular-nums").children(right),
 				detail ? h.p.class("text-muted-foreground text-xs").children(...figureContent(h, detail)) : null,
 			),
 		)
@@ -234,15 +273,15 @@ export const InsightsPage = Html.component({
 	message: Message,
 }).make({
 	init: () => {
-		const today = localToday()
+		const fromUrl = insightsFromSearch()
 		return {
 			data: loading<InsightsData>(),
-			kind: "month" as const,
-			anchor: today,
-			customStart: addDays(today, -13),
-			customEnd: today,
-			accountId: "",
-			view: "expense" as const,
+			kind: fromUrl.kind,
+			anchor: fromUrl.anchor,
+			customStart: fromUrl.customStart,
+			customEnd: fromUrl.customEnd,
+			accountId: fromUrl.accountId,
+			view: fromUrl.view,
 			sheet: "none",
 			sheetId: null,
 			bucketTransactions: null,
@@ -344,12 +383,13 @@ export const InsightsPage = Html.component({
 		),
 	],
 	view: (h, model) => {
+		writeInsightsSearch(model)
 		const data = valueOf(model.data as Loaded<InsightsData>)
 		if (!data) {
 			if (AsyncResult.isFailure(model.data)) {
 				return ErrorState(h, { message: "We couldn't load your insights.", onRetry: Message.Retry() })
 			}
-			return PageSkeleton(h, { cards: 3 })
+			return PageSkeleton(h, { cards: 3, subtitle: false })
 		}
 
 		const result = data.insights
@@ -421,7 +461,7 @@ export const InsightsPage = Html.component({
 									result.categories.map((category) =>
 										h.button
 											.key(category.categoryId)
-											.attrs({ type: "button", class: "flex w-full items-center justify-between gap-3 border-b py-2 text-left last:border-0 hover:bg-muted/40" })
+											.attrs({ type: "button", class: "flex min-h-11 w-full items-center justify-between gap-3 border-b py-2 text-left last:border-0 hover:bg-muted/40" })
 											.on("click", Message.OpenSheet({ sheet: "category", id: category.categoryId }))
 											.children(
 												h.span.class("flex items-center gap-2").children(
@@ -470,7 +510,7 @@ export const InsightsPage = Html.component({
 						h.a
 							.attrs({
 								href: `/transactions?categoryId=${selectedCategory.categoryId}&start=${result.period.start}&end=${addDays(result.period.end, -1)}`,
-								class: "text-primary text-sm underline-offset-4 hover:underline",
+								class: "inline-flex min-h-11 items-center text-primary text-sm underline-offset-4 hover:underline",
 							})
 							.children("View transactions"),
 					)
@@ -511,7 +551,7 @@ export const InsightsPage = Html.component({
 									listRow(
 										h,
 										item.id,
-										[h.span.children(`${item.categoryIcon} `), h.span.class("truncate text-sm").children(item.description)],
+										[CategoryGlyph(h, item.categoryIcon), h.span.class("truncate text-sm").children(item.description)],
 										fmt(item.amount),
 										`${formatDate(`${item.date}T12:00:00Z`)}, ${item.accountName}`,
 									),
@@ -602,7 +642,11 @@ export const InsightsPage = Html.component({
 				case "bucket":
 					return h.div.class("flex flex-col").children(
 						bucketRows === null
-							? h.p.class("text-muted-foreground text-sm").children("Loading…")
+							? h.div.class("flex flex-col gap-2 py-2").children(
+									h.div.class("h-11 rounded-md bg-muted"),
+									h.div.class("h-11 rounded-md bg-muted"),
+									h.div.class("h-11 rounded-md bg-muted"),
+								)
 							: bucketRows.length === 0
 								? h.div.class("flex flex-col items-center py-4").children(
 										Drawing(h, { name: "cash-flow", animated: true, className: "w-20" }),
@@ -628,13 +672,11 @@ export const InsightsPage = Html.component({
 		return Page(h, [
 			PageHeader(h, {
 				title: "Insights",
-				description: "Spending, income and trends over time",
 			}),
 			quiet
 				? EmptyState(h, {
 						drawing: "cash-flow",
 						title: "No cash flow in this period",
-						description: "Change the period or account to see income, spending, or transfers.",
 					})
 				: null,
 			h.div.class("flex flex-wrap items-center gap-3").children(
@@ -672,7 +714,7 @@ export const InsightsPage = Html.component({
 							}),
 						)
 					: null,
-				h.div.class("w-48").children(
+				h.div.class("w-full md:w-48").children(
 					NativeSelect(h, {
 						name: "accountScope",
 						value: model.accountId,
@@ -718,14 +760,6 @@ export const InsightsPage = Html.component({
 								),
 							]),
 						),
-						h.span
-							.class(
-								cn(
-									"rounded-full px-2.5 py-1 font-mono text-xs tabular-nums",
-									result.netWorth.change >= 0 ? "bg-green-500/10 text-green-600" : "bg-red-500/10 text-red-600",
-								),
-							)
-							.children(`${result.netWorth.change >= 0 ? "+" : "−"}${fmt(Math.abs(result.netWorth.change))}`),
 					),
 				]),
 				CardContent(h, {}, [
@@ -768,12 +802,6 @@ export const InsightsPage = Html.component({
 						height: 200,
 						label: "Balance over the period compared with the previous period",
 					}),
-					h.p.class("mt-2 text-muted-foreground text-sm").children(
-						...figureContent(
-							h,
-							`Net ${result.totals.net >= 0 ? "+" : "−"}${fmt(Math.abs(result.totals.net))} this ${result.period.kind === "custom" ? "period" : result.period.kind}`,
-						),
-					),
 				]),
 			]),
 			quiet ? null : Card(h, {}, [
@@ -836,15 +864,6 @@ export const InsightsPage = Html.component({
 							}),
 				]),
 			]),
-			quiet
-				? null
-				: result.savingsRate !== null
-				? h.p.class("text-center text-muted-foreground text-sm").children(
-						result.savingsRate >= 0
-							? `You kept ${Math.round(result.savingsRate)}% of income`
-							: `You spent ${Math.round(Math.abs(result.savingsRate))}% more than you earned`,
-					)
-				: null,
 			quiet ? null : h.div.class("grid gap-4 md:grid-cols-2 xl:grid-cols-3").children(
 				cardButton(
 					h,
@@ -898,14 +917,14 @@ export const InsightsPage = Html.component({
 						h.div.class("flex flex-col gap-1.5").children(
 							result.largest.slice(0, 3).map((item) =>
 								h.div.key(item.id).class("flex items-center justify-between gap-2 text-sm").children(
-									h.span.class("truncate").children(`${item.categoryIcon} ${item.description}`),
+									h.span.class("flex min-w-0 items-center gap-2 truncate").children(CategoryGlyph(h, item.categoryIcon), item.description),
 									h.span.class("font-mono tabular-nums").children(fmt(item.amount)),
 								),
 							),
 						),
 					],
 				),
-				cardButton(h, { title: "Recurring", description: `${fmt(result.recurring.monthly)}/month, ${fmt(result.recurring.yearly)}/year`, sheet: "recurring" }, [
+				cardButton(h, { title: "Recurring", sheet: "recurring" }, [
 					h.div.class("flex flex-col gap-1.5").children(
 						result.recurring.items.slice(0, 3).map((item) =>
 							h.div.key(item.id).class("flex items-center justify-between text-sm").children(
@@ -923,10 +942,6 @@ export const InsightsPage = Html.component({
 					h,
 					{
 						title: "Set aside",
-						description:
-							result.setAside.percentOfIncome !== null
-								? `${result.setAside.percentOfIncome.toFixed(0)}% of income saved or paid towards debts`
-								: "Moved into savings, investments or credit",
 						sheet: "pace",
 					},
 					[
@@ -948,7 +963,7 @@ export const InsightsPage = Html.component({
 						),
 					],
 				),
-				cardButton(h, { title: "Cash flow", description: "Income against spending, last 12 periods", sheet: "cashflow" }, [
+				cardButton(h, { title: "Cash flow", sheet: "cashflow" }, [
 					BarChart(h, {
 						id: "insights-cashflow-card",
 						data: data.cashflow.map((point) => ({

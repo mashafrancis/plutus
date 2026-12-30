@@ -72,19 +72,19 @@ export const StatCard = <M>(h: Html.H<M>, options: StatCardOptions<M>) =>
 		]),
 	])
 
-export const PageSkeleton = <M>(h: Html.H<M>, options: { readonly cards?: number; readonly titleWidth?: string } = {}) =>
+export const PageSkeleton = <M>(
+	h: Html.H<M>,
+	options: { readonly cards?: number; readonly titleWidth?: string; readonly subtitle?: boolean } = {},
+) =>
 	h.div
 		.class("flex flex-1 flex-col gap-6 p-4 lg:p-6")
 		.children(
-			h.div.class("flex justify-center").children(
-				Drawing(h, { name: "cash-flow", animated: "loop", className: "w-28", title: "Loading" }),
-			),
 			h.div
 				.class("flex items-center justify-between")
 				.children(
 					h.div.children(
 						Skeleton(h, cn("h-8", options.titleWidth ?? "w-32")),
-						Skeleton(h, "mt-2 h-4 w-48"),
+						options.subtitle === false ? null : Skeleton(h, "mt-2 h-4 w-48"),
 					),
 					Skeleton(h, "h-8 w-32"),
 				),

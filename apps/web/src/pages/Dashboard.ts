@@ -29,7 +29,7 @@ import { Grid } from "../kit/charts/Grid";
 import { PieChart, PieCenter, PieSlice } from "../kit/charts/PieChart";
 import { BarXAxis, YAxis } from "../kit/charts/axes";
 import { Button } from "../kit/primitives/Button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../kit/primitives/Card";
+import { Card, CardContent, CardHeader, CardTitle } from "../kit/primitives/Card";
 import { NativeSelect } from "../kit/primitives/Controls";
 import { DialogView } from "../kit/primitives/Dialog";
 import { Alert, Page } from "../kit/primitives/EmptyState";
@@ -409,7 +409,7 @@ export const DashboardPage = Html.component({
           onRetry: Message.Retry(),
         });
       }
-      return PageSkeleton(h);
+      return PageSkeleton(h, { subtitle: false });
     }
 
     const { summary, charts, settings } = data;
@@ -418,8 +418,8 @@ export const DashboardPage = Html.component({
     const netChange = summary.totalIncome - summary.totalExpenses;
     const priorPeriodCaption = (percent: number | null | undefined, range: number) =>
       percent === null || percent === undefined
-        ? `Last ${range} days`
-        : `Last ${range} days, ${percent >= 0 ? "+" : ""}${percent.toFixed(1)}% vs previous ${range} days`;
+        ? undefined
+        : `${percent >= 0 ? "+" : ""}${percent.toFixed(1)}% vs previous ${range} days`;
     const spending = charts.spendingByCategory;
     const spendingTotal = spending.reduce((sum, item) => sum + item.amount, 0);
 
@@ -432,32 +432,20 @@ export const DashboardPage = Html.component({
             h.div
               .class("flex flex-col gap-2")
               .children(
-                h.h2.class("text-page").children("Welcome to Plutus!"),
-                h.p
-                  .class("mx-auto max-w-md text-muted-foreground text-sm")
-                  .children(
-                    "Let's get you set up in just a few minutes. We'll help you add your accounts, customize categories, and start tracking your finances.",
-                  ),
+                h.h2.class("text-page").children("Set up Plutus"),
               ),
             h.div.class("grid w-full max-w-md gap-3 pt-4 text-left").children(
-              [
-                ["Set up your accounts", "Add your bank accounts, credit cards, and cash"],
-                ["Customize categories", "Organize your spending with custom categories"],
-                ["Add transactions (optional)", "Import your recent transactions to get started"],
-              ].map(([title, description], index) =>
+              ["Set up your accounts", "Customize categories", "Add transactions"].map((title, index) =>
                 h.div
-                  .key(String(index))
-                  .class("flex items-start gap-3")
+                  .key(title)
+                  .class("flex items-center gap-3")
                   .children(
                     h.div
                       .class(
                         "flex h-6 w-6 items-center justify-center rounded-full bg-primary/20 text-primary text-sm",
                       )
                       .children(String(index + 1)),
-                    h.div.children(
-                      h.p.class("text-sm").children(title ?? ""),
-                      h.p.class("text-muted-foreground text-sm").children(description ?? ""),
-                    ),
+                    h.p.class("text-sm").children(title),
                   ),
               ),
             ),
@@ -470,7 +458,7 @@ export const DashboardPage = Html.component({
                 .attrs({
                   type: "button",
                   class:
-                    "text-sm underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                    "inline-flex min-h-11 items-center text-sm underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
                 })
                 .on("click", Message.SkipOnboarding())
                 .children("Skip for now"),
@@ -771,10 +759,7 @@ export const DashboardPage = Html.component({
           h.div
             .class("flex flex-col gap-2")
             .children(
-              h.h2.class("text-page").children("You're all set!"),
-              h.p
-                .class("mx-auto max-w-md text-muted-foreground")
-                .children("Your financial tracking is ready to go. Here's what you've set up:"),
+              h.h2.class("text-page").children("Setup complete"),
             ),
           h.div.class("grid w-full max-w-md gap-3 rounded-lg border p-4 text-left").children(
             [
@@ -810,8 +795,7 @@ export const DashboardPage = Html.component({
       DialogView(h, {
         key: "onboarding",
         open: model.onboardingOpen,
-        title: "Get Started with Plutus",
-        description: "Let's set up your financial tracking in just a few steps",
+        title: "Get started",
         className:
           "flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 md:max-w-4xl [&>div:first-child]:px-6 [&>div:first-child]:pt-4",
         onClose: Message.CloseOnboarding(),
@@ -829,7 +813,7 @@ export const DashboardPage = Html.component({
                           type: "button",
                           "aria-label": `Go to onboarding step ${index + 1}: ${title}`,
                           class: cn(
-                            "flex size-10 items-center justify-center rounded-full border-2 transition-[background-color,color,border-color,transform]",
+                            "flex size-11 items-center justify-center rounded-full border-2 transition-[background-color,color,border-color]",
                             index < model.step &&
                               "cursor-pointer border-primary bg-primary text-primary-foreground hover:scale-110",
                             index === model.step &&
@@ -881,7 +865,7 @@ export const DashboardPage = Html.component({
                     Message.PreviousStep(),
                   ),
                   Button(h, { disabled: model.step === 1 && data.accounts.length === 0 }, [
-                    "Continue",
+                    steps[model.step + 1] ?? "Next",
                   ]).on("click", Message.NextStep()),
                 )
             : null,
@@ -891,12 +875,7 @@ export const DashboardPage = Html.component({
         h.div
           .class("flex items-center justify-between")
           .children(
-            h.div.children(
-              h.h1.class("text-page").children("Dashboard"),
-              h.p
-                .class("text-muted-foreground text-sm")
-                .children("Your financial overview at a glance"),
-            ),
+            h.h1.class("text-page").children("Dashboard"),
             h.p.class("shrink-0 whitespace-nowrap text-muted-foreground text-sm").children(`Last ${days} days`),
           ),
         h.div.class("flex flex-wrap items-center gap-2").attrs({ "aria-label": "Quick Add" }).children(
@@ -918,9 +897,9 @@ export const DashboardPage = Html.component({
           h.a
             .attrs({
               href: href.quickAdd,
-              class: "inline-flex min-h-8 items-center gap-1 rounded-full border border-dashed px-3 text-sm text-muted-foreground hover:bg-muted",
+              class: "inline-flex min-h-11 items-center gap-1 rounded-full border border-dashed px-3 text-sm text-muted-foreground hover:bg-muted lg:min-h-8",
             })
-            .children(Icon(h, { name: "lightning" }), data.templates.length > 0 ? "Manage" : "Set up Quick Add"),
+            .children(Icon(h, { name: "lightning" }), data.templates.length > 0 ? "Manage Quick Add" : "Set up Quick Add"),
           model.quickAddNotice
             ? h.span.attrs({ role: "status", class: "text-muted-foreground text-sm" }).children(model.quickAddNotice)
             : null,
@@ -930,7 +909,7 @@ export const DashboardPage = Html.component({
             title: "Total Balance",
             icon: Icon(h, { name: "wallet", className: "text-muted-foreground" }),
             value: formatCurrency(summary.netWorth, currency),
-            caption: `Across ${summary.accountsCount} accounts, ${summary.netWorthChangePercent >= 0 ? "+" : ""}${summary.netWorthChangePercent.toFixed(1)}% vs previous ${days} days`,
+            caption: `${summary.netWorthChangePercent >= 0 ? "+" : ""}${summary.netWorthChangePercent.toFixed(1)}% vs previous ${days} days`,
           }),
           StatCard(h, {
             title: "Income",
@@ -951,14 +930,13 @@ export const DashboardPage = Html.component({
             icon: Icon(h, { name: "trend-up", className: "text-muted-foreground" }),
             value: `${netChange >= 0 ? "+" : ""}${formatCurrency(netChange, currency)}`,
             valueClassName: netChange >= 0 ? "text-chart-2" : "text-destructive",
-            caption: `Last ${days} days`,
+            caption: undefined,
           }),
         ),
         h.div.class("grid gap-4 lg:grid-cols-7").children(
           Card(h, { className: "lg:col-span-3" }, [
             CardHeader(h, {}, [
               CardTitle(h, {}, ["Spending by Category"]),
-              CardDescription(h, {}, ["Where your money goes"]),
             ]),
             CardContent(h, {}, [
               spending.length > 0
@@ -993,9 +971,9 @@ export const DashboardPage = Html.component({
                               class: "h-3 w-3 rounded-full",
                               style: `background-color: ${safeColor(item.categoryColor) ?? "var(--chart-1)"}`,
                             }),
-                            h.span.class("flex-1 text-sm").children(item.categoryName),
+                            h.span.class("min-w-0 flex-1 truncate text-sm").children(item.categoryName),
                             h.span
-                              .class("font-mono text-sm tabular-nums")
+                              .class("shrink-0 whitespace-nowrap font-mono text-sm tabular-nums")
                               .children(formatCurrency(item.amount, currency)),
                             h.span
                               .class("font-mono text-muted-foreground text-xs tabular-nums")
@@ -1021,16 +999,19 @@ export const DashboardPage = Html.component({
           Card(h, { className: "lg:col-span-4" }, [
             CardHeader(h, {}, [
               CardTitle(h, {}, ["Recent Transactions"]),
-              CardDescription(h, {}, ["Your latest activity"]),
             ]),
             CardContent(h, {}, [
               h.div.class("h-[300px] overflow-y-auto").children(
                 data.recent.length > 0
                   ? h.div.class("flex flex-col gap-4").children(
                       data.recent.map((transaction) =>
-                        h.div
+                        h.a
                           .key(transaction.id)
-                          .class("flex items-center gap-4")
+                          .attrs({
+                            href: href.transactions,
+                            class:
+                              "flex min-h-11 items-center gap-4 rounded-md outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50",
+                          })
                           .children(
                             h.div
                               .class(
@@ -1041,22 +1022,23 @@ export const DashboardPage = Html.component({
                               )
                               .children(TransactionIcon(h, transaction.type)),
                             h.div
-                              .class("flex flex-1 flex-col gap-1")
+                              .class("flex min-w-0 flex-1 flex-col gap-1")
                               .children(
                                 h.p
-                                  .class("text-sm leading-normal")
+                                  .class("truncate text-sm leading-normal")
                                   .children(transaction.description),
                                 h.p
-                                  .class("text-muted-foreground text-xs")
+                                  .class("whitespace-nowrap text-muted-foreground text-xs")
                                   .children(formatDate(transaction.date)),
                               ),
                             h.div
                               .class(
-                                cn("font-mono text-sm tabular-nums", transactionTextClass(transaction.type)),
+                                cn("shrink-0 whitespace-nowrap font-mono text-sm tabular-nums", transactionTextClass(transaction.type)),
                               )
                               .children(
                                 `${signPrefix(transaction.type === "income" ? "+" : "-")}${formatCurrency(transaction.amount, transaction.currency)}`,
                               ),
+                            Icon(h, { name: "caret-right", className: "size-3 shrink-0 text-muted-foreground" }),
                           ),
                       ),
                     )
@@ -1074,7 +1056,6 @@ export const DashboardPage = Html.component({
           Card(h, {}, [
             CardHeader(h, {}, [
               CardTitle(h, {}, ["Accounts"]),
-              CardDescription(h, {}, ["Your account balances"]),
             ]),
             CardContent(h, {}, [
               data.accounts.length > 0
@@ -1085,7 +1066,7 @@ export const DashboardPage = Html.component({
                         .attrs({
                           href: href.account(account.id),
                           class:
-                            "flex items-center gap-4 rounded-md outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50",
+                            "flex min-h-11 items-center gap-4 rounded-md outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50",
                         })
                         .children(
                           h.div
@@ -1099,16 +1080,17 @@ export const DashboardPage = Html.component({
                               }),
                             ),
                           h.div
-                            .class("flex-1")
+                            .class("min-w-0 flex-1")
                             .children(
-                              h.p.class("text-sm").children(account.name),
+                              h.p.class("truncate text-sm").children(account.name),
                               h.p
                                 .class("text-muted-foreground text-xs capitalize")
                                 .children(account.type),
                             ),
                           h.p
-                            .class("font-mono text-sm tabular-nums")
+                            .class("shrink-0 whitespace-nowrap font-mono text-sm tabular-nums")
                             .children(formatCurrency(account.balance, account.currency)),
+                          Icon(h, { name: "caret-right", className: "size-3 shrink-0 text-muted-foreground" }),
                         ),
                     ),
                   )
@@ -1123,15 +1105,18 @@ export const DashboardPage = Html.component({
           Card(h, {}, [
             CardHeader(h, {}, [
               CardTitle(h, {}, ["Upcoming Renewals"]),
-              CardDescription(h, {}, ["Subscriptions due in 7 days"]),
             ]),
             CardContent(h, {}, [
               charts.upcomingRenewals.length > 0
                 ? h.div.class("flex flex-col gap-4").children(
                     charts.upcomingRenewals.map((subscription) =>
-                      h.div
+                      h.a
                         .key(subscription.id)
-                        .class("flex items-center gap-4")
+                        .attrs({
+                          href: href.subscriptions,
+                          class:
+                            "flex min-h-11 items-center gap-4 rounded-md outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50",
+                        })
                         .children(
                           h.div
                             .class(
@@ -1144,16 +1129,17 @@ export const DashboardPage = Html.component({
                               }),
                             ),
                           h.div
-                            .class("flex-1")
+                            .class("min-w-0 flex-1")
                             .children(
-                              h.p.class("text-sm").children(subscription.name),
+                              h.p.class("truncate text-sm").children(subscription.name),
                               h.p
-                                .class("text-muted-foreground text-xs")
+                                .class("whitespace-nowrap text-muted-foreground text-xs")
                                 .children(`Due ${formatDate(subscription.nextRenewalDate)}`),
                             ),
                           h.p
-                            .class("font-mono text-sm tabular-nums")
+                            .class("shrink-0 whitespace-nowrap font-mono text-sm tabular-nums")
                             .children(formatCurrency(subscription.amount, subscription.currency)),
+                          Icon(h, { name: "caret-right", className: "size-3 shrink-0 text-muted-foreground" }),
                         ),
                     ),
                   )
@@ -1171,7 +1157,6 @@ export const DashboardPage = Html.component({
         Card(h, {}, [
           CardHeader(h, {}, [
             CardTitle(h, {}, ["Cash Flow"]),
-            CardDescription(h, {}, [`Income and expenses over the last ${days} days`]),
           ]),
           CardContent(h, {}, [
             charts.cashflow.length > 0
