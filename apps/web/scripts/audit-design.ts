@@ -697,10 +697,25 @@ if (missingTokens.length > 0) {
   process.exit(1);
 }
 
+const assertIconCatalog = () => {
+  if (scanResult.icons.unusedPathCount > 0) {
+    console.error(`unused icons: ${scanResult.icons.unusedPaths.join(", ")}`);
+    process.exit(1);
+  }
+  const iconSrc = readFileSync(ICON_PATHS, "utf8");
+  const mapped = [...iconSrc.matchAll(/"([a-z0-9-]+)": "ph:\1"/g)].map((match) => match[1] ?? "");
+  const pathNames = [...iconSrc.matchAll(/^\t"([a-z0-9-]+)": \{/gm)].map((match) => match[1] ?? "");
+  if (mapped.length !== pathNames.length || pathNames.some((name) => !mapped.includes(name))) {
+    console.error("every icon needs an Iconify name in iconifyNames");
+    process.exit(1);
+  }
+};
+
 if (args.has("--write-baseline")) {
   const baseline: Baseline = { scan: scanResult, bundle: measureBundle() };
   writeFileSync(BASELINE_PATH, encodeBaseline(baseline));
   printHuman(scanResult, baseline.bundle, true);
+  assertIconCatalog();
   if (scanResult.typography.amountSitesMissingFigures > 0) process.exit(1);
   if (iconScaleMisses.length > 0 || iconWeightMisses.length > 0) process.exit(1);
   if (typeRampMisses.length > 0) process.exit(1);
@@ -728,17 +743,7 @@ if (args.has("--json")) {
   }
 }
 
-if (scanResult.icons.unusedPathCount > 0) {
-  console.error(`unused icons: ${scanResult.icons.unusedPaths.join(", ")}`);
-  process.exit(1);
-}
-const iconSrc = readFileSync(ICON_PATHS, "utf8");
-const mapped = [...iconSrc.matchAll(/"([a-z0-9-]+)": "ph:\1"/g)].map((match) => match[1] ?? "");
-const pathNames = [...iconSrc.matchAll(/^\t"([a-z0-9-]+)": \{/gm)].map((match) => match[1] ?? "");
-if (mapped.length !== pathNames.length || pathNames.some((name) => !mapped.includes(name))) {
-  console.error("every icon needs an Iconify name in iconifyNames");
-  process.exit(1);
-}
+assertIconCatalog();
 if (scanResult.typography.amountSitesMissingFigures > 0) process.exit(1);
 if (iconScaleMisses.length > 0 || iconWeightMisses.length > 0) process.exit(1);
 if (typeRampMisses.length > 0) process.exit(1);

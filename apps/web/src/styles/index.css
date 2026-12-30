@@ -403,6 +403,10 @@
   --iso-dark: 0%;
 }
 
+.iso-figure :is(path, circle, rect, line, polyline, polygon, ellipse) {
+  vector-effect: non-scaling-stroke;
+}
+
 .dark .iso-figure {
   --iso-dark: 100%;
 }
