@@ -879,7 +879,7 @@ const AppComponent = Html.component({
 																											.children(notification.message),
 																										h.span
 																											.class(
-																												"text-xs text-muted-foreground uppercase",
+																												"text-caption text-muted-foreground",
 																											)
 																											.children(
 																												formatRelativeDate(notification.createdAt),
@@ -997,7 +997,7 @@ const AppComponent = Html.component({
 																											),
 																										h.span
 																											.class(
-																												"text-xs text-muted-foreground uppercase",
+																												"text-caption text-muted-foreground",
 																											)
 																											.children(
 																												formatRelativeDate(activity.timestamp),

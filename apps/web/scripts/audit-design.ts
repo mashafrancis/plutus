@@ -261,6 +261,11 @@ const HEADER_BOLD = new Set(["list", "x", "house", "moon", "sun", "bell", "light
 const iconScaleMisses: string[] = [];
 const iconWeightMisses: string[] = [];
 const typeRampMisses: string[] = [];
+const deslopMisses: string[] = [];
+const BORDER_L_ACCENT = /^border-l-(?!0$|2$|4$|8$|\[)/;
+const SPARKLE = /sparkle/i;
+const EMOJI = /\p{Extended_Pictographic}/u;
+const hasUiJoin = (line: string): boolean => line.includes(" · ") || /`[^`]* \| [^`]*`/.test(line);
 
 const scan = (): AuditScan => {
   amountSitesMissingFigureLines.length = 0;
@@ -289,6 +294,7 @@ const scan = (): AuditScan => {
   iconScaleMisses.length = 0;
   iconWeightMisses.length = 0;
   typeRampMisses.length = 0;
+  deslopMisses.length = 0;
 
   const iconSrc = readFileSync(ICON_PATHS, "utf8");
   const iconNames = [...iconSrc.matchAll(/^\t"([a-z0-9-]+)":/gm)].map((match) => match[1] ?? "");
@@ -298,33 +304,35 @@ const scan = (): AuditScan => {
   for (const file of files) {
     const text = readFileSync(file, "utf8");
     if (!file.endsWith(".test.ts")) {
-    formatCurrencyCalls += [...text.matchAll(/formatCurrency\(/g)].length;
-    fmtCalls += [...text.matchAll(/\bfmt\(/g)].length;
-    if (!file.endsWith("format.ts")) {
-      const lines = text.split("\n");
-      const listRowOwnsFigures = /listRow[\s\S]*(?:font-mono tabular-nums|text-kpi)/.test(text);
-      for (let index = 0; index < lines.length; index++) {
-        const line = lines[index] ?? "";
-        if (!/formatCurrency\(|\bfmt\(|formatAmount\(|formatPercent\(/.test(line)) continue;
-        if (/const fmt|const price|formatValue|referenceLine|centerValue/.test(line)) continue;
-        if (/^\s*formatAmount\(/.test(line) && !/children|class|value:|caption/.test(line)) continue;
-        const window = lines.slice(Math.max(0, index - 14), index + 6).join("\n");
-        const covered =
-          (window.includes("font-mono") && window.includes("tabular-nums")) ||
-          window.includes("text-kpi") ||
-          window.includes("figureContent(") ||
-          /\bvalue:/.test(line) ||
-          /\bvalue:/.test(lines[index - 1] ?? "") ||
-          /\bcaption:/.test(line) ||
-          /\bcaption:/.test(lines[index - 1] ?? "") ||
-          (/description:/.test(line) && text.includes("CheckboxView")) ||
-          (listRowOwnsFigures && /listRow\(/.test(lines.slice(Math.max(0, index - 12), index + 1).join("\n")));
-        if (!covered) {
-          amountSitesMissingFigures++;
-          amountSitesMissingFigureLines.push(`${file}:${index + 1}`);
+      formatCurrencyCalls += [...text.matchAll(/formatCurrency\(/g)].length;
+      fmtCalls += [...text.matchAll(/\bfmt\(/g)].length;
+      if (!file.endsWith("format.ts")) {
+        const lines = text.split("\n");
+        const listRowOwnsFigures = /listRow[\s\S]*(?:font-mono tabular-nums|text-kpi)/.test(text);
+        for (let index = 0; index < lines.length; index++) {
+          const line = lines[index] ?? "";
+          if (!/formatCurrency\(|\bfmt\(|formatAmount\(|formatPercent\(/.test(line)) continue;
+          if (/const fmt|const price|formatValue|referenceLine|centerValue/.test(line)) continue;
+          if (/^\s*formatAmount\(/.test(line) && !/children|class|value:|caption/.test(line))
+            continue;
+          const window = lines.slice(Math.max(0, index - 14), index + 6).join("\n");
+          const covered =
+            (window.includes("font-mono") && window.includes("tabular-nums")) ||
+            window.includes("text-kpi") ||
+            window.includes("figureContent(") ||
+            /\bvalue:/.test(line) ||
+            /\bvalue:/.test(lines[index - 1] ?? "") ||
+            /\bcaption:/.test(line) ||
+            /\bcaption:/.test(lines[index - 1] ?? "") ||
+            (/description:/.test(line) && text.includes("CheckboxView")) ||
+            (listRowOwnsFigures &&
+              /listRow\(/.test(lines.slice(Math.max(0, index - 12), index + 1).join("\n")));
+          if (!covered) {
+            amountSitesMissingFigures++;
+            amountSitesMissingFigureLines.push(`${file}:${index + 1}`);
+          }
         }
       }
-    }
     }
 
     if (file !== ICON_PATHS) {
@@ -335,7 +343,9 @@ const scan = (): AuditScan => {
 
     for (const body of iconCallBodies(text)) {
       const weightExpr = body.match(/weight:\s*([^,}]+)/)?.[1] ?? "";
-      const weightLiterals = [...weightExpr.matchAll(/"(regular|bold|fill)"/g)].map((match) => match[1] ?? "");
+      const weightLiterals = [...weightExpr.matchAll(/"(regular|bold|fill)"/g)].map(
+        (match) => match[1] ?? "",
+      );
       if (weightExpr && weightLiterals.length === 0) {
         iconWeightMisses.push(`${file} weight ${weightExpr.trim()}`);
       }
@@ -354,7 +364,9 @@ const scan = (): AuditScan => {
       bump(callsBySize, size);
       if (!ICON_SCALE.has(size)) iconScaleMisses.push(`${file} ${size}`);
       const nameExpr = body.match(/name:\s*([^,}]+)/)?.[1] ?? "";
-      const iconNamesInCall = [...nameExpr.matchAll(/"([a-z0-9-]+)"/g)].map((match) => match[1] ?? "");
+      const iconNamesInCall = [...nameExpr.matchAll(/"([a-z0-9-]+)"/g)].map(
+        (match) => match[1] ?? "",
+      );
       const iconName = body.match(/name:\s*"([^"]+)"/)?.[1] ?? "";
       if (weightLiterals.includes("fill") && iconName !== "check-circle") {
         iconWeightMisses.push(`${file} fill ${iconName || "dynamic"}`);
@@ -362,7 +374,9 @@ const scan = (): AuditScan => {
       const boldAllowed =
         file.endsWith(join("root", "App.ts")) &&
         (HEADER_BOLD.has(iconName) ||
-          (iconName === "" && iconNamesInCall.length > 0 && iconNamesInCall.every((name) => HEADER_BOLD.has(name))));
+          (iconName === "" &&
+            iconNamesInCall.length > 0 &&
+            iconNamesInCall.every((name) => HEADER_BOLD.has(name))));
       if (weightLiterals.includes("bold") && !boldAllowed) {
         iconWeightMisses.push(`${file} bold ${iconName || iconNamesInCall.join("/") || "dynamic"}`);
       }
@@ -372,6 +386,30 @@ const scan = (): AuditScan => {
       for (const match of text.matchAll(/svg[^\n]*?:\s*(size-[\w./[\]-]+)/g)) {
         const size = match[1] ?? "";
         if (size && !ICON_SCALE.has(size)) iconScaleMisses.push(`${file} selector ${size}`);
+      }
+      const lines = text.split("\n");
+      let dialogDepth = 0;
+      for (let index = 0; index < lines.length; index++) {
+        const line = lines[index] ?? "";
+        if (SPARKLE.test(line) && /Icon\(|name:/.test(line)) {
+          deslopMisses.push(`${file}:${index + 1} sparkle icon`);
+        }
+        if (hasUiJoin(line) && !line.includes("Head.title")) {
+          deslopMisses.push(`${file}:${index + 1} separator join`);
+        }
+        if (
+          EMOJI.test(line.replaceAll("©", "")) &&
+          !line.includes("emoji") &&
+          !file.endsWith("category-icon.ts")
+        ) {
+          deslopMisses.push(`${file}:${index + 1} emoji`);
+        }
+        if (line.includes("DialogView(")) {
+          if (dialogDepth > 0) deslopMisses.push(`${file}:${index + 1} nested Dialog`);
+          dialogDepth++;
+        }
+        if (dialogDepth > 0 && /^\s*\}\),?\s*$/.test(line))
+          dialogDepth = Math.max(0, dialogDepth - 1);
       }
     }
 
@@ -394,7 +432,8 @@ const scan = (): AuditScan => {
       if (utility === TABULAR) tabularNumsHits++;
 
       const pad = utility.match(PAD);
-      if (pad?.[2] && (SPACE_VALUE.test(pad[2]) || /^[a-z][a-z0-9-]*$/.test(pad[2]))) bump(padding, utility);
+      if (pad?.[2] && (SPACE_VALUE.test(pad[2]) || /^[a-z][a-z0-9-]*$/.test(pad[2])))
+        bump(padding, utility);
 
       const mar = utility.match(MAR);
       if (mar?.[2] && SPACE_VALUE.test(mar[2])) bump(margin, utility);
@@ -409,7 +448,10 @@ const scan = (): AuditScan => {
       if (isRingAsBorder(utility, original)) bump(ringAsBorder, utility);
       if (utility === ROUNDED || utility.startsWith(`${ROUNDED}-`)) bump(radius, utility);
       const sizeUtility = utility.replace(/\/[^/]+$/, "");
-      if (TEXT_SIZE.test(sizeUtility) || /^text-\[(?:length:|calc\(|min\(|max\(|clamp\()/.test(sizeUtility)) {
+      if (
+        TEXT_SIZE.test(sizeUtility) ||
+        /^text-\[(?:length:|calc\(|min\(|max\(|clamp\()/.test(sizeUtility)
+      ) {
         bump(textSizes, sizeUtility);
         if (!ALLOWED_TEXT_SIZES.has(sizeUtility) || sizeUtility.includes("[")) {
           typeRampMisses.push(`${file} size ${utility}`);
@@ -426,6 +468,9 @@ const scan = (): AuditScan => {
       if (TRACKING.test(utility)) {
         bump(tracking, utility);
         typeRampMisses.push(`${file} tracking ${utility}`);
+      }
+      if (utility === "uppercase" || utility === "eyebrow" || BORDER_L_ACCENT.test(utility)) {
+        deslopMisses.push(`${file} ${utility}`);
       }
       if (rawPalette.has(utility)) bump(rawPalette, utility);
     }
@@ -675,9 +720,13 @@ const printHuman = (
     PALETTE.map((token) => `${token} ${scanResult.rawPalette[token] ?? 0}`).join(", "),
   );
   line("hover-only opacity rows", String(scanResult.hoverOnlyOpacityRows));
+  line("deslop violations", String(deslopMisses.length));
+  for (const site of deslopMisses) console.error(site);
   line(
     "tokens",
-    REQUIRED_TOKENS.map(([key, name]) => `${name} ${scanResult.tokens[key] || "missing"}`).join(", "),
+    REQUIRED_TOKENS.map(([key, name]) => `${name} ${scanResult.tokens[key] || "missing"}`).join(
+      ", ",
+    ),
   );
   if (bundle) {
     line(
@@ -719,6 +768,7 @@ if (args.has("--write-baseline")) {
   if (scanResult.typography.amountSitesMissingFigures > 0) process.exit(1);
   if (iconScaleMisses.length > 0 || iconWeightMisses.length > 0) process.exit(1);
   if (typeRampMisses.length > 0) process.exit(1);
+  if (deslopMisses.length > 0) process.exit(1);
   if (scanResult.borders.ringAsBorder.totalHits > 0) process.exit(1);
   if (/mono/i.test(scanResult.typography.fontSans)) process.exit(1);
   process.exit(0);
@@ -747,6 +797,10 @@ assertIconCatalog();
 if (scanResult.typography.amountSitesMissingFigures > 0) process.exit(1);
 if (iconScaleMisses.length > 0 || iconWeightMisses.length > 0) process.exit(1);
 if (typeRampMisses.length > 0) process.exit(1);
+if (deslopMisses.length > 0) {
+  console.error(`deslop violations: ${deslopMisses.length}`);
+  process.exit(1);
+}
 if (scanResult.borders.ringAsBorder.totalHits > 0) {
   console.error("ring-as-border must stay 0");
   process.exit(1);
@@ -756,8 +810,12 @@ if (/mono/i.test(scanResult.typography.fontSans)) {
   process.exit(1);
 }
 if (baseline) {
-  const allowed = new Set(Object.keys(baseline.scan.padding.tokens).map((key) => key.replace(/^#/, "")));
-  const unknown = Object.keys(scanResult.padding.tokens).filter((key) => !allowed.has(key.replace(/^#/, "")));
+  const allowed = new Set(
+    Object.keys(baseline.scan.padding.tokens).map((key) => key.replace(/^#/, "")),
+  );
+  const unknown = Object.keys(scanResult.padding.tokens).filter(
+    (key) => !allowed.has(key.replace(/^#/, "")),
+  );
   if (unknown.length > 0) {
     for (const key of unknown) console.error(`unknown padding token ${key}`);
     process.exit(1);

@@ -156,13 +156,13 @@
         "uniqueTokens": 8,
         "tokens": {
           "#text-body": 5,
-          "#text-caption": 3,
+          "#text-caption": 5,
           "#text-kpi": 17,
           "#text-lg": 2,
           "#text-page": 9,
           "#text-sm": 149,
           "#text-title": 20,
-          "#text-xs": 56
+          "#text-xs": 54
         }
       },
       "fontWeights": {
@@ -236,8 +236,8 @@
   },
   "bundle": {
     "cssBytes": 66889,
-    "jsBytes": 3102062,
-    "jsGzipBytes": 948649,
+    "jsBytes": 3101998,
+    "jsGzipBytes": 948599,
     "fontBytes": 196564
   }
 }

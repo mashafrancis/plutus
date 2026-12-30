@@ -65,7 +65,23 @@ bun run dev:web   # Web app on :3000
 - `bun run dev` - Start all dev servers
 - `bun run typecheck` - Type check all workspaces
 - `bun run lint` - Lint with oxlint and the design audit
+- `bun run audit:design` - Design-system and deslop static checks
+- `bun run audit:responsive` - Screenshot every route at mobile and desktop widths and flag overflow, touch, wrap, nested borders, and overlapping chrome
 - `bun run test` - Run tests with Vitest
+
+## UI work
+
+Read `.agents/skills/deslop-ui/SKILL.md` before building, restyling, reviewing, or cleaning up any screen.
+
+Project rules win when they conflict with that skill:
+
+- Geist Sans for UI text. OpenMono plus `tabular-nums` for money and chart figures.
+- Type ramp is caption 12, body 14, title 14/500, page 18, KPI 20 mono. Weights 400 and 500 only.
+- Phosphor icons at 12/16/20/32 through `kit/icon-paths` with Iconify names.
+- Charts in `kit/charts` keep their Bklit curves.
+- Empty, error, loading, 404, and 500 states use ReUI isometric drawings in `kit/isometric`.
+
+`bun run audit:design` and `bun run audit:responsive` gate CI. Extend those checks. Do not loosen them.
 - `bun run db:migrate` - Run database migrations
 - `bun run db:generate` - Generate migration files
 

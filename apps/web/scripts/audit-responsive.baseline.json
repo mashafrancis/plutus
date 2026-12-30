@@ -1,0 +1,8 @@
+{
+  "issues": 1714,
+  "byKind": {
+    "viewport-overflow": 20,
+    "touch-target": 1574,
+    "nested-border": 120
+  }
+}

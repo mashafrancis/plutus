@@ -32,6 +32,13 @@
       "computedHash": "",
       "source": "vercel-labs/agent-skills",
       "sourceType": "github"
+    },
+    "deslop-ui": {
+      "commit": "2eed0ee47cc1e4589e5b97510f3ddd85b7001b61",
+      "computedHash": "c5d8ece2adbe981cca69d5026c8da8c2f1dcca2a1f8e17ca246604872a6f320b",
+      "skillPath": "skills/deslop-ui/SKILL.md",
+      "source": "gwevans/skills",
+      "sourceType": "github"
     }
   },
   "version": 2
