@@ -24,6 +24,7 @@ export const AppRoute = Route.union(
 		Investments: Route.make("/investments"),
 		Goals: Route.make("/goals"),
 		Settings: Route.make("/settings"),
+		ServerError: Route.make("/500"),
 		NotFound: Route.make("/*"),
 	},
 	Route.redirect("/signin", () => ({ _tag: "SignIn" })),
@@ -63,6 +64,8 @@ export const routeTitle = (route: AppRoute): string => {
 			return "Goals"
 		case "Settings":
 			return "Settings"
+		case "ServerError":
+			return "Something went wrong"
 		case "NotFound":
 			return "Not Found"
 	}

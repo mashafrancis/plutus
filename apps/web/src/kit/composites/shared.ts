@@ -3,6 +3,7 @@ import type { View } from "effect/ui"
 import { cn } from "../cn"
 import { figureContent } from "../figures"
 import { Icon, type IconName } from "../Icon"
+import { Drawing } from "../isometric"
 import { Button, buttonClass } from "../primitives/Button"
 import {
 	Card,
@@ -39,8 +40,10 @@ export const accountTypeIcon = (type: string): IconName => {
 			return "wallet"
 		case "investment":
 			return "trend-up"
-		default:
+		case "credit":
 			return "credit-card"
+		default:
+			return "bank"
 	}
 }
 
@@ -73,6 +76,9 @@ export const PageSkeleton = <M>(h: Html.H<M>, options: { readonly cards?: number
 	h.div
 		.class("flex flex-1 flex-col gap-6 p-4 lg:p-6")
 		.children(
+			h.div.class("flex justify-center").children(
+				Drawing(h, { name: "cash-flow", animated: "loop", className: "w-28", title: "Loading" }),
+			),
 			h.div
 				.class("flex items-center justify-between")
 				.children(
@@ -108,7 +114,7 @@ export const ErrorState = <M>(
 	h.div
 		.class("flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center")
 		.children(
-			Icon(h, { name: "warning-circle", className: "size-8 text-muted-foreground" }),
+			Drawing(h, { name: "fraud-alert", animated: true, className: "w-28", title: "Something went wrong" }),
 			h.p.class("text-muted-foreground text-sm").children(options.message),
 			Button(h, { variant: "outline" }, [
 				Icon(h, { name: "arrow-counter-clockwise" }),

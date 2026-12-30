@@ -397,6 +397,20 @@
   }
 }
 
+.iso-figure {
+  --iso-accent: var(--primary);
+  --iso-on-accent: var(--primary-foreground);
+  --iso-dark: 0%;
+}
+
+.iso-figure :is(path, circle, rect, line, polyline, polygon, ellipse):not([vector-effect="none"]) {
+  vector-effect: non-scaling-stroke;
+}
+
+.dark .iso-figure {
+  --iso-dark: 100%;
+}
+
 .chart-reveal {
   animation: chart-reveal 1100ms cubic-bezier(0.85, 0, 0.15, 1) both;
 }

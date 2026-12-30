@@ -403,7 +403,7 @@ export const InvestmentsPage = Html.component({
 									}),
 								)
 						: EmptyState(h, {
-								icon: "trend-up",
+								drawing: "stocks",
 								title: "No investments yet",
 								action: h.div.class("mt-4").children(addButton("Add your first investment", "outline")),
 							}),

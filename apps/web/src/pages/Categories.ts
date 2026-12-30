@@ -8,10 +8,11 @@ import { Button } from "../kit/primitives/Button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../kit/primitives/Card"
 import { NativeSelect, TabsView } from "../kit/primitives/Controls"
 import { DialogView } from "../kit/primitives/Dialog"
-import { Alert, Page, PageHeader } from "../kit/primitives/EmptyState"
+import { Alert, EmptyState, Page, PageHeader } from "../kit/primitives/EmptyState"
 import { Field, Input } from "../kit/primitives/Input"
 import { MenuView } from "../kit/primitives/Menu"
 import { Icon } from "../kit/Icon"
+import { CATEGORY_ICONS, CategoryGlyph, categoryIconName, categoryIconToStore } from "../kit/category-icon"
 import { DialogFooterButtons, dialogFooterClass, ErrorState, menuTriggerClass, PageSkeleton } from "../kit/composites/shared"
 import { attempt, errorMessage, failed, loading, loadStream, valueOf, type Loaded } from "./data"
 
@@ -23,34 +24,28 @@ export const CATEGORY_PALETTE = [
 	"#F6D489", "#88997A", "#F1AF8A", "#2D4B7B", "#5FAF9F", "#D46D7F",
 ] as const
 
-const EMOJIS = [
-	"🍔", "🛒", "🚆", "🚗", "🏠", "💡", "🔄", "👔", "🚑", "💊", "🐕", "👟",
-	"🎁", "🎮", "🎬", "✈️", "📚", "☕", "🍺", "💇", "📱", "🧾", "🏋️", "👶",
-	"💰", "🤑", "💼", "💹", "🧧", "🪙", "🏦", "📈", "🎓", "🛠️", "🧴", "🍕",
-]
-
-const SUGGESTED: Record<"expense" | "income", ReadonlyArray<{ name: string; emoji: string }>> = {
+const SUGGESTED: Record<"expense" | "income", ReadonlyArray<{ name: string; icon: string }>> = {
 	expense: [
-		{ name: "Food", emoji: "🍔" },
-		{ name: "Transport", emoji: "🚆" },
-		{ name: "Rent", emoji: "🏠" },
-		{ name: "Subscriptions", emoji: "🔄" },
-		{ name: "Groceries", emoji: "🛒" },
-		{ name: "Family", emoji: "👨‍👩‍👦" },
-		{ name: "Utilities", emoji: "💡" },
-		{ name: "Fashion", emoji: "👔" },
-		{ name: "Healthcare", emoji: "🚑" },
-		{ name: "Pets", emoji: "🐕" },
-		{ name: "Sneakers", emoji: "👟" },
-		{ name: "Gifts", emoji: "🎁" },
+		{ name: "Food", icon: "fork-knife" },
+		{ name: "Transport", icon: "train" },
+		{ name: "Rent", icon: "house" },
+		{ name: "Subscriptions", icon: "repeat" },
+		{ name: "Groceries", icon: "shopping-cart" },
+		{ name: "Family", icon: "users" },
+		{ name: "Utilities", icon: "lightning" },
+		{ name: "Fashion", icon: "t-shirt" },
+		{ name: "Healthcare", icon: "first-aid" },
+		{ name: "Pets", icon: "dog" },
+		{ name: "Sneakers", icon: "sneaker" },
+		{ name: "Gifts", icon: "gift" },
 	],
 	income: [
-		{ name: "Paycheck", emoji: "💰" },
-		{ name: "Allowance", emoji: "🤑" },
-		{ name: "Part-Time", emoji: "💼" },
-		{ name: "Investments", emoji: "💹" },
-		{ name: "Gifts", emoji: "🧧" },
-		{ name: "Tips", emoji: "🪙" },
+		{ name: "Paycheck", icon: "money" },
+		{ name: "Allowance", icon: "hand-coins" },
+		{ name: "Part-Time", icon: "briefcase" },
+		{ name: "Investments", icon: "chart-line-up" },
+		{ name: "Gifts", icon: "gift" },
+		{ name: "Tips", icon: "coins" },
 	],
 }
 
@@ -85,7 +80,7 @@ const Message = UiSchema.TaggedEnum({
 	CloseDialog: {},
 	FieldChanged: { name: Schema.String, value: Schema.String },
 	ReassignChanged: { value: Schema.String },
-	AddSuggestion: { name: Schema.String, emoji: Schema.String },
+	AddSuggestion: { name: Schema.String, icon: Schema.String },
 	Submit: {},
 	Saved: {},
 	SaveFailed: { error: Schema.String },
@@ -115,7 +110,7 @@ const Save = Command.make(
 			try {
 				const input = {
 					name: (form.name ?? "").trim(),
-					icon: (form.icon ?? "").trim() || "🏷️",
+					icon: categoryIconToStore(form.icon ?? ""),
 					color: form.color || CATEGORY_PALETTE[0],
 					type: form.type === "income" ? ("income" as const) : ("expense" as const),
 				}
@@ -130,11 +125,11 @@ const Save = Command.make(
 
 const AddSuggestion = Command.make(
 	"AddSuggestedCategory",
-	{ args: { name: Schema.String, emoji: Schema.String, type: Schema.String, color: Schema.String } },
-	({ name, emoji, type, color }) =>
+	{ args: { name: Schema.String, icon: Schema.String, type: Schema.String, color: Schema.String } },
+	({ name, icon, type, color }) =>
 		Effect.promise(async () => {
 			try {
-				await categories.create({ name, icon: emoji, color, type: type === "income" ? "income" : "expense" })
+				await categories.create({ name, icon, color, type: type === "income" ? "income" : "expense" })
 				return Message.Saved()
 			} catch (error) {
 				return Message.Loaded({ result: failed(errorMessage(error)) })
@@ -230,9 +225,9 @@ export const CategoriesPage = Html.component({
 		CloseDialog: ($) => $.evolve({ dialog: "none", formError: null, deleteId: null }),
 		FieldChanged: ($, { name, value }) => $.evolve({ form: { ...$.model.form, [name]: value } }),
 		ReassignChanged: ($, { value }) => $.evolve({ reassignTo: value }),
-		AddSuggestion: ($, { name, emoji }) => {
+		AddSuggestion: ($, { name, icon }) => {
 			const used = valueOf($.model.data as Loaded<CategoriesData>)?.categories.map((category) => category.color) ?? []
-			return $.run(AddSuggestion.make({ name, emoji, type: $.model.tab, color: nextPaletteColor(used) }))
+			return $.run(AddSuggestion.make({ name, icon, type: $.model.tab, color: nextPaletteColor(used) }))
 		},
 		Submit: ($) => {
 			if (!($.model.form.name ?? "").trim()) return $.evolve({ formError: "Category name is required" })
@@ -306,7 +301,7 @@ export const CategoriesPage = Html.component({
 		return Page(h, [
 			PageHeader(h, {
 				title: "Categories",
-				description: "Organise spending and income with emoji and colours",
+				description: "Organise spending and income with icons and colours",
 				action: Button(h, {}, [Icon(h, { name: "plus" }), "New category"]).on("click", Message.OpenCreate()),
 			}),
 			TabsView(h, {
@@ -321,7 +316,11 @@ export const CategoriesPage = Html.component({
 			Card(h, {}, [
 				CardContent(h, { className: "pt-4" }, [
 					list.length === 0
-						? h.p.class("py-4 text-center text-muted-foreground text-sm").children("No categories yet")
+						? EmptyState(h, {
+								drawing: "checkout",
+								title: "No categories yet",
+								description: "Add a category to sort spending and income.",
+							})
 						: h.ul.class("flex flex-col").children(
 								list.map((category, index) =>
 									h.li
@@ -333,7 +332,7 @@ export const CategoriesPage = Html.component({
 													class: "flex size-10 shrink-0 items-center justify-center rounded-full text-lg",
 													style: `background-color: ${/^#[0-9a-f]{3,8}$/i.test(category.color) ? `${category.color}22` : "var(--muted)"}`,
 												})
-												.children(category.icon),
+												.children(CategoryGlyph(h, category.icon, "size-5")),
 											h.button
 												.attrs({ type: "button", class: "flex min-w-0 flex-1 flex-col items-start text-left" })
 												.on("click", Message.OpenEdit({ id: category.id }))
@@ -386,9 +385,9 @@ export const CategoriesPage = Html.component({
 							h.div.class("flex flex-wrap gap-2").children(
 								suggestions.map((item) =>
 									h.span.key(item.name).children(
-										Button(h, { variant: "outline", size: "sm" }, [`${item.emoji} ${item.name}`, Icon(h, { name: "plus" })]).on(
+										Button(h, { variant: "outline", size: "sm" }, [CategoryGlyph(h, item.icon), item.name, Icon(h, { name: "plus" })]).on(
 											"click",
-											Message.AddSuggestion({ name: item.name, emoji: item.emoji }),
+											Message.AddSuggestion({ name: item.name, icon: item.icon }),
 										),
 									),
 								),
@@ -412,7 +411,7 @@ export const CategoriesPage = Html.component({
 									class: "flex size-14 items-center justify-center rounded-full text-lg",
 									style: `background-color: ${/^#[0-9a-f]{3,8}$/i.test(model.form.color ?? "") ? `${model.form.color}33` : "var(--muted)"}`,
 								})
-								.children(model.form.icon || "🏷️"),
+								.children(CategoryGlyph(h, model.form.icon || "tag", "size-5")),
 							h.div.class("flex-1").children(
 								Field(h, { label: "Name", for: "name" }, Input(h, {
 									name: "name",
@@ -437,34 +436,27 @@ export const CategoriesPage = Html.component({
 									}),
 								),
 						h.div.class("flex flex-col gap-2").children(
-							h.span.class("text-sm").children("Emoji"),
+							h.span.class("text-sm").children("Icon"),
 							h.div
-								.attrs({ role: "radiogroup", "aria-label": "Emoji", class: "grid max-h-40 grid-cols-9 gap-1 overflow-y-auto" })
+								.attrs({ role: "radiogroup", "aria-label": "Icon", class: "grid max-h-40 grid-cols-9 gap-1 overflow-y-auto" })
 								.children(
-									EMOJIS.map((emoji) =>
+									CATEGORY_ICONS.map((icon) =>
 										h.button
-											.key(emoji)
+											.key(icon)
 											.attrs({
 												type: "button",
 												role: "radio",
-												"aria-checked": model.form.icon === emoji ? "true" : "false",
-												"aria-label": emoji,
+												"aria-checked": categoryIconName(model.form.icon ?? "") === icon ? "true" : "false",
+												"aria-label": icon,
 												class: cn(
-													"flex size-8 items-center justify-center rounded-md text-lg hover:bg-muted",
-													model.form.icon === emoji && "bg-muted border-2 border-primary",
+													"flex size-8 items-center justify-center rounded-md hover:bg-muted",
+													categoryIconName(model.form.icon ?? "") === icon && "bg-muted border-2 border-primary",
 												),
 											})
-											.on("click", Message.FieldChanged({ name: "icon", value: emoji }))
-											.children(emoji),
+											.on("click", Message.FieldChanged({ name: "icon", value: icon }))
+											.children(Icon(h, { name: icon, className: "size-4" })),
 									),
 								),
-							Input(h, {
-								name: "icon",
-								value: model.form.icon ?? "",
-								label: "Custom emoji",
-								placeholder: "Or type any emoji",
-								onInput: (value) => Message.FieldChanged({ name: "icon", value: [...value].slice(-2).join("") }),
-							}),
 						),
 						h.div.class("flex flex-col gap-2").children(
 							h.span.class("text-sm").children("Colour"),
@@ -518,7 +510,7 @@ export const CategoriesPage = Html.component({
 									value: model.reassignTo,
 									options: reassignOptions.map((category) => ({
 										value: category.id,
-										label: `${category.icon} ${category.name}`,
+										label: category.name,
 									})),
 									onChange: (value) => Message.ReassignChanged({ value }),
 								}),

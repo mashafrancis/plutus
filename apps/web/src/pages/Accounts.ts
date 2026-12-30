@@ -262,7 +262,7 @@ export const AccountsPage = Html.component({
 					: Card(h, {}, [
 							CardContent(h, {}, [
 								EmptyState(h, {
-									icon: "wallet",
+									drawing: "bank",
 									title: "No accounts yet",
 									action: h.div.class("mt-4").children(addButton("Add your first account", "outline")),
 								}),

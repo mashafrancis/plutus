@@ -3,5 +3,6 @@
 	"buildCommand": "cd apps/web && bun run build",
 	"installCommand": "bun install",
 	"framework": "vite",
-	"outputDirectory": "apps/web/dist"
+	"outputDirectory": "apps/web/dist",
+	"rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
 }

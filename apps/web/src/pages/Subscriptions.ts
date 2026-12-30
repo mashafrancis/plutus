@@ -452,7 +452,7 @@ export const SubscriptionsPage = Html.component({
 									),
 								)
 						: EmptyState(h, {
-								icon: "calendar",
+								drawing: "subscriptions",
 								title: "No subscriptions yet",
 								action: h.div.class("mt-4").children(addButton("Add your first subscription", "outline")),
 							}),

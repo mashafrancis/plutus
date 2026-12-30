@@ -186,7 +186,7 @@ const periodName: Record<BudgetStatus["budget"]["period"], string> = {
 const safeColor = (color: string | undefined) => (color && /^#[0-9a-f]{3,8}$/i.test(color) ? color : "var(--primary)")
 
 const budgetName = (status: BudgetStatus) =>
-	status.category ? `${status.category.icon} ${status.category.name}` : "Overall"
+	status.category ? status.category.name : "Overall"
 
 const rangeLabel = (start: string, end: string) =>
 	`${formatDate(`${start}T12:00:00Z`)} – ${formatDate(`${addDays(end, -1)}T12:00:00Z`)}`
@@ -440,7 +440,7 @@ export const BudgetsPage = Html.component({
 							disabled: model.editingId !== null,
 							options: expenseCategories.map((category) => ({
 								value: category.id,
-								label: `${category.icon} ${category.name}`,
+								label: category.name,
 							})),
 							onChange: (value) => Message.FieldChanged({ name: "categoryId", value }),
 						}),
@@ -604,7 +604,7 @@ export const BudgetsPage = Html.component({
 			}),
 			data.statuses.length === 0
 				? EmptyState(h, {
-						icon: "wallet",
+						drawing: "budget",
 						title: "No budgets yet",
 						description: "Create an overall budget or a budget for a category.",
 						action: Button(h, { className: "mt-4" }, ["Create a budget"]).on("click", Message.OpenCreate({ categoryId: "" })),
