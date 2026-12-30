@@ -1,8 +1,8 @@
 {
-  "issues": 1988,
+  "issues": 230,
   "byKind": {
     "viewport-overflow": 20,
-    "touch-target": 1848,
+    "touch-target": 90,
     "nested-border": 120
   }
 }

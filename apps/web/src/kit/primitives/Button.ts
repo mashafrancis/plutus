@@ -22,14 +22,16 @@ const variants: Record<ButtonVariant, string> = {
 }
 
 const sizes: Record<ButtonSize, string> = {
-	default: "h-8 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
-	xs: "h-7 gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-sm [&_svg:not([class*='size-'])]:size-3",
-	sm: "h-7 gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-sm [&_svg:not([class*='size-'])]:size-4",
-	lg: "h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
-	icon: "size-8",
-	"icon-xs": "size-7 rounded-[min(var(--radius-md),10px)] [&_svg:not([class*='size-'])]:size-3",
-	"icon-sm": "size-7 rounded-[min(var(--radius-md),12px)]",
-	"icon-lg": "size-9",
+	default:
+		"h-11 gap-1.5 px-3 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 lg:h-8 lg:px-2.5",
+	xs: "h-11 gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-sm lg:h-7 [&_svg:not([class*='size-'])]:size-3",
+	sm: "h-11 gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-sm lg:h-7 [&_svg:not([class*='size-'])]:size-4",
+	lg: "h-11 gap-1.5 px-3 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 lg:h-9 lg:px-2.5",
+	icon: "size-11 lg:size-8",
+	"icon-xs":
+		"size-11 rounded-[min(var(--radius-md),10px)] lg:size-7 [&_svg:not([class*='size-'])]:size-3",
+	"icon-sm": "size-11 rounded-[min(var(--radius-md),12px)] lg:size-7",
+	"icon-lg": "size-11 lg:size-9",
 }
 
 export interface ButtonOptions {

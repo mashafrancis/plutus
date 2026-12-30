@@ -813,7 +813,7 @@ export const DashboardPage = Html.component({
         title: "Get Started with Plutus",
         description: "Let's set up your financial tracking in just a few steps",
         className:
-          "flex max-h-[90vh] max-w-4xl flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl [&>div:first-child]:px-6 [&>div:first-child]:pt-4",
+          "flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 md:max-w-4xl [&>div:first-child]:px-6 [&>div:first-child]:pt-4",
         onClose: Message.CloseOnboarding(),
         content: h.div.class("flex min-h-0 flex-1 flex-col").children(
           h.div.class("flex shrink-0 items-center justify-center px-6 py-4").children(

@@ -642,7 +642,7 @@ export const dataDialogs = <M>(
 		key: "import-data",
 		open: model.dialog === "import",
 		title: "Import Transactions",
-		className: "sm:max-w-2xl",
+		className: "md:max-w-2xl",
 		onClose: toMessage(DataMessage.CloseDataDialog()),
 		content: h.div.class("flex flex-col gap-4").children(...importContent(h, model, toMessage)),
 		footer: importFooter(h, model, toMessage),
