@@ -706,7 +706,7 @@ export const InsightsPage = Html.component({
 						),
 				),
 			),
-			Card(h, {}, [
+			quiet ? null : Card(h, {}, [
 				CardHeader(h, {}, [
 					h.div.class("flex flex-wrap items-center justify-between gap-2").children(
 						h.div.children(
@@ -776,7 +776,7 @@ export const InsightsPage = Html.component({
 					),
 				]),
 			]),
-			Card(h, {}, [
+			quiet ? null : Card(h, {}, [
 				CardHeader(h, {}, [
 					h.div.class("flex flex-wrap items-center justify-between gap-2").children(
 						h.div.children(
