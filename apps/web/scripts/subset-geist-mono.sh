@@ -52,7 +52,7 @@ if [[ ! -f "$src" || ! -f "$ofl" ]]; then
 	exit 1
 fi
 
-python3 - "$ROOT/src/assets/fonts/GeistSans-Variable.woff2" "$WORK/unicodes.txt" "$UNICODES" <<'PY'
+metrics_python - "$ROOT/src/assets/fonts/GeistSans-Variable.woff2" "$WORK/unicodes.txt" "$UNICODES" <<'PY'
 import sys
 from fontTools.ttLib import TTFont
 
