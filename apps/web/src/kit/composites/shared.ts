@@ -40,6 +40,8 @@ export const accountTypeIcon = (type: string): IconName => {
 			return "wallet"
 		case "investment":
 			return "trend-up"
+		case "credit":
+			return "credit-card"
 		default:
 			return "bank"
 	}

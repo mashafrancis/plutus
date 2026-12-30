@@ -358,8 +358,11 @@ const PlayFigure = Mount.make(
         for (const part of parts) applyStory(part.node, part.story, 0, part.cx, part.cy);
       };
       rest();
-      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const frozen = document.documentElement.dataset.demo === "frozen";
+      const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+      const reduced = motion.matches;
+      const frozen =
+        document.documentElement.dataset.demo === "frozen" ||
+        new URLSearchParams(window.location.search).get("demo") === "frozen";
       if (!args.animated || reduced || frozen || parts.length === 0) {
         return Effect.void;
       }
@@ -368,6 +371,7 @@ const PlayFigure = Mount.make(
       let playing = false;
       let played = false;
       let visible = false;
+      let disposed = false;
       const longest = parts.reduce(
         (max, part) => Math.max(max, (part.story.delay + part.story.duration) * 1000),
         0,
@@ -379,7 +383,7 @@ const PlayFigure = Mount.make(
         timer = 0;
       };
       const play = () => {
-        if (playing) return;
+        if (disposed || playing) return;
         playing = true;
         measure();
         const started = performance.now();
@@ -406,9 +410,18 @@ const PlayFigure = Mount.make(
         frame = requestAnimationFrame(tick);
       };
       const schedule = (wait: number) => {
+        if (disposed) return;
         stopClock();
         timer = window.setTimeout(() => play(), wait);
       };
+      const onMotion = () => {
+        if (!motion.matches) return;
+        disposed = true;
+        visible = false;
+        stopClock();
+        rest();
+      };
+      motion.addEventListener("change", onMotion);
       const observer = new IntersectionObserver(
         (entries) => {
           visible = entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.5);
@@ -423,18 +436,16 @@ const PlayFigure = Mount.make(
         if (args.animated === "hover" && !playing) play();
       };
       node.addEventListener("pointerenter", onHover);
-      signal.addEventListener("abort", () => {
+      const dispose = () => {
+        disposed = true;
         visible = false;
         stopClock();
         observer.disconnect();
+        motion.removeEventListener("change", onMotion);
         node.removeEventListener("pointerenter", onHover);
-      });
-      return Effect.sync(() => {
-        visible = false;
-        stopClock();
-        observer.disconnect();
-        node.removeEventListener("pointerenter", onHover);
-      });
+      };
+      signal.addEventListener("abort", dispose);
+      return Effect.sync(dispose);
     }),
 );
 

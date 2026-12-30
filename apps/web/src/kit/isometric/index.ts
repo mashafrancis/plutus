@@ -46,5 +46,5 @@ export const Drawing = <M>(
     title: options.title,
     className: options.className,
   };
-  return drawings[options.name](html, props);
+  return drawings[options.name](html, props).key(options.name);
 };

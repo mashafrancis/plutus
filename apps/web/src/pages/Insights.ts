@@ -633,8 +633,8 @@ export const InsightsPage = Html.component({
 			quiet
 				? EmptyState(h, {
 						drawing: "cash-flow",
-						title: "No cash flow yet",
-						description: "Insights appear after the first income, spending, or transfer.",
+						title: "No cash flow in this period",
+						description: "Change the period or account to see income, spending, or transfers.",
 					})
 				: null,
 			h.div.class("flex flex-wrap items-center gap-3").children(

@@ -12,7 +12,7 @@ import { Alert, EmptyState, Page, PageHeader } from "../kit/primitives/EmptyStat
 import { Field, Input } from "../kit/primitives/Input"
 import { MenuView } from "../kit/primitives/Menu"
 import { Icon } from "../kit/Icon"
-import { CATEGORY_ICONS, CategoryGlyph, categoryIconName } from "../kit/category-icon"
+import { CATEGORY_ICONS, CategoryGlyph, categoryIconName, categoryIconToStore } from "../kit/category-icon"
 import { DialogFooterButtons, dialogFooterClass, ErrorState, menuTriggerClass, PageSkeleton } from "../kit/composites/shared"
 import { attempt, errorMessage, failed, loading, loadStream, valueOf, type Loaded } from "./data"
 
@@ -110,7 +110,7 @@ const Save = Command.make(
 			try {
 				const input = {
 					name: (form.name ?? "").trim(),
-					icon: categoryIconName((form.icon ?? "").trim() || "tag"),
+					icon: categoryIconToStore(form.icon ?? ""),
 					color: form.color || CATEGORY_PALETTE[0],
 					type: form.type === "income" ? ("income" as const) : ("expense" as const),
 				}

@@ -98,8 +98,16 @@ const LEGACY: Readonly<Record<string, IconName>> = {
 };
 
 export const categoryIconName = (stored: string): IconName => {
-  if (stored in iconPaths) return stored as IconName;
-  return LEGACY[stored] ?? "tag";
+  if (Object.hasOwn(iconPaths, stored)) return stored as IconName;
+  return Object.hasOwn(LEGACY, stored) ? (LEGACY[stored] ?? "tag") : "tag";
+};
+
+/** Keep an unknown stored glyph. Map a known emoji or Phosphor name. */
+export const categoryIconToStore = (stored: string): string => {
+  const raw = stored.trim();
+  if (!raw) return "tag";
+  if (Object.hasOwn(iconPaths, raw) || Object.hasOwn(LEGACY, raw)) return categoryIconName(raw);
+  return raw;
 };
 
 export const CategoryGlyph = <M>(h: Html.H<M>, stored: string, className = "size-4") =>
