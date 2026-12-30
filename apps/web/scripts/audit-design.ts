@@ -885,6 +885,15 @@ for (const name of readdirSync(join(SRC_ROOT, "assets/fonts"))) {
     process.exit(1);
   }
 }
+const dialogSource = readFileSync(join(SRC_ROOT, "kit/primitives/Dialog.ts"), "utf8");
+if (!dialogSource.includes('data-slot": "dialog-handle"') || !dialogSource.includes("overflow-x-hidden")) {
+  console.error("DialogView must keep a mobile handle and clip horizontal overflow");
+  process.exit(1);
+}
+if (dialogSource.includes("overflow-y-auto") && dialogSource.includes("max-h-[90svh]")) {
+  console.error("DialogView must not scroll the whole popup");
+  process.exit(1);
+}
 if (baseline) {
   const allowed = new Set(
     Object.keys(baseline.scan.padding.tokens).map((key) => key.replace(/^#/, "")),

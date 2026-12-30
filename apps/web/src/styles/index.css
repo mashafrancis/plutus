@@ -357,6 +357,29 @@
   color: inherit;
 }
 
+[data-slot="dialog-popup"] {
+  transform: translateY(var(--drawer-swipe-movement-y, 0px));
+  padding-bottom: var(--dialog-keyboard-inset, 0px);
+}
+
+[data-slot="dialog-popup"][data-swiping] {
+  transition: none;
+}
+
+[data-slot="dialog-backdrop"] {
+  opacity: calc(1 - var(--drawer-swipe-progress, 0));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="dialog-popup"] {
+    transform: none;
+  }
+
+  [data-slot="dialog-backdrop"] {
+    opacity: 1;
+  }
+}
+
 @keyframes chart-reveal {
   from {
     clip-path: inset(0 100% 0 0);

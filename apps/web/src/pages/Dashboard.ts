@@ -797,7 +797,7 @@ export const DashboardPage = Html.component({
         open: model.onboardingOpen,
         title: "Get started",
         className:
-          "flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 md:max-w-4xl [&>div:first-child]:px-6 [&>div:first-child]:pt-4",
+          "p-0 md:max-w-4xl",
         onClose: Message.CloseOnboarding(),
         content: h.div.class("flex min-h-0 flex-1 flex-col").children(
           h.div.class("flex shrink-0 items-center justify-center px-6 py-4").children(

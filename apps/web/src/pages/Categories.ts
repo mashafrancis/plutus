@@ -434,7 +434,7 @@ export const CategoriesPage = Html.component({
 						h.div.class("flex flex-col gap-2").children(
 							h.span.class("text-sm").children("Icon"),
 							h.div
-								.attrs({ role: "radiogroup", "aria-label": "Icon", class: "grid max-h-40 grid-cols-9 gap-1 overflow-y-auto" })
+								.attrs({ role: "radiogroup", "aria-label": "Icon", class: "grid max-h-52 grid-cols-6 gap-1 overflow-y-auto md:max-h-40 md:grid-cols-9" })
 								.children(
 									CATEGORY_ICONS.map((icon) =>
 										h.button
@@ -445,7 +445,7 @@ export const CategoriesPage = Html.component({
 												"aria-checked": categoryIconName(model.form.icon ?? "") === icon ? "true" : "false",
 												"aria-label": icon,
 												class: cn(
-													"flex size-8 items-center justify-center rounded-md hover:bg-muted",
+													"flex size-11 items-center justify-center rounded-md hover:bg-muted md:size-8",
 													categoryIconName(model.form.icon ?? "") === icon && "bg-muted border-2 border-primary",
 												),
 											})
@@ -457,7 +457,7 @@ export const CategoriesPage = Html.component({
 						h.div.class("flex flex-col gap-2").children(
 							h.span.class("text-sm").children("Colour"),
 							h.div
-								.attrs({ role: "radiogroup", "aria-label": "Colour", class: "grid grid-cols-8 gap-2" })
+								.attrs({ role: "radiogroup", "aria-label": "Colour", class: "grid grid-cols-6 gap-2 md:grid-cols-8" })
 								.children(
 									CATEGORY_PALETTE.map((color) =>
 										h.button
@@ -468,7 +468,7 @@ export const CategoriesPage = Html.component({
 												"aria-checked": (model.form.color ?? "").toUpperCase() === color ? "true" : "false",
 												"aria-label": `Colour ${color}`,
 												class: cn(
-													"size-7 rounded-full border-2 border-transparent transition-colors",
+													"size-11 rounded-full border-2 border-transparent transition-colors md:size-7",
 													(model.form.color ?? "").toUpperCase() === color && "outline-2 outline-offset-2 outline-foreground",
 												),
 												style: `background-color: ${color}`,
