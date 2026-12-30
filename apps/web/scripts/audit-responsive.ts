@@ -208,10 +208,10 @@ const inspect = async (
         tag === "table" ||
         tag === "svg" ||
         tag === "img" ||
-        el.getAttribute("data-slot") === "button"
+        el.getAttribute("data-slot") === "button" ||
+        el.getAttribute("data-slot") === "checkbox-box"
       )
         return true;
-      return el.closest("button, input, textarea, select") !== null;
     };
 
     const hasBorder = (el: Element): boolean => {

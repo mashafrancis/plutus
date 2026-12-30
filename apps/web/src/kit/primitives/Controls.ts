@@ -111,14 +111,16 @@ export const CheckboxView = <M>(h: Html.H<M>, options: CheckboxViewOptions<M>) =
 					checkbox
 						.root(
 							h.button.class(
-								"peer relative flex size-11 shrink-0 items-center justify-center rounded-md outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 lg:size-4 lg:rounded-[4px] lg:border lg:border-border lg:data-checked:border-primary lg:data-checked:bg-primary lg:data-checked:text-primary-foreground lg:dark:bg-input/30",
+								"group relative flex size-11 shrink-0 items-center justify-center rounded-md outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 lg:size-4 lg:rounded-[4px] lg:border lg:border-border lg:data-checked:border-primary lg:data-checked:bg-primary lg:data-checked:text-primary-foreground lg:dark:bg-input/30",
 							),
 						)
 						.children(
 							h.span
-								.class(
-									"flex size-4 items-center justify-center rounded-[4px] border border-border lg:size-full lg:border-0 peer-data-checked:border-primary peer-data-checked:bg-primary peer-data-checked:text-primary-foreground dark:bg-input/30",
-								)
+								.attrs({
+									"data-slot": "checkbox-box",
+									class:
+										"flex size-4 items-center justify-center rounded-[4px] border border-border group-data-checked:border-primary group-data-checked:bg-primary group-data-checked:text-primary-foreground lg:size-full lg:border-0 dark:bg-input/30",
+								})
 								.children(
 									checkbox
 										.indicator(h.span.class("grid place-content-center text-current"))
