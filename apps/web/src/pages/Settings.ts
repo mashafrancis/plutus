@@ -13,7 +13,7 @@ import {
 import { cn } from "../kit/cn"
 import { Icon, type IconName } from "../kit/Icon"
 import { Button } from "../kit/primitives/Button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../kit/primitives/Card"
+import { Card, CardContent, CardHeader, CardTitle } from "../kit/primitives/Card"
 import { CheckboxView, NativeSelect } from "../kit/primitives/Controls"
 import { Alert, Page, PageHeader } from "../kit/primitives/EmptyState"
 import { Label } from "../kit/primitives/Input"
@@ -402,7 +402,7 @@ const asTheme = (value: string): ThemePreference =>
 
 const settingsCard = <M, const C extends View.Children<M, never>>(
 	h: Html.H<M>,
-	options: { icon: IconName; title: string; description: string },
+	options: { icon: IconName; title: string },
 	content: C,
 ) =>
 	Card(h, {}, [
@@ -416,7 +416,6 @@ const settingsCard = <M, const C extends View.Children<M, never>>(
 					}),
 					CardTitle(h, {}, [options.title]),
 				),
-			CardDescription(h, {}, [options.description]),
 		]),
 		CardContent(h, { className: "flex flex-col gap-4" }, content),
 	])
@@ -543,7 +542,6 @@ export const SettingsPage = Html.component({
 			return Page(h, [
 				PageHeader(h, {
 					title: "Settings",
-					description: "Customize your preferences and notifications",
 				}),
 				...Array.from({ length: 4 }, (_, index) =>
 					Card(h, {}, [
@@ -573,7 +571,6 @@ export const SettingsPage = Html.component({
 		return Page(h, [
 			PageHeader(h, {
 				title: "Settings",
-				description: "Customize your preferences and notifications",
 			}),
 			model.status
 				? Alert(h, {
@@ -586,7 +583,6 @@ export const SettingsPage = Html.component({
 				{
 					icon: "currency-dollar",
 					title: "Currency",
-					description: "Set your base currency for calculations and display",
 				},
 				[
 					h.div
@@ -616,7 +612,6 @@ export const SettingsPage = Html.component({
 				{
 					icon: "wallet",
 					title: "Accounts",
-					description: "Configure your default account for transactions",
 				},
 				[
 					h.div
@@ -640,7 +635,6 @@ export const SettingsPage = Html.component({
 				{
 					icon: "gear",
 					title: "Dashboard",
-					description: "Customize your dashboard experience",
 				},
 				[
 					h.div
@@ -663,7 +657,6 @@ export const SettingsPage = Html.component({
 				{
 					icon: "calendar",
 					title: "Time Frames",
-					description: "Choose when weeks and months start for Insights and budgets",
 				},
 				[
 					preferenceRow(h, {
@@ -685,7 +678,6 @@ export const SettingsPage = Html.component({
 				{
 					icon: "currency-dollar",
 					title: "Number Entry and Display",
-					description: "Choose how amounts are entered and shown",
 				},
 				[
 					preferenceRow(h, {
@@ -700,7 +692,6 @@ export const SettingsPage = Html.component({
 					preferenceRow(h, {
 						name: "calculatorEnabled",
 						label: "Calculator",
-						description: "Evaluate expressions such as 12 + 4.50 in amount fields",
 						value: "",
 						checked: settings.calculatorEnabled === true,
 					}),
@@ -719,7 +710,6 @@ export const SettingsPage = Html.component({
 					preferenceRow(h, {
 						name: "privacyMode",
 						label: "Hide Amounts",
-						description: "Replace amounts with dots until you turn this off",
 						value: "",
 						checked: settings.privacyMode === true,
 					}),
@@ -732,7 +722,6 @@ export const SettingsPage = Html.component({
 					preferenceRow(h, {
 						name: "noteSuggestions",
 						label: "Note Suggestions",
-						description: "Suggest past transactions while you add a new one",
 						value: "",
 						checked: settings.noteSuggestions !== false,
 					}),
@@ -743,7 +732,6 @@ export const SettingsPage = Html.component({
 				{
 					icon: "bell",
 					title: "Notifications",
-					description: "Manage how you receive notifications",
 				},
 				[
 					h.div
@@ -753,7 +741,6 @@ export const SettingsPage = Html.component({
 								key: "notifications",
 								checked: settings.notificationsEnabled,
 								label: "In-App Notifications",
-								description: "Receive notifications within the app",
 								onToggle: (checked) => Message.NotificationsChanged({ checked }),
 							}),
 						),
@@ -764,14 +751,12 @@ export const SettingsPage = Html.component({
 								key: "emailNotifications",
 								checked: settings.emailNotifications,
 								label: "Email Notifications",
-								description: "Receive important updates via email",
 								onToggle: (checked) => Message.EmailChanged({ checked }),
 							}),
 						),
 					preferenceRow(h, {
 						name: "dailyCheckIn",
 						label: "Daily Check-in",
-						description: "A daily reminder to log your spending",
 						value: "",
 						checked: settings.dailyCheckIn === true,
 					}),
@@ -815,17 +800,16 @@ export const SettingsPage = Html.component({
 				{
 					icon: "tag",
 					title: "Categories and Quick Add",
-					description: "Manage categories, emoji, colours and one-tap templates",
 				},
 				[
 					h.div
 						.class("flex flex-wrap gap-2")
 						.children(
 							h.a
-								.attrs({ href: "/categories", class: "inline-flex min-h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted" })
+								.attrs({ href: "/categories", class: "inline-flex min-h-11 items-center rounded-md bg-muted px-3 text-sm font-medium hover:bg-muted/80" })
 								.children("Manage categories"),
 							h.a
-								.attrs({ href: "/quick-add", class: "inline-flex min-h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted" })
+								.attrs({ href: "/quick-add", class: "inline-flex min-h-11 items-center rounded-md bg-muted px-3 text-sm font-medium hover:bg-muted/80" })
 								.children("Manage Quick Add"),
 						),
 				],
@@ -835,7 +819,6 @@ export const SettingsPage = Html.component({
 				{
 					icon: "sun",
 					title: "Appearance",
-					description: "Choose how Plutus looks on this device",
 				},
 				[
 					h.div
@@ -865,7 +848,6 @@ export const SettingsPage = Html.component({
 				{
 					icon: "download",
 					title: "Data",
-					description: "Import, export, or erase your financial data",
 				},
 				[dataActions(h, (message) => Message.Data({ message }))],
 			),
