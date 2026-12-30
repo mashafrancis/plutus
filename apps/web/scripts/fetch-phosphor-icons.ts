@@ -80,6 +80,9 @@ const ICONS = [
   "drop",
   "pizza",
   "users",
+  "hand-heart",
+  "moped",
+  "arrows-left-right",
 ] as const;
 
 type Path = { d: string; opacity?: number };

@@ -623,12 +623,14 @@ export const InsightsPage = Html.component({
 			}
 		})()
 
+		const quiet =
+			result.totals.spent === 0 && result.totals.income === 0 && result.totals.transfers === 0
 		return Page(h, [
 			PageHeader(h, {
 				title: "Insights",
 				description: "Spending, income and trends over time",
 			}),
-			result.totals.spent === 0 && result.totals.income === 0 && result.totals.transfers === 0
+			quiet
 				? EmptyState(h, {
 						drawing: "cash-flow",
 						title: "No cash flow yet",
@@ -680,7 +682,7 @@ export const InsightsPage = Html.component({
 					}),
 				),
 			),
-			h.div.class("grid gap-3 sm:grid-cols-3").children(
+			quiet ? null : h.div.class("grid gap-3 sm:grid-cols-3").children(
 				tiles.map((tile) =>
 					h.button
 						.key(tile.view)
@@ -834,14 +836,16 @@ export const InsightsPage = Html.component({
 							}),
 				]),
 			]),
-			result.savingsRate !== null
+			quiet
+				? null
+				: result.savingsRate !== null
 				? h.p.class("text-center text-muted-foreground text-sm").children(
 						result.savingsRate >= 0
 							? `You kept ${Math.round(result.savingsRate)}% of income`
 							: `You spent ${Math.round(Math.abs(result.savingsRate))}% more than you earned`,
 					)
 				: null,
-			h.div.class("grid gap-4 md:grid-cols-2 xl:grid-cols-3").children(
+			quiet ? null : h.div.class("grid gap-4 md:grid-cols-2 xl:grid-cols-3").children(
 				cardButton(
 					h,
 					{

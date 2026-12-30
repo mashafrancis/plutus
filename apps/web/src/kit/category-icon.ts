@@ -85,6 +85,16 @@ const LEGACY: Readonly<Record<string, IconName>> = {
   "🏷️": "tag",
   "📄": "receipt",
   "🛍️": "shopping-cart",
+  "🏧": "money",
+  "🙏": "hand-heart",
+  "👕": "t-shirt",
+  "🛵": "moped",
+  "🏛️": "bank",
+  "💳": "credit-card",
+  "💈": "scissors",
+  "🐷": "piggy-bank",
+  "🔁": "repeat",
+  "↔️": "arrows-left-right",
 };
 
 export const categoryIconName = (stored: string): IconName => {

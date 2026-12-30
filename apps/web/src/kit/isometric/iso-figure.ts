@@ -1,7 +1,7 @@
 /**
  * The stage every finance drawing stands on, and the clock of its story.
- * Ported from ReUI isometric-2 without React or Motion: SVG via effect/ui,
- * and the story played with requestAnimationFrame.
+ * Ported from the owner's licensed ReUI block @reui/isometric-2 without React
+ * or Motion: SVG via effect/ui, and the story played with requestAnimationFrame.
  */
 import { Effect, Schema } from "effect";
 import { Component, Mount } from "effect/ui";
@@ -282,7 +282,16 @@ const easeAt = (ease: Ease, t: number): number => {
   return cubic(ease[0], ease[1], ease[2], ease[3], t);
 };
 
-const sample = (
+const easeFor = (ease: Story["ease"], index: number): Ease => {
+  if (typeof ease === "string") return ease;
+  if (ease.length === 4 && ease.every((item) => typeof item === "number")) {
+    return ease as unknown as readonly [number, number, number, number];
+  }
+  const list = ease as ReadonlyArray<Ease>;
+  return list[index] ?? list[list.length - 1] ?? "linear";
+};
+
+export const sample = (
   values: ReadonlyArray<number>,
   times: ReadonlyArray<number> | undefined,
   ease: Story["ease"],
@@ -299,23 +308,19 @@ const sample = (
   const start = stops[index] ?? 0;
   const end = stops[index + 1] ?? 1;
   const local = end === start ? 1 : (t - start) / (end - start);
-  const segment = Array.isArray(ease) ? (ease[index] ?? ease[ease.length - 1] ?? "linear") : ease;
-  const eased = easeAt(segment, local);
+  const eased = easeAt(easeFor(ease, index), local);
   const from = values[index] ?? 0;
   const to = values[index + 1] ?? from;
   return from + (to - from) * eased;
 };
 
-const applyStory = (node: SVGGElement, story: Story, t: number) => {
+const applyStory = (node: SVGGElement, story: Story, t: number, cx: number, cy: number) => {
   const x = story.x ? sample(story.x, story.times, story.ease, t) : 0;
   const y = story.y ? sample(story.y, story.times, story.ease, t) : 0;
   const rotate = story.rotate ? sample(story.rotate, story.times, story.ease, t) : 0;
   const scale = story.scale ? sample(story.scale, story.times, story.ease, t) : 1;
   const scaleY = story.scaleY ? sample(story.scaleY, story.times, story.ease, t) : 1;
   const skew = story.skewX ? sample(story.skewX, story.times, story.ease, t) : 0;
-  const box = node.getBBox();
-  const cx = box.x + box.width / 2;
-  const cy = box.y + box.height / 2;
   const parts = [`translate(${cx + x} ${cy + y})`];
   if (rotate) parts.push(`rotate(${rotate})`);
   if (scale !== 1 || scaleY !== 1) parts.push(`scale(${scale} ${scale * scaleY})`);
@@ -339,10 +344,18 @@ const PlayFigure = Mount.make(
     Effect.callback<Component.Noop>((_resume, signal) => {
       const parts = [...node.querySelectorAll("[data-iso-act]")].flatMap((element) => {
         const story = readStory(element);
-        return story ? [{ node: element as SVGGElement, story }] : [];
+        return story ? [{ node: element as SVGGElement, story, cx: 0, cy: 0 }] : [];
       });
+      const measure = () => {
+        for (const part of parts) {
+          const box = part.node.getBBox();
+          part.cx = box.x + box.width / 2;
+          part.cy = box.y + box.height / 2;
+        }
+      };
       const rest = () => {
-        for (const part of parts) applyStory(part.node, part.story, 0);
+        measure();
+        for (const part of parts) applyStory(part.node, part.story, 0, part.cx, part.cy);
       };
       rest();
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -368,12 +381,13 @@ const PlayFigure = Mount.make(
       const play = () => {
         if (playing) return;
         playing = true;
+        measure();
         const started = performance.now();
         const tick = (now: number) => {
           const elapsed = now - started;
           for (const part of parts) {
             const local = (elapsed - part.story.delay * 1000) / (part.story.duration * 1000);
-            applyStory(part.node, part.story, Math.min(1, Math.max(0, local)));
+            applyStory(part.node, part.story, Math.min(1, Math.max(0, local)), part.cx, part.cy);
           }
           if (elapsed < longest) {
             frame = requestAnimationFrame(tick);
@@ -392,6 +406,7 @@ const PlayFigure = Mount.make(
         frame = requestAnimationFrame(tick);
       };
       const schedule = (wait: number) => {
+        stopClock();
         timer = window.setTimeout(() => play(), wait);
       };
       const observer = new IntersectionObserver(
@@ -409,11 +424,13 @@ const PlayFigure = Mount.make(
       };
       node.addEventListener("pointerenter", onHover);
       signal.addEventListener("abort", () => {
+        visible = false;
         stopClock();
         observer.disconnect();
         node.removeEventListener("pointerenter", onHover);
       });
       return Effect.sync(() => {
+        visible = false;
         stopClock();
         observer.disconnect();
         node.removeEventListener("pointerenter", onHover);

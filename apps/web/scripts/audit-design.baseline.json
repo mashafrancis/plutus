@@ -191,7 +191,7 @@
       "fmtCalls": 43
     },
     "icons": {
-      "totalPaths": 222,
+      "totalPaths": 231,
       "unusedPaths": [],
       "unusedPathCount": 0,
       "callsByWeight": {
@@ -236,8 +236,8 @@
   },
   "bundle": {
     "cssBytes": 66766,
-    "jsBytes": 3096882,
-    "jsGzipBytes": 947121,
+    "jsBytes": 3101774,
+    "jsGzipBytes": 948453,
     "fontBytes": 196564
   }
 }
