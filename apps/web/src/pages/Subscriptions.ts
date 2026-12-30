@@ -347,7 +347,6 @@ export const SubscriptionsPage = Html.component({
 		return Page(h, [
 			PageHeader(h, {
 				title: "Subscriptions",
-				description: "Track and manage your recurring payments",
 				action: addButton("Add Subscription"),
 			}),
 			h.div
@@ -357,19 +356,16 @@ export const SubscriptionsPage = Html.component({
 						title: "Monthly Cost",
 						icon: Icon(h, { name: "currency-dollar", className: "text-muted-foreground" }),
 						value: formatCurrency(data.summary.monthlyBurn, currency),
-						caption: "per month",
 					}),
 					StatCard(h, {
 						title: "Active",
 						icon: Icon(h, { name: "play", className: "text-chart-2" }),
 						value: String(activeCount),
-						caption: "subscriptions",
 					}),
 					StatCard(h, {
 						title: "Paused",
 						icon: Icon(h, { name: "pause", className: "text-chart-4" }),
 						value: String(pausedCount),
-						caption: "subscriptions",
 					}),
 				),
 			Card(h, {}, [
@@ -382,7 +378,7 @@ export const SubscriptionsPage = Html.component({
 									data.subscriptions.map((subscription) =>
 										h.div
 											.key(subscription.id)
-											.class("flex items-center justify-between rounded-md border p-4")
+											.class("flex items-center justify-between py-3")
 											.children(
 												h.div
 													.class("flex items-center gap-4")
@@ -462,7 +458,6 @@ export const SubscriptionsPage = Html.component({
 				key: "create-subscription",
 				open: model.dialogOpen,
 				title: "Add Subscription",
-				description: "Track a recurring or one-time payment.",
 				onClose: Message.CloseDialog(),
 				content: h.form
 					.class("flex flex-col gap-4")

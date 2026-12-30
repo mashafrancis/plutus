@@ -8,7 +8,7 @@
         "#p-1": 3,
         "#p-2": 9,
         "#p-3": 8,
-        "#p-4": 12,
+        "#p-4": 10,
         "#p-6": 2,
         "#p-8": 5,
         "#p-tab-inset": 1,
@@ -37,7 +37,7 @@
         "#py-16": 1,
         "#py-2": 10,
         "#py-24": 1,
-        "#py-3": 7,
+        "#py-3": 9,
         "#py-4": 5,
         "#py-8": 4
       },
@@ -99,15 +99,15 @@
     },
     "borders": {
       "borderLike": {
-        "totalHits": 110,
+        "totalHits": 103,
         "uniqueTokens": 18,
         "tokens": {
-          "#border": 32,
-          "#border-0": 9,
+          "#border": 29,
+          "#border-0": 8,
           "#border-2": 5,
-          "#border-b": 13,
+          "#border-b": 12,
           "#border-background": 2,
-          "#border-border": 21,
+          "#border-border": 20,
           "#border-dashed": 1,
           "#border-destructive": 2,
           "#border-destructive/30": 1,
@@ -119,7 +119,7 @@
           "#border-ring": 3,
           "#border-success/30": 1,
           "#border-t": 5,
-          "#border-transparent": 4
+          "#border-transparent": 3
         }
       },
       "ringAsBorder": {
@@ -129,7 +129,7 @@
       }
     },
     "radius": {
-      "totalHits": 102,
+      "totalHits": 100,
       "uniqueTokens": 10,
       "tokens": {
         "#rounded-[4px]": 2,
@@ -139,7 +139,7 @@
         "#rounded-b-xl": 2,
         "#rounded-full": 42,
         "#rounded-lg": 21,
-        "#rounded-md": 23,
+        "#rounded-md": 21,
         "#rounded-t-xl": 2,
         "#rounded-xl": 5
       },
@@ -234,8 +234,8 @@
   },
   "bundle": {
     "cssBytes": 68363,
-    "jsBytes": 3100616,
-    "jsGzipBytes": 948079,
+    "jsBytes": 3099918,
+    "jsGzipBytes": 947911,
     "fontBytes": 196564
   }
 }

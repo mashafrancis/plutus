@@ -1,7 +1,7 @@
 {
-  "issues": 150,
+  "issues": 78,
   "byKind": {
-    "touch-target": 42,
-    "nested-border": 108
+    "touch-target": 30,
+    "nested-border": 48
   }
 }

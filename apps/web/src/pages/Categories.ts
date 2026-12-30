@@ -5,7 +5,7 @@ import { Html } from "effect/ui/html"
 import { categories, transactions, type Category, type Transaction } from "../data/client"
 import { cn } from "../kit/cn"
 import { Button } from "../kit/primitives/Button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../kit/primitives/Card"
+import { Card, CardContent, CardHeader, CardTitle } from "../kit/primitives/Card"
 import { NativeSelect, TabsView } from "../kit/primitives/Controls"
 import { DialogView } from "../kit/primitives/Dialog"
 import { Alert, EmptyState, Page, PageHeader } from "../kit/primitives/EmptyState"
@@ -301,7 +301,6 @@ export const CategoriesPage = Html.component({
 		return Page(h, [
 			PageHeader(h, {
 				title: "Categories",
-				description: "Organise spending and income with icons and colours",
 				action: Button(h, {}, [Icon(h, { name: "plus" }), "New category"]).on("click", Message.OpenCreate()),
 			}),
 			TabsView(h, {
@@ -325,7 +324,7 @@ export const CategoriesPage = Html.component({
 								list.map((category, index) =>
 									h.li
 										.key(category.id)
-										.class("flex items-center gap-3 border-b py-2 last:border-0")
+										.class("flex items-center gap-3 py-2")
 										.children(
 											h.span
 												.attrs({
@@ -334,7 +333,7 @@ export const CategoriesPage = Html.component({
 												})
 												.children(CategoryGlyph(h, category.icon, "size-5")),
 											h.button
-												.attrs({ type: "button", class: "flex min-w-0 flex-1 flex-col items-start text-left" })
+												.attrs({ type: "button", class: "flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center text-left" })
 												.on("click", Message.OpenEdit({ id: category.id }))
 												.children(
 													h.span.class("flex items-center gap-2").children(
@@ -377,10 +376,7 @@ export const CategoriesPage = Html.component({
 			]),
 			suggestions.length > 0
 				? Card(h, {}, [
-						CardHeader(h, {}, [
-							CardTitle(h, {}, ["Suggested categories"]),
-							CardDescription(h, {}, ["Add a common category with one tap"]),
-						]),
+						CardHeader(h, {}, [CardTitle(h, {}, ["Suggested categories"])]),
 						CardContent(h, {}, [
 							h.div.class("flex flex-wrap gap-2").children(
 								suggestions.map((item) =>
