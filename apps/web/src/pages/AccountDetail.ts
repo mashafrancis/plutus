@@ -294,7 +294,7 @@ export const AccountDetailPage = Html.component({
 								),
 							])
 						: EmptyState(h, {
-								icon: "receipt",
+								drawing: "receipt",
 								title: "No transactions in this account yet",
 								action: h.div
 									.class("mt-4")

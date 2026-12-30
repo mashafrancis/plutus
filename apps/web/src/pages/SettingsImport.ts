@@ -8,6 +8,7 @@ import { Icon, type IconName } from "../kit/Icon"
 import { Button } from "../kit/primitives/Button"
 import { CheckboxView, NativeSelect } from "../kit/primitives/Controls"
 import { Alert } from "../kit/primitives/EmptyState"
+import { Drawing } from "../kit/isometric"
 import { Input, Label } from "../kit/primitives/Input"
 import { figureContent } from "../kit/figures"
 import { formatCurrency } from "../kit/format"
@@ -43,6 +44,9 @@ export const importContent = <M>(h: Html.H<M>, model: DataModel, toMessage: (mes
 	switch (model.step) {
 		case "choose":
 			return [
+				h.div.class("flex justify-center").children(
+					Drawing(h, { name: "invoice", animated: true, className: "w-28", title: "Import" }),
+				),
 				h.p
 					.class("text-muted-foreground")
 					.children(

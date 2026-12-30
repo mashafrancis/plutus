@@ -16,6 +16,8 @@ import { cn } from "../kit/cn"
 import { figureContent } from "../kit/figures"
 import { formatCurrency, formatDate } from "../kit/format"
 import { Icon } from "../kit/Icon"
+import { CategoryGlyph } from "../kit/category-icon"
+import { Drawing } from "../kit/isometric"
 import { AreaChart, Area, Line } from "../kit/charts/AreaChart"
 import { BarChart, Bar } from "../kit/charts/BarChart"
 import { ChartTooltip } from "../kit/charts/ChartTooltip"
@@ -27,7 +29,7 @@ import { Button } from "../kit/primitives/Button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../kit/primitives/Card"
 import { NativeSelect, TabsView } from "../kit/primitives/Controls"
 import { DialogView } from "../kit/primitives/Dialog"
-import { Page, PageHeader } from "../kit/primitives/EmptyState"
+import { EmptyState, Page, PageHeader } from "../kit/primitives/EmptyState"
 import { Input } from "../kit/primitives/Input"
 import { ErrorState, PageSkeleton } from "../kit/composites/shared"
 import { addDays, shiftPeriod } from "@plutus/db/period"
@@ -411,7 +413,10 @@ export const InsightsPage = Html.component({
 							}),
 						),
 						result.categories.length === 0
-							? h.p.class("text-center text-muted-foreground text-sm").children("Nothing in this period")
+							? h.div.class("flex flex-col items-center py-4").children(
+									Drawing(h, { name: "cash-flow", animated: true, className: "w-20" }),
+									h.p.class("mt-2 text-center text-muted-foreground text-sm").children("Nothing in this period"),
+								)
 							: h.div.class("flex flex-col").children(
 									result.categories.map((category) =>
 										h.button
@@ -421,7 +426,7 @@ export const InsightsPage = Html.component({
 											.children(
 												h.span.class("flex items-center gap-2").children(
 													categoryDot(h, category.color),
-													h.span.class("text-sm").children(`${category.icon} ${category.name}`),
+													h.span.class("flex items-center gap-2 text-sm").children(CategoryGlyph(h, category.icon), category.name),
 												),
 												h.span.class("flex items-center gap-3 text-sm font-mono tabular-nums").children(
 													h.span.class("text-muted-foreground").children(`${category.percentage.toFixed(1)}%`),
@@ -599,7 +604,10 @@ export const InsightsPage = Html.component({
 						bucketRows === null
 							? h.p.class("text-muted-foreground text-sm").children("Loading…")
 							: bucketRows.length === 0
-								? h.p.class("text-muted-foreground text-sm").children("No transactions in this range")
+								? h.div.class("flex flex-col items-center py-4").children(
+										Drawing(h, { name: "cash-flow", animated: true, className: "w-20" }),
+										h.p.class("mt-2 text-muted-foreground text-sm").children("No transactions in this range"),
+									)
 								: bucketRows.map((item) =>
 										listRow(
 											h,
@@ -620,6 +628,13 @@ export const InsightsPage = Html.component({
 				title: "Insights",
 				description: "Spending, income and trends over time",
 			}),
+			result.totals.spent === 0 && result.totals.income === 0 && result.totals.transfers === 0
+				? EmptyState(h, {
+						drawing: "cash-flow",
+						title: "No cash flow yet",
+						description: "Insights appear after the first income, spending, or transfer.",
+					})
+				: null,
 			h.div.class("flex flex-wrap items-center gap-3").children(
 				TabsView(h, {
 					key: "insights-kind",
@@ -845,7 +860,7 @@ export const InsightsPage = Html.component({
 						h.div.class("flex flex-col gap-1.5").children(
 							result.categories.slice(0, 3).map((category) =>
 								h.div.key(category.categoryId).class("flex items-center justify-between text-sm").children(
-									h.span.class("flex items-center gap-2").children(categoryDot(h, category.color), `${category.icon} ${category.name}`),
+									h.span.class("flex items-center gap-2").children(categoryDot(h, category.color), CategoryGlyph(h, category.icon), category.name),
 									h.span.class("font-mono tabular-nums").children(fmt(category.amount)),
 								),
 							),

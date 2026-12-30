@@ -25,6 +25,8 @@ import { InvestmentsPage } from "../pages/Investments"
 import { LandingPage } from "../pages/Landing"
 import { LoginPage } from "../pages/Login"
 import { NotFoundPage } from "../pages/NotFound"
+import { ServerErrorPage } from "../pages/ServerError"
+import { Drawing } from "../kit/isometric"
 import { SettingsPage } from "../pages/Settings"
 import { SubscriptionsPage } from "../pages/Subscriptions"
 import { TransactionsPage } from "../pages/Transactions"
@@ -182,12 +184,12 @@ const asTheme = (value: string): ThemePreference =>
 	value === "light" || value === "dark" ? value : "system"
 
 const navLinks: ReadonlyArray<{ tag: RouteTag; href: string; label: string; icon: IconName }> = [
-	{ tag: "Dashboard", href: href.dashboard, label: "Dashboard", icon: "chart-line-up" },
+	{ tag: "Dashboard", href: href.dashboard, label: "Dashboard", icon: "squares-four" },
 	{ tag: "Transactions", href: href.transactions, label: "Transactions", icon: "receipt" },
-	{ tag: "Insights", href: href.insights, label: "Insights", icon: "chart-bar" },
-	{ tag: "Budgets", href: href.budgets, label: "Budgets", icon: "wallet" },
+	{ tag: "Insights", href: href.insights, label: "Insights", icon: "chart-line-up" },
+	{ tag: "Budgets", href: href.budgets, label: "Budgets", icon: "chart-pie-slice" },
 	{ tag: "Categories", href: href.categories, label: "Categories", icon: "tag" },
-	{ tag: "Accounts", href: href.accounts, label: "Accounts", icon: "credit-card" },
+	{ tag: "Accounts", href: href.accounts, label: "Accounts", icon: "bank" },
 	{ tag: "Subscriptions", href: href.subscriptions, label: "Subscriptions", icon: "repeat" },
 	{ tag: "Investments", href: href.investments, label: "Investments", icon: "trend-up" },
 	{ tag: "Goals", href: href.goals, label: "Goals", icon: "target" },
@@ -209,7 +211,7 @@ const notificationIcon = (type: Notification["type"]): IconName => {
 		case "goal_reached":
 			return "target"
 		case "budget_exceeded":
-			return "wallet"
+			return "chart-pie-slice"
 		default:
 			return "info"
 	}
@@ -232,7 +234,7 @@ const activityIcon = (activity: Activity): IconName => {
 	if (activity.type.startsWith("delete_")) return "trash"
 	switch (activity.entityType) {
 		case "account":
-			return "wallet"
+			return "bank"
 		case "transaction":
 			return "arrow-up-right"
 		case "investment":
@@ -486,7 +488,9 @@ const AppComponent = Html.component({
 		if (model.session === "resolving") {
 			return h.div
 				.class("flex min-h-screen items-center justify-center")
-				.children(h.div.class("animate-pulse text-muted-foreground").children("Loading..."))
+				.children(
+					Drawing(h, { name: "cash-flow", animated: "loop", className: "w-28", title: "Loading" }),
+				)
 		}
 
 		if (route._tag === "Home") return LandingPage(h, { signedIn })
@@ -529,7 +533,9 @@ const AppComponent = Html.component({
 										? h.children.goals()
 										: route._tag === "Settings"
 											? h.children.settings()
-											: NotFoundPage(h, { signedIn })
+											: route._tag === "ServerError"
+												? ServerErrorPage(h, { signedIn })
+												: NotFoundPage(h, { signedIn })
 
 		const crumbs: Array<{ name: string; path: string; current: boolean }> =
 			route._tag === "Dashboard"
@@ -832,7 +838,7 @@ const AppComponent = Html.component({
 																					"flex h-[100px] flex-col items-center justify-center gap-2 text-muted-foreground text-sm",
 																				)
 																				.children(
-																					Icon(h, { name: "bell", className: "size-8 opacity-40" }),
+																					Drawing(h, { name: "rewards", animated: true, className: "w-16" }),
 																					"No notifications",
 																				)
 																		: h.div

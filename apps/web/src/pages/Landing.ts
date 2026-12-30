@@ -1,31 +1,31 @@
 import type { Html } from "effect/ui/html"
-import { Icon, type IconName } from "../kit/Icon"
+import { Drawing, type DrawingName } from "../kit/isometric"
 import { LinkButton } from "../kit/primitives/Button"
 import { href } from "../route"
 
-const highlights: ReadonlyArray<{ title: string; paragraph: string; icon: IconName }> = [
+const highlights: ReadonlyArray<{ title: string; paragraph: string; drawing: DrawingName }> = [
 	{
 		title: "Easy to use",
 		paragraph: "Track expenses on-the-go with categorization and logging.",
-		icon: "globe-hemisphere-west",
+		drawing: "mobile-banking",
 	},
 	{
 		title: "Data-driven insights",
 		paragraph:
 			"Expense tracker can provide valuable insights into your spending habits, allowing you to make more informed decisions",
-		icon: "list-bullets",
+		drawing: "cash-flow",
 	},
 	{
 		title: "Identify overspending",
 		paragraph:
 			"Take control of your finances by identifying and reducing overspending with an expense tracker",
-		icon: "chart-pie-slice",
+		drawing: "budget",
 	},
 	{
 		title: "Real-time visibility",
 		paragraph:
 			"Monitor your expenses in real-time, whether you are at home or on-the-go, with a user-friendly interface",
-		icon: "eye",
+		drawing: "stocks",
 	},
 ]
 
@@ -101,15 +101,14 @@ export const LandingPage = <M>(h: Html.H<M>, options: { readonly signedIn: boole
 											.class("flex flex-col")
 											.children(
 												h.div
-													.class("relative mb-4 w-full")
+													.class("relative mb-4 w-28")
 													.children(
-														h.div
-															.class(
-																"flex h-12 w-12 items-center justify-center rounded-lg border border-primary/50 bg-primary/10 p-2",
-															)
-															.children(
-																Icon(h, { name: highlight.icon, className: "size-5 text-primary" }),
-															),
+														Drawing(h, {
+															name: highlight.drawing,
+															animated: "hover",
+															className: "w-28",
+															title: highlight.title,
+														}),
 													),
 												h.div
 													.class("flex flex-col gap-2")

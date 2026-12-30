@@ -21,6 +21,7 @@ import {
 import { cn } from "../kit/cn";
 import { formatCurrency, formatDate, formatPercent, signPrefix, todayInput } from "../kit/format";
 import { Icon } from "../kit/Icon";
+import { CategoryGlyph } from "../kit/category-icon";
 import { Logo } from "../kit/Logo";
 import { BarChart, Bar } from "../kit/charts/BarChart";
 import { ChartTooltip } from "../kit/charts/ChartTooltip";
@@ -32,6 +33,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ki
 import { NativeSelect } from "../kit/primitives/Controls";
 import { DialogView } from "../kit/primitives/Dialog";
 import { Alert, Page } from "../kit/primitives/EmptyState";
+import { Drawing } from "../kit/isometric";
 import { Field, Input, Label } from "../kit/primitives/Input";
 import { href } from "../route";
 import {
@@ -907,7 +909,8 @@ export const DashboardPage = Html.component({
                 disabled: model.pending,
                 className: "rounded-full",
               }, [
-                `${category?.icon ? `${category.icon} ` : ""}${template.name}`,
+                category ? CategoryGlyph(h, category.icon) : null,
+                template.name,
                 h.span.class("text-muted-foreground font-mono tabular-nums").children(formatCurrency(template.amount, template.currency)),
               ]).on("click", Message.LogQuickAdd({ id: template.id })),
             );
@@ -1008,8 +1011,11 @@ export const DashboardPage = Html.component({
                     ),
                   )
                 : h.div
-                    .class("flex h-[200px] items-center justify-center text-muted-foreground")
-                    .children("No spending data yet"),
+                    .class("flex h-[200px] flex-col items-center justify-center text-muted-foreground")
+                    .children(
+                      Drawing(h, { name: "budget", animated: true, className: "w-20" }),
+                      h.p.class("mt-2 text-muted-foreground text-sm").children("No spending data yet"),
+                    ),
             ]),
           ]),
           Card(h, { className: "lg:col-span-4" }, [
@@ -1055,8 +1061,11 @@ export const DashboardPage = Html.component({
                       ),
                     )
                   : h.div
-                      .class("flex h-[200px] items-center justify-center text-muted-foreground")
-                      .children("No transactions yet"),
+                      .class("flex h-[200px] flex-col items-center justify-center text-muted-foreground")
+                      .children(
+                        Drawing(h, { name: "receipt", animated: true, className: "w-20" }),
+                        h.p.class("mt-2 text-muted-foreground text-sm").children("No transactions yet"),
+                      ),
               ),
             ]),
           ]),
@@ -1104,8 +1113,11 @@ export const DashboardPage = Html.component({
                     ),
                   )
                 : h.div
-                    .class("flex h-[150px] items-center justify-center text-muted-foreground")
-                    .children("No accounts yet"),
+                    .class("flex h-[150px] flex-col items-center justify-center text-muted-foreground")
+                    .children(
+                      Drawing(h, { name: "bank", animated: true, className: "w-20" }),
+                      h.p.class("mt-2 text-muted-foreground text-sm").children("No accounts yet"),
+                    ),
             ]),
           ]),
           Card(h, {}, [
@@ -1149,7 +1161,10 @@ export const DashboardPage = Html.component({
                     .class(
                       "flex h-[150px] flex-col items-center justify-center text-muted-foreground",
                     )
-                    .children("No upcoming renewals"),
+                    .children(
+                      Drawing(h, { name: "subscriptions", animated: true, className: "w-20" }),
+                      h.p.class("mt-2 text-muted-foreground text-sm").children("No upcoming renewals"),
+                    ),
             ]),
           ]),
         ),
@@ -1183,8 +1198,11 @@ export const DashboardPage = Html.component({
                   label: "Income and expenses over time",
                 })
               : h.div
-                  .class("flex h-[200px] items-center justify-center text-muted-foreground")
-                  .children("No cash flow data yet"),
+                  .class("flex h-[200px] flex-col items-center justify-center text-muted-foreground")
+                  .children(
+                    Drawing(h, { name: "cash-flow", animated: true, className: "w-20" }),
+                    h.p.class("mt-2 text-muted-foreground text-sm").children("No cash flow data yet"),
+                  ),
           ]),
         ]),
       ]),

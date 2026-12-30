@@ -12,11 +12,12 @@ import {
 } from "../data/client"
 import { formatCurrency } from "../kit/format"
 import { Icon } from "../kit/Icon"
+import { CategoryGlyph } from "../kit/category-icon"
 import { Button } from "../kit/primitives/Button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../kit/primitives/Card"
 import { NativeSelect } from "../kit/primitives/Controls"
 import { DialogView } from "../kit/primitives/Dialog"
-import { Alert, Page, PageHeader } from "../kit/primitives/EmptyState"
+import { Alert, EmptyState, Page, PageHeader } from "../kit/primitives/EmptyState"
 import { Field, Input } from "../kit/primitives/Input"
 import { MenuView } from "../kit/primitives/Menu"
 import { DialogFooterButtons, dialogFooterClass, ErrorState, menuTriggerClass, PageSkeleton } from "../kit/composites/shared"
@@ -283,8 +284,7 @@ export const QuickAddPage = Html.component({
 			data.templates.length === 0
 				? Card(h, {}, [
 						CardContent(h, { className: "flex flex-col items-center justify-center py-8" }, [
-							Icon(h, { name: "lightning", className: "size-8 text-muted-foreground" }),
-							h.p.class("mt-4 text-muted-foreground").children("No Quick Add templates yet"),
+							EmptyState(h, { drawing: "mobile-banking", title: "No Quick Add templates yet" }),
 							h.div
 								.class("mt-4")
 								.children(Button(h, { variant: "outline" }, ["Create your first template"]).on("click", Message.OpenCreate())),
@@ -299,7 +299,10 @@ export const QuickAddPage = Html.component({
 									CardHeader(h, { className: "flex flex-row items-start justify-between" }, [
 										h.div.children(
 											CardTitle(h, {}, [
-												`${category ? `${category.icon} ` : ""}${template.name}`,
+												h.span.class("flex items-center gap-2").children(
+													category ? CategoryGlyph(h, category.icon) : null,
+													template.name,
+												),
 											]),
 											CardDescription(h, {}, [
 												`${template.type === "income" ? "Income" : "Expense"} · ${category?.name ?? "Category"} · ${account?.name ?? "Account"}`,
@@ -381,7 +384,7 @@ export const QuickAddPage = Html.component({
 							placeholder: "Select category",
 							options: data.categories
 								.filter((category) => category.type === type)
-								.map((category) => ({ value: category.id, label: `${category.icon} ${category.name}` })),
+								.map((category) => ({ value: category.id, label: category.name })),
 							onChange: (value) => Message.FieldChanged({ name: "categoryId", value }),
 						})),
 						Field(h, { label: "Note (optional)", for: "note" }, Input(h, {

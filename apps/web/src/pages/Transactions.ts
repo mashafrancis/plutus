@@ -24,7 +24,7 @@ import { Button } from "../kit/primitives/Button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../kit/primitives/Card"
 import { NativeSelect, TabsView } from "../kit/primitives/Controls"
 import { DialogView } from "../kit/primitives/Dialog"
-import { Alert, Page, PageHeader } from "../kit/primitives/EmptyState"
+import { Alert, EmptyState, Page, PageHeader } from "../kit/primitives/EmptyState"
 import { Field, Input, Textarea } from "../kit/primitives/Input"
 import { MenuView } from "../kit/primitives/Menu"
 import {
@@ -766,7 +766,7 @@ export const TransactionsPage = Html.component({
 							),
 							h.span.class("w-full min-w-0 truncate text-muted-foreground text-xs").children(
 								[
-									category ? `${category.icon} ${category.name}` : null,
+									category ? `${category.name}` : null,
 									transaction.type === "transfer" && destination
 										? `${account?.name ?? "Account"} → ${destination.name}`
 										: account?.name,
@@ -882,7 +882,7 @@ export const TransactionsPage = Html.component({
 							placeholder: "All categories",
 							options: data.categories.map((category) => ({
 								value: category.id,
-								label: `${category.icon} ${category.name}`,
+								label: category.name,
 							})),
 							onChange: (value) => Message.CategoryFilterChanged({ value }),
 						}),
@@ -961,15 +961,15 @@ export const TransactionsPage = Html.component({
 								)
 						: null,
 					filtered.length === 0
-						? h.div
-								.class("flex flex-col items-center justify-center py-8 text-center")
-								.children(
-									Icon(h, { name: "funnel", className: "size-8 text-muted-foreground" }),
-									h.p.class("mt-4 text-muted-foreground").children("No transactions found"),
+						? EmptyState(h, {
+								drawing: "receipt",
+								title: "No transactions found",
+								description: hasFilters ? "Try a different search or filter." : undefined,
+								action:
 									activeAccounts.length > 0 && !hasFilters
 										? h.div.class("mt-4").children(addButton("Add your first transaction", "outline"))
-										: null,
-								)
+										: undefined,
+							})
 						: h.div.class("flex flex-col gap-4").children(
 								[...groups.entries()].map(([day, items]) => {
 									const total = dayTotal(items)
@@ -1108,7 +1108,7 @@ export const TransactionsPage = Html.component({
 							placeholder: "Select category",
 							options: formCategories.map((category) => ({
 								value: category.id,
-								label: `${category.icon} ${category.name}`,
+								label: category.name,
 							})),
 							onChange: (value) => Message.FieldChanged({ name: "categoryId", value }),
 						})),

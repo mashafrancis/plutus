@@ -2,9 +2,13 @@ import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { cn } from "../cn"
 import { Icon, type IconName } from "../Icon"
+import { Drawing, type DrawingName } from "../isometric"
+import type { Animated } from "../isometric/iso-figure"
 
 export interface EmptyStateOptions<M> {
-	readonly icon: IconName
+	readonly icon?: IconName
+	readonly drawing?: DrawingName
+	readonly animated?: Animated
 	readonly title: string
 	readonly description?: string
 	readonly action?: View.Content<M>
@@ -18,7 +22,9 @@ export const EmptyState = <M>(h: Html.H<M>, options: EmptyStateOptions<M>) =>
 			"data-slot": "empty",
 		})
 		.children(
-			Icon(h, { name: options.icon, className: "size-8 text-muted-foreground" }),
+			options.drawing
+				? Drawing(h, { name: options.drawing, animated: options.animated ?? true, className: "w-28" })
+				: Icon(h, { name: options.icon ?? "info", className: "size-8 text-muted-foreground" }),
 			h.p.class("mt-4 text-muted-foreground text-title").children(options.title),
 			options.description
 				? h.p.class("mt-1 text-muted-foreground text-body").children(options.description)
