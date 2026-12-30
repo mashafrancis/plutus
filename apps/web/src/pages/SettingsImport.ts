@@ -4,7 +4,7 @@
 import type { Html } from "effect/ui/html"
 import { FREQUENCY_OPTIONS } from "../import/subscriptions"
 import type { ImportRow, ImportType } from "../import/types"
-import { Icon, type IconName } from "../kit/Icon"
+import { Icon } from "../kit/Icon"
 import { Button } from "../kit/primitives/Button"
 import { CheckboxView, NativeSelect } from "../kit/primitives/Controls"
 import { Alert } from "../kit/primitives/EmptyState"
@@ -25,21 +25,6 @@ import {
 
 export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`
 
-const explainer = <M>(h: Html.H<M>, icon: IconName, title: string, description: string) =>
-	h.div
-		.class("flex items-start gap-3")
-		.children(
-			h.div
-				.class(
-					"flex size-10 shrink-0 items-center justify-center rounded-xl border border-border bg-background text-foreground shadow-xs",
-				)
-				.children(Icon(h, { name: icon, className: "size-5" })),
-			h.div.children(
-				h.p.class("text-title").children(title),
-				h.p.class("text-muted-foreground text-sm").children(description),
-			),
-		)
-
 export const importContent = <M>(h: Html.H<M>, model: DataModel, toMessage: (message: DataMessage) => M) => {
 	switch (model.step) {
 		case "choose":
@@ -49,17 +34,7 @@ export const importContent = <M>(h: Html.H<M>, model: DataModel, toMessage: (mes
 				),
 				h.p
 					.class("text-muted-foreground")
-					.children(
-						"Bring in your history from a spreadsheet, another app, or a statement PDF from M-PESA, a bank, a fund or a Sacco. Plutus works out the columns, categories and account for you.",
-					),
-				h.div
-					.class("flex flex-col gap-4")
-					.children(
-						explainer(h, "calendar", "Date", "Any common format, with or without a time."),
-						explainer(h, "currency-dollar", "Amount", "Currency symbols, separators and negative amounts are fine."),
-						explainer(h, "squares-four", "Category", "Matched to your categories, or created for you."),
-						explainer(h, "note-pencil", "Note", "Optional."),
-					),
+					.children("Import a spreadsheet, CSV, or statement PDF."),
 				model.error ? Alert(h, { tone: "error", message: model.error }) : null,
 			]
 		case "reading":
@@ -80,7 +55,7 @@ export const importContent = <M>(h: Html.H<M>, model: DataModel, toMessage: (mes
 						h.p
 							.class("text-muted-foreground")
 							.children(
-								`${model.fileName} is password protected. Enter its password to unlock it. The password and the file stay on this device.`,
+								`${model.fileName} is password protected.`,
 							),
 						Label(h, { for: "pdf-password" }, ["PDF password"]),
 						Input(h, {

@@ -21,7 +21,7 @@ import { figureContent } from "../kit/figures"
 import { formatAmount, formatCurrency, formatDate, todayInput } from "../kit/format"
 import { Icon } from "../kit/Icon"
 import { Button } from "../kit/primitives/Button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../kit/primitives/Card"
+import { Card, CardContent, CardHeader } from "../kit/primitives/Card"
 import { NativeSelect, TabsView } from "../kit/primitives/Controls"
 import { DialogView } from "../kit/primitives/Dialog"
 import { Alert, EmptyState, Page, PageHeader } from "../kit/primitives/EmptyState"
@@ -749,13 +749,13 @@ export const TransactionsPage = Html.component({
 			const destination = transaction.toAccountId ? accountMap.get(transaction.toAccountId) : undefined
 			return h.div
 				.key(transaction.id)
-				.class("flex items-center gap-3 border-b px-2 py-3 last:border-0")
+				.class("flex items-center gap-3 px-2 py-3")
 				.children(
 					h.div
 						.class(cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-full", transactionBgClass(transaction.type)))
 						.children(TransactionIcon(h, transaction.type)),
 					h.button
-						.attrs({ type: "button", class: "flex min-w-0 flex-1 flex-col text-left", "aria-label": `Edit ${transaction.description}` })
+						.attrs({ type: "button", class: "flex min-h-11 min-w-0 flex-1 flex-col justify-center text-left", "aria-label": `Edit ${transaction.description}` })
 						.on("click", Message.OpenEdit({ id: transaction.id }))
 						.children(
 							h.span.class("flex w-full min-w-0 items-center gap-2").children(
@@ -831,15 +831,12 @@ export const TransactionsPage = Html.component({
 		return Page(h, [
 			PageHeader(h, {
 				title: "Transactions",
-				description: "View, filter, and manage all your transactions",
 				action: addButton("Add Transaction"),
 			}),
 			Card(h, {}, [
 				CardHeader(h, {}, [
-					CardTitle(h, {}, ["Transaction History"]),
-					CardDescription(h, {}, [`${filtered.length} transactions`]),
 					h.div
-						.class("flex flex-wrap items-center gap-3 pt-4")
+						.class("flex flex-wrap items-center gap-3")
 						.children(
 							h.div
 								.class("relative min-w-48 flex-1")
@@ -933,20 +930,20 @@ export const TransactionsPage = Html.component({
 					upcomingCharges.length > 0 || upcomingTransactions.length > 0
 						? h.section
 								.attrs({ "aria-label": "Upcoming" })
-								.class("mb-6 rounded-lg border border-dashed p-3")
+								.class("mb-6")
 								.children(
 									h.h3.class("mb-1 text-title text-muted-foreground").children("Upcoming"),
 									...upcomingTransactions.map(row),
 									...upcomingCharges.map((item) =>
 										h.div
 											.key(`upcoming-${item.id}`)
-											.class("flex items-center gap-3 border-b px-2 py-3 last:border-0")
+											.class("flex items-center gap-3 px-2 py-3")
 											.children(
 												h.div
 													.class("flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground")
 													.children(Icon(h, { name: "arrows-clockwise", className: "size-4" })),
 												h.a
-													.attrs({ href: "/subscriptions", class: "flex min-w-0 flex-1 flex-col" })
+													.attrs({ href: "/subscriptions", class: "flex min-h-11 min-w-0 flex-1 flex-col justify-center" })
 													.children(
 														h.span.class("w-full min-w-0 truncate").children(item.name),
 														h.span
@@ -995,8 +992,6 @@ export const TransactionsPage = Html.component({
 				key: "transaction-dialog",
 				open: model.dialog !== "none",
 				title: model.dialog === "edit" ? "Edit Transaction" : "Add Transaction",
-				description:
-					model.dialog === "edit" ? "Update transaction details." : "Record a new transaction.",
 				onClose: Message.CloseDialog(),
 				className: "max-h-[90vh] overflow-y-auto",
 				content: h.form
@@ -1042,7 +1037,7 @@ export const TransactionsPage = Html.component({
 								? h.label
 										.attrs({
 											class: cn(
-												"inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border px-2.5 text-sm hover:bg-muted",
+												"inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-border px-2.5 text-sm hover:bg-muted lg:h-8 lg:min-h-0",
 											),
 											title: "Scan a receipt",
 										})

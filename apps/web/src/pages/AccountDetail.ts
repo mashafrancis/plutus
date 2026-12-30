@@ -19,7 +19,7 @@ import { Grid } from "../kit/charts/Grid"
 import { XAxis, YAxis } from "../kit/charts/axes"
 import { Badge } from "../kit/primitives/Badge"
 import { LinkButton } from "../kit/primitives/Button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../kit/primitives/Card"
+import { Card, CardContent, CardHeader, CardTitle } from "../kit/primitives/Card"
 import { EmptyState, Page, PageHeader } from "../kit/primitives/EmptyState"
 import {
 	Table,
@@ -152,19 +152,24 @@ export const AccountDetailPage = Html.component({
 				.attrs({
 					href: href.accounts,
 					class:
-						"inline-flex w-fit items-center gap-1 text-muted-foreground text-sm transition-colors hover:text-foreground",
+						"inline-flex min-h-11 w-fit items-center gap-1 text-muted-foreground text-sm transition-colors hover:text-foreground",
 				})
 				.children(Icon(h, { name: "caret-right", className: "size-3 rotate-180" }), "Back to accounts"),
 			PageHeader(h, {
 				title: account.name,
-				description: `${account.type.charAt(0).toUpperCase()}${account.type.slice(1)} account in ${account.currency}`,
 				action: h.div
 					.class("flex items-center gap-2")
 					.children(
 						account.isArchived ? Badge(h, { variant: "secondary" }, ["Archived"]) : null,
 						h.div
 							.class("flex h-10 w-10 items-center justify-center rounded-full bg-primary/10")
-							.children(Icon(h, { name: accountTypeIcon(account.type), className: "size-5 text-primary" })),
+							.children(
+								Icon(h, {
+									name: accountTypeIcon(account.type),
+									className: "size-5 text-primary",
+									label: account.type,
+								}),
+							),
 					),
 			}),
 			h.div
@@ -174,27 +179,23 @@ export const AccountDetailPage = Html.component({
 						title: "Current Balance",
 						icon: Icon(h, { name: "wallet", className: "text-muted-foreground" }),
 						value: formatCurrency(account.balance, account.currency),
-						caption: account.currency,
 					}),
 					StatCard(h, {
 						title: "Income",
 						icon: Icon(h, { name: "arrow-up-right", className: "text-chart-2" }),
 						value: `${signPrefix("+")}${formatCurrency(income, account.currency)}`,
 						valueClassName: "text-chart-2",
-						caption: "All recorded income",
 					}),
 					StatCard(h, {
 						title: "Expenses",
 						icon: Icon(h, { name: "arrow-down-right", className: "text-destructive" }),
 						value: `-${formatCurrency(expenses, account.currency)}`,
 						valueClassName: "text-destructive",
-						caption: "All recorded expenses",
 					}),
 				),
 			Card(h, {}, [
 				CardHeader(h, {}, [
 					CardTitle(h, {}, ["Balance History"]),
-					CardDescription(h, {}, ["Balance after each recent transaction"]),
 				]),
 				CardContent(h, {}, [
 					history.length > 0
@@ -224,7 +225,6 @@ export const AccountDetailPage = Html.component({
 			Card(h, {}, [
 				CardHeader(h, {}, [
 					CardTitle(h, {}, ["Transactions"]),
-					CardDescription(h, {}, [`${sorted.length} transactions in this account`]),
 				]),
 				CardContent(h, {}, [
 					sorted.length > 0
