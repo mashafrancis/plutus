@@ -31,6 +31,7 @@ import { NativeSelect, TabsView } from "../kit/primitives/Controls"
 import { DialogView } from "../kit/primitives/Dialog"
 import { EmptyState, Page, PageHeader } from "../kit/primitives/EmptyState"
 import { Input } from "../kit/primitives/Input"
+import { Skeleton } from "../kit/primitives/Skeleton"
 import { ErrorState, PageSkeleton } from "../kit/composites/shared"
 import { addDays, isDateOnly, shiftPeriod } from "@plutus/db/period"
 import { attempt, loading, loadStream, valueOf, type Loaded } from "./data"
@@ -60,7 +61,7 @@ const Model = Schema.Struct({
 type Model = typeof Model.Type
 
 const Message = UiSchema.TaggedEnum({
-	Loaded: { result: Schema.Unknown },
+	Loaded: { result: Schema.Unknown, key: Schema.String },
 	Retry: {},
 	KindChanged: { kind: Schema.String },
 	Step: { direction: Schema.Number },
@@ -175,6 +176,24 @@ const loadInsightsData = async (args: {
 	return { insights: result.insights, accounts: accountResult.accounts, cashflow: cashflow.cashflow.points, accountId }
 }
 
+const loadArgs = (model: Model) => ({
+	kind: model.kind,
+	anchor: model.anchor,
+	customStart: model.customStart,
+	customEnd: model.customEnd,
+	accountId: model.accountId,
+	view: model.view,
+})
+
+const loadKey = (model: {
+	readonly kind: string
+	readonly anchor: string
+	readonly customStart: string
+	readonly customEnd: string
+	readonly accountId: string
+	readonly view: string
+}) => [model.kind, model.anchor, model.customStart, model.customEnd, model.accountId, model.view].join("|")
+
 const Load = Command.make(
 	"LoadInsights",
 	{
@@ -188,17 +207,10 @@ const Load = Command.make(
 		},
 	},
 	(args) =>
-		attempt(() => loadInsightsData(args)).pipe(Effect.map((result) => Message.Loaded({ result }))),
+		attempt(() => loadInsightsData(args)).pipe(
+			Effect.map((result) => Message.Loaded({ result, key: loadKey(args) })),
+		),
 )
-
-const loadArgs = (model: Model) => ({
-	kind: model.kind,
-	anchor: model.anchor,
-	customStart: model.customStart,
-	customEnd: model.customEnd,
-	accountId: model.accountId,
-	view: model.view,
-})
 
 const endOfDayIso = (day: string) => `${day}T23:59:59.999Z`
 
@@ -321,7 +333,8 @@ export const InsightsPage = Html.component({
 		}
 	},
 	update: {
-		Loaded: ($, { result }) => {
+		Loaded: ($, { result, key }) => {
+			if (key !== loadKey($.model)) return $.model
 			const data = valueOf(result as Loaded<InsightsData>)
 			const accountId = data ? data.accountId : $.model.accountId
 			writeInsightsSearch({ ...$.model, accountId })
@@ -397,11 +410,11 @@ export const InsightsPage = Html.component({
 	subscriptions: ({ model }) => [
 		Subscription.make(
 			"insights-data",
-			[model.kind, model.anchor, model.customStart, model.customEnd, model.accountId, model.view].join("|"),
+			loadKey(model),
 			() => loadStream(
 				() => loadInsightsData(loadArgs(model)),
 				["transactions", "accounts", "categories", "subscriptions", "goals", "user_settings"],
-			).pipe(Stream.map((result) => Message.Loaded({ result }))),
+			).pipe(Stream.map((result) => Message.Loaded({ result, key: loadKey(model) }))),
 		),
 	],
 	view: (h, model) => {
@@ -663,11 +676,13 @@ export const InsightsPage = Html.component({
 				case "bucket":
 					return h.div.class("flex flex-col").children(
 						bucketRows === null
-							? h.div.class("flex flex-col gap-2 py-2").children(
-									h.div.class("h-11 rounded-md bg-muted"),
-									h.div.class("h-11 rounded-md bg-muted"),
-									h.div.class("h-11 rounded-md bg-muted"),
-								)
+							? h.div
+									.attrs({
+										class: "flex flex-col gap-2 py-2",
+										role: "status",
+										"aria-label": "Loading transactions",
+									})
+									.children(Skeleton(h, "h-11"), Skeleton(h, "h-11"), Skeleton(h, "h-11"))
 							: bucketRows.length === 0
 								? h.div.class("flex flex-col items-center py-4").children(
 										Drawing(h, { name: "cash-flow", animated: true, className: "w-20" }),

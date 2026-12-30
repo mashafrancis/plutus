@@ -77,7 +77,7 @@ export const PageSkeleton = <M>(
 	options: { readonly cards?: number; readonly titleWidth?: string; readonly subtitle?: boolean } = {},
 ) =>
 	h.div
-		.class("flex flex-1 flex-col gap-6 p-4 lg:p-6")
+		.attrs({ class: "flex flex-1 flex-col gap-6 p-4 lg:p-6", role: "status", "aria-label": "Loading" })
 		.children(
 			h.div
 				.class("flex items-center justify-between")
