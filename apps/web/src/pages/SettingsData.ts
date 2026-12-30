@@ -651,7 +651,6 @@ export const dataDialogs = <M>(
 		key: "export-data",
 		open: model.dialog === "export",
 		title: "Export Transactions",
-		description: "Download your transactions as a CSV file or save them as a PDF report.",
 		onClose: toMessage(DataMessage.CloseDataDialog()),
 		content: h.div.class("flex flex-col gap-4").children(
 			model.error ? Alert(h, { tone: "error", message: model.error }) : null,
@@ -672,11 +671,6 @@ export const dataDialogs = <M>(
 					onChange: (value) => toMessage(DataMessage.ExportPeriodChanged({ value })),
 				}),
 			),
-			h.p
-				.class("text-muted-foreground text-sm")
-				.children(
-					"The CSV uses the same Date, Note, Amount, Category and Type columns as the import file. The PDF opens a report that you can save from the print dialog.",
-				),
 		),
 		footer: [
 			Button(h, { variant: "outline" }, ["Cancel"]).on("click", toMessage(DataMessage.CloseDataDialog())),
