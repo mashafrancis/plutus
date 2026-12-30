@@ -212,6 +212,7 @@ const inspect = async (
         el.getAttribute("data-slot") === "checkbox-box"
       )
         return true;
+      return false;
     };
 
     const hasBorder = (el: Element): boolean => {

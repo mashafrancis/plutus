@@ -350,11 +350,11 @@
 }
 
 /* iOS Safari zooms a focused field under 16px. Desktop form controls stay text-sm. */
-@media (width < 48rem) {
+@media (width < 64rem) {
   input,
   textarea,
   select {
-    font-size: 1rem;
+    font-size: 16px;
   }
 }
 
@@ -449,10 +449,3 @@
   animation: chart-reveal 1100ms cubic-bezier(0.85, 0, 0.15, 1) both;
 }
 
-@media (max-width: 1023px) {
-  input,
-  select,
-  textarea {
-    font-size: 16px;
-  }
-}
