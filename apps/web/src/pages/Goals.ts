@@ -505,7 +505,6 @@ export const GoalsPage = Html.component({
 		return Page(h, [
 			PageHeader(h, {
 				title: "Goals",
-				description: "Track savings targets and debts",
 				action: addButton("Create Goal"),
 			}),
 			Card(h, {}, [
@@ -581,7 +580,6 @@ export const GoalsPage = Html.component({
 				key: "create-goal",
 				open: model.dialogOpen,
 				title: model.editingId ? "Edit Goal" : "Create Goal",
-				description: "Set a savings target or track a debt you're paying off.",
 				onClose: Message.CloseDialog(),
 				content: h.form
 					.class("flex flex-col gap-4")

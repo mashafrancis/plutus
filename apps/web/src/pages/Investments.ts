@@ -222,7 +222,6 @@ export const InvestmentsPage = Html.component({
 		return Page(h, [
 			PageHeader(h, {
 				title: "Investments",
-				description: "Monitor your portfolio performance",
 				action: addButton("Add Investment"),
 			}),
 			h.div
@@ -248,7 +247,6 @@ export const InvestmentsPage = Html.component({
 					StatCard(h, {
 						title: "Holdings",
 						value: String(data.investments.length),
-						caption: "investments",
 					}),
 				),
 			data.investments.length > 0
@@ -316,10 +314,7 @@ export const InvestmentsPage = Html.component({
 						)
 				: null,
 			Card(h, {}, [
-				CardHeader(h, {}, [
-					CardTitle(h, {}, ["Holdings"]),
-					CardDescription(h, {}, ["Your investment positions"]),
-				]),
+				CardHeader(h, {}, [CardTitle(h, {}, ["Holdings"])]),
 				CardContent(h, {}, [
 					data.investments.length > 0
 						? h.div
@@ -333,7 +328,7 @@ export const InvestmentsPage = Html.component({
 										const positive = gain >= 0
 										return h.div
 											.key(investment.id)
-											.class("flex items-center justify-between rounded-md border p-4")
+											.class("flex items-center justify-between py-3")
 											.children(
 												h.div
 													.class("flex items-center gap-4")
@@ -413,7 +408,6 @@ export const InvestmentsPage = Html.component({
 				key: "create-investment",
 				open: model.dialogOpen,
 				title: "Add Investment",
-				description: "Add a holding to your portfolio.",
 				onClose: Message.CloseDialog(),
 				content: h.form
 					.class("flex flex-col gap-4")

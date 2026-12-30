@@ -387,7 +387,7 @@ export const BudgetsPage = Html.component({
 				CardContent(h, { className: "flex flex-col gap-3 pt-4" }, [
 					h.div.class("flex items-center justify-between gap-2").children(
 						h.button
-							.attrs({ type: "button", class: "flex min-w-0 items-center gap-2 text-left hover:underline" })
+							.attrs({ type: "button", class: "flex min-h-11 min-w-0 items-center gap-2 text-left hover:underline" })
 							.on("click", Message.OpenDetail({ id: status.budget.id }))
 							.children(budgetName(status)),
 						h.div.class("flex items-center gap-1").children(
@@ -599,7 +599,6 @@ export const BudgetsPage = Html.component({
 		return Page(h, [
 			PageHeader(h, {
 				title: "Budgets",
-				description: "Set spending limits overall and by category",
 				action: Button(h, {}, [Icon(h, { name: "plus" }), "New budget"]).on("click", Message.OpenCreate({ categoryId: "" })),
 			}),
 			data.statuses.length === 0
@@ -712,7 +711,6 @@ export const BudgetsPage = Html.component({
 				key: "budget-detail",
 				open: model.dialog === "detail" && detail !== undefined,
 				title: detail ? budgetName(detail) : "Budget",
-				description: detail ? `${periodName[detail.budget.period]} budget` : undefined,
 				onClose: Message.CloseDialog(),
 				className: "max-h-[85vh] overflow-y-auto",
 				content: detailContent,
