@@ -63,13 +63,13 @@ export const LandingPage = <M>(h: Html.H<M>, options: { readonly signedIn: boole
 						),
 					h.div
 						.class(
-							"relative col-span-12 mt-8 min-h-75 lg:col-span-7 lg:mt-0 xl:col-span-6 xl:col-start-7",
+							"col-span-12 mt-8 lg:col-span-7 lg:mt-0 xl:col-span-6 xl:col-start-7",
 						)
 						.children(
 							h.div
 								.attrs({
 									id: "functions-hero",
-									class: "absolute inset-x-0 top-4 aspect-978/678 w-full",
+									class: "aspect-978/678 w-full",
 								})
 								.children(
 									h.img.attrs({
