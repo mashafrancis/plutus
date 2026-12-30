@@ -31,7 +31,7 @@ export const DialogView = <M>(h: Html.H<M>, options: DialogViewOptions<M>) =>
 			if (!options.open) return h.span.class("hidden")
 			const portal = dialog.portal(h.div.class("isolate z-50"))
 			if (!portal) return h.span.class("hidden")
-			const flush = options.className?.includes("p-0") === true
+			const flush = options.className?.split(/\s+/).includes("p-0") === true
 			return withoutRequirements<M>(portal.children(
 				dialog.backdrop(
 					h.div
@@ -60,7 +60,7 @@ export const DialogView = <M>(h: Html.H<M>, options: DialogViewOptions<M>) =>
 							.children(
 								h.div
 									.attrs({
-										class: "flex h-11 shrink-0 items-center justify-center md:hidden",
+										class: "flex h-11 shrink-0 touch-none items-center justify-center md:hidden",
 										"data-slot": "dialog-handle",
 									})
 									.children(h.span.class("h-1 w-10 rounded-full bg-muted-foreground/40")),

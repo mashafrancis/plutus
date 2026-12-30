@@ -99,6 +99,10 @@ export const DialogSheetMount = Mount.make(
 				pointerId = null
 				if (!dragging) return
 				dragging = false
+				if (event.type === "pointercancel") {
+					clearSwipe(popup)
+					return
+				}
 				const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
 				if (dy >= DISMISS_DISTANCE || velocity >= DISMISS_VELOCITY) {
 					if (!reduce) setSwipe(popup, Math.max(dy, popup.getBoundingClientRect().height))
@@ -116,7 +120,7 @@ export const DialogSheetMount = Mount.make(
 			}
 
 			popup.addEventListener("pointerdown", onPointerDown)
-			popup.addEventListener("pointermove", onPointerMove)
+			popup.addEventListener("pointermove", onPointerMove, { passive: false })
 			popup.addEventListener("pointerup", onPointerUp)
 			popup.addEventListener("pointercancel", onPointerUp)
 			popup.addEventListener("focusin", onFocusIn)

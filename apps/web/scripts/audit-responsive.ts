@@ -626,6 +626,61 @@ const run = async (): Promise<void> => {
         }
       }
       await page.close();
+
+      const touchPage = await browser.newPage({
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+      });
+      await mockApi(touchPage, true, false);
+      await touchPage.addInitScript(() => {
+        localStorage.setItem("plutus-theme", "light");
+        sessionStorage.setItem("plutus-electric-unavailable", "1");
+      });
+      await touchPage.goto(`${BASE}/transactions`, { waitUntil: "domcontentloaded", timeout: 15000 });
+      await touchPage.getByRole("button", { name: "Add Transaction", exact: true }).first().click();
+      await touchPage.waitForSelector("[data-slot='dialog-handle']");
+      await touchPage.waitForTimeout(250);
+      const touchHandle = await touchPage.locator("[data-slot='dialog-handle']").boundingBox();
+      if (!touchHandle) {
+        issues.push({
+          route: "/transactions Add Transaction",
+          state: "dialog",
+          width: 390,
+          theme: "light",
+          kind: "dialog-swipe",
+          detail: "touch handle has no box",
+        });
+      } else {
+        const session = await touchPage.context().newCDPSession(touchPage);
+        const x = touchHandle.x + touchHandle.width / 2;
+        const y = touchHandle.y + touchHandle.height / 2;
+        await session.send("Input.dispatchTouchEvent", {
+          type: "touchStart",
+          touchPoints: [{ x, y }],
+        });
+        for (let step = 1; step <= 8; step++) {
+          await session.send("Input.dispatchTouchEvent", {
+            type: "touchMove",
+            touchPoints: [{ x, y: y + (180 * step) / 8 }],
+          });
+        }
+        await session.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
+        await touchPage.waitForTimeout(250);
+        if ((await touchPage.locator("[data-slot='dialog-popup']").count()) > 0) {
+          issues.push({
+            route: "/transactions Add Transaction",
+            state: "dialog",
+            width: 390,
+            theme: "light",
+            kind: "dialog-swipe",
+            detail: "touch swipe down did not dismiss the sheet",
+          });
+        }
+      }
+      await touchPage.close();
     }
   } finally {
     await browser?.close();

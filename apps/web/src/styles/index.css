@@ -357,6 +357,10 @@
   color: inherit;
 }
 
+[data-slot="dialog-handle"] {
+  touch-action: none;
+}
+
 [data-slot="dialog-popup"] {
   transform: translateY(var(--drawer-swipe-movement-y, 0px));
   padding-bottom: var(--dialog-keyboard-inset, 0px);
