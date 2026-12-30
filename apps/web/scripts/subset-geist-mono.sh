@@ -1,24 +1,22 @@
 #!/usr/bin/env bash
-# Rebuild the OpenMono webfonts used by the Plutus UI.
-# Downloads the pinned release, subsets four upright weights to Latin plus
-# the currency and UI symbols the app actually paints, and prints the
-# fallback metrics that belong in src/styles/index.css.
+# Rebuild the Geist Mono webfont used by the Plutus UI.
+# Downloads the pinned vercel/geist-font release, subsets the variable
+# upright face to Latin plus the currency and UI symbols the app paints,
+# and prints the fallback metrics that belong in src/styles/index.css.
 set -euo pipefail
 
-VERSION="1.002"
-ZIP_URL="https://github.com/anomalyco/openmono/releases/download/v${VERSION}/OpenMonoAll.zip"
-# Plan range plus U+2248 (≈) and U+232B (⌫), both painted by the UI.
+VERSION="1.10.0"
+ZIP_URL="https://github.com/vercel/geist-font/releases/download/v${VERSION}/geist-font-v${VERSION}.zip"
 UNICODES="U+0000-024F,U+2000-206F,U+20A0-20CF,U+2190-21FF,U+2212,U+2248,U+2260-2265,U+232B"
-FEATURES="kern,calt,liga,cv01,cv02,cv03,cv04"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/src/assets/fonts"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/openmono-subset.XXXXXX")"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/geist-mono-subset.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 need() {
 	command -v "$1" >/dev/null 2>&1 || {
-		echo "subset-openmono: missing $1" >&2
+		echo "subset-geist-mono: missing $1" >&2
 		exit 1
 	}
 }
@@ -41,44 +39,44 @@ else
 fi
 
 mkdir -p "$OUT"
-echo "Downloading OpenMono ${VERSION}"
-curl -fsSL -o "$WORK/OpenMonoAll.zip" "$ZIP_URL"
-unzip -q "$WORK/OpenMonoAll.zip" -d "$WORK/src"
+echo "Downloading Geist ${VERSION}"
+curl -fsSL -o "$WORK/geist-font.zip" "$ZIP_URL"
+unzip -q "$WORK/geist-font.zip" -d "$WORK/src"
 
-ttf_dir="$WORK/src/OpenMono-${VERSION}/ttf"
-ofl="$WORK/src/OpenMono-${VERSION}/OFL.txt"
-if [[ ! -d "$ttf_dir" || ! -f "$ofl" ]]; then
-	echo "subset-openmono: unexpected zip layout" >&2
+src="$WORK/src/geist-font/GeistMono/webfonts/GeistMono[wght].woff2"
+ofl="$WORK/src/geist-font/OFL.txt"
+dest="$OUT/GeistMono-Variable.woff2"
+if [[ ! -f "$src" || ! -f "$ofl" ]]; then
+	echo "subset-geist-mono: unexpected zip layout" >&2
 	find "$WORK/src" -maxdepth 3 -type d >&2
 	exit 1
 fi
 
-subset_one() {
-	local weight="$1"
-	local name="$2"
-	local src="$ttf_dir/OpenMono-${name}.ttf"
-	local dest="$OUT/OpenMono-${weight}.woff2"
-	if [[ ! -f "$src" ]]; then
-		echo "subset-openmono: missing $src" >&2
-		exit 1
-	fi
-	pyftsubset "$src" \
-		--unicodes="$UNICODES" \
-		--layout-features="$FEATURES" \
-		--flavor=woff2 \
-		--no-hinting \
-		--desubroutinize \
-		--output-file="$dest"
-	echo "wrote $dest ($(wc -c < "$dest") bytes)"
-}
+metrics_python - "$ROOT/src/assets/fonts/GeistSans-Variable.woff2" "$WORK/unicodes.txt" "$UNICODES" <<'PY'
+import sys
+from fontTools.ttLib import TTFont
 
-subset_one 400 Regular
-subset_one 500 Medium
-subset_one 600 SemiBold
-subset_one 700 Bold
-cp "$ofl" "$OUT/OFL.txt"
+sans_path, out_path, ranges = sys.argv[1], sys.argv[2], sys.argv[3]
+unicodes = set(TTFont(sans_path).getBestCmap())
+for part in ranges.split(","):
+    if "-" in part[2:]:
+        start, end = part.split("-")
+        unicodes.update(range(int(start[2:], 16), int(end, 16) + 1))
+    else:
+        unicodes.add(int(part[2:], 16))
+with open(out_path, "w", encoding="utf8") as handle:
+    handle.write(",".join(f"U+{code:04X}" for code in sorted(unicodes)))
+PY
 
-metrics_python - "$OUT/OpenMono-400.woff2" <<'PY'
+pyftsubset "$src" \
+	--unicodes-file="$WORK/unicodes.txt" \
+	--layout-features='*' \
+	--flavor=woff2 \
+	--output-file="$dest"
+cp "$ofl" "$OUT/GeistSans-OFL.txt"
+echo "wrote $dest ($(wc -c < "$dest") bytes)"
+
+metrics_python - "$dest" <<'PY'
 import os
 import sys
 from fontTools.ttLib import TTFont
@@ -86,18 +84,16 @@ from fontTools.ttLib import TTFont
 subset_path = sys.argv[1]
 font = TTFont(subset_path)
 upem = font["head"].unitsPerEm
+cmap = font.getBestCmap()
 hmtx = font["hmtx"]
-advance = hmtx["zero"][0] if "zero" in hmtx.metrics else hmtx["space"][0]
+advance = hmtx[cmap[ord("0")]][0]
 hhea = font["hhea"]
 os2 = font["OS/2"]
-ascent = hhea.ascent
-descent = hhea.descent
-line_gap = hhea.lineGap
-print(f"OpenMono subset unitsPerEm={upem}")
-print(f"OpenMono advance={advance} ({advance / upem:.4f} em)")
-print(f"OpenMono hhea ascent={ascent} descent={descent} lineGap={line_gap}")
-print(f"OpenMono OS/2 typo ascent={os2.sTypoAscender} descent={os2.sTypoDescender} lineGap={os2.sTypoLineGap}")
-print(f"OpenMono OS/2 win ascent={os2.usWinAscent} descent={os2.usWinDescent}")
+print(f"Geist Mono subset unitsPerEm={upem}")
+print(f"Geist Mono advance={advance} ({advance / upem:.4f} em)")
+print(f"Geist Mono hhea ascent={hhea.ascent} descent={hhea.descent} lineGap={hhea.lineGap}")
+print(f"Geist Mono OS/2 typo ascent={os2.sTypoAscender} descent={os2.sTypoDescender} lineGap={os2.sTypoLineGap}")
+print(f"Geist Mono OS/2 win ascent={os2.usWinAscent} descent={os2.usWinDescent}")
 
 candidates = [
     ("Menlo", "/System/Library/Fonts/Menlo.ttc"),
@@ -108,6 +104,7 @@ candidates = [
     ("DejaVu Sans Mono", "/usr/share/fonts/TTF/DejaVuSansMono.ttf"),
     ("Courier New", "/System/Library/Fonts/Supplemental/Courier New.ttf"),
     ("Courier New", "C:/Windows/Fonts/cour.ttf"),
+    ("Liberation Mono", "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf"),
     ("Monaco", "/System/Library/Fonts/Monaco.ttf"),
 ]
 
@@ -120,11 +117,10 @@ def local_metrics(path):
     local = open_local(path)
     local_upem = local["head"].unitsPerEm
     local_hmtx = local["hmtx"]
-    glyph = "zero" if "zero" in local_hmtx.metrics else "space"
+    glyph = local.getBestCmap()[ord("0")]
     local_advance = local_hmtx[glyph][0]
     local_hhea = local["hhea"]
     return {
-        "upem": local_upem,
         "advance": local_advance / local_upem,
         "ascent": local_hhea.ascent / local_upem,
         "descent": abs(local_hhea.descent) / local_upem,
@@ -132,13 +128,13 @@ def local_metrics(path):
     }
 
 target_advance = advance / upem
-target_ascent = ascent / upem
-target_descent = abs(descent) / upem
-target_gap = line_gap / upem
+target_ascent = hhea.ascent / upem
+target_descent = abs(hhea.descent) / upem
+target_gap = hhea.lineGap / upem
 
 print()
 print("Fallback overrides. size-adjust scales the local face so its advance")
-print("matches OpenMono. Overrides are relative to that adjusted em.")
+print("matches Geist Mono. Overrides are relative to that adjusted em.")
 seen = set()
 for name, path in candidates:
     if name in seen or not os.path.exists(path):
@@ -153,5 +149,5 @@ for name, path in candidates:
     print(f"  descent-override: {target_descent / size_adjust * 100:.2f}%;")
     print(f"  line-gap-override: {target_gap / size_adjust * 100:.2f}%;")
 if not seen:
-    print("No local fallback font found. Compute overrides from Menlo, Consolas, DejaVu Sans Mono, Courier New, or Monaco.")
+    print("No local fallback font found. Compute overrides from Menlo, Consolas, DejaVu Sans Mono, Courier New, Liberation Mono, or Monaco.")
 PY

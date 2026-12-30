@@ -75,7 +75,7 @@ Read `.agents/skills/deslop-ui/SKILL.md` before building, restyling, reviewing, 
 
 Project rules win when they conflict with that skill:
 
-- Geist Sans for UI text. OpenMono plus `tabular-nums` for money and chart figures.
+- Geist Sans for UI text. Geist Mono plus `tabular-nums` for money and chart figures.
 - Type ramp is caption 12, body 14, title 14/500, page 18, KPI 20 mono. Weights 400 and 500 only.
 - Phosphor icons at 12/16/20/32 through `kit/icon-paths` with Iconify names.
 - Charts in `kit/charts` keep their Bklit curves.
