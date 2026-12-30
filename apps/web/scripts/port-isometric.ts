@@ -142,6 +142,7 @@ const parseAttrs = (src: string, i: number): { attrs: Attr[]; end: number; self:
     }
     const start = i;
     while (i < src.length && /[A-Za-z0-9_:-]/.test(src[i] ?? "")) i += 1;
+    if (i === start) throw new Error(`unexpected token in tag at ${start}`);
     const name = src.slice(start, i);
     i = skipSpace(src, i);
     if (src[i] !== "=") {

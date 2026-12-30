@@ -458,7 +458,6 @@ export const IsoFigure = <M>(h: Html.H<M>, props: IsoProps, children: View.Child
       "aria-hidden": props.title ? undefined : "true",
       "stroke-linejoin": "round",
       "stroke-linecap": "round",
-      "vector-effect": "non-scaling-stroke",
       style: LOOK_STYLE,
       class: ["iso-figure block h-auto overflow-visible", props.className ?? "w-full"].join(" "),
     })

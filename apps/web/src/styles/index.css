@@ -403,7 +403,7 @@
   --iso-dark: 0%;
 }
 
-.iso-figure :is(path, circle, rect, line, polyline, polygon, ellipse) {
+.iso-figure :is(path, circle, rect, line, polyline, polygon, ellipse):not([vector-effect="none"]) {
   vector-effect: non-scaling-stroke;
 }
 
