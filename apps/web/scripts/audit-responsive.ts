@@ -66,12 +66,24 @@ const waitFor = async (url: string): Promise<void> => {
 };
 
 const startPreview = async (): Promise<ChildProcess> => {
-  const child = spawn("bun", ["run", "dev"], {
+  try {
+    const response = await fetch(`${BASE}/`);
+    if (response.ok) throw new Error(`port ${PORT} is already serving`);
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("already serving")) throw error;
+  }
+  const child = spawn("bun", ["run", "dev", "--", "--port", String(PORT), "--strictPort", "--host", "localhost"], {
     cwd: WEB_ROOT,
     stdio: "ignore",
     env: { ...process.env, PORT: String(PORT), HOST: "localhost" },
   });
-  await waitFor(`${BASE}/`);
+  try {
+    await waitFor(`${BASE}/`);
+  } catch (error) {
+    child.kill("SIGTERM");
+    throw error;
+  }
+  if (child.exitCode !== null) throw new Error(`preview exited with ${child.exitCode}`);
   return child;
 };
 
@@ -154,7 +166,7 @@ const inspect = async (
       for (const el of Array.from(targets)) {
         if (!visible(el)) continue;
         const rect = el.getBoundingClientRect();
-        if (!intersectsViewport(rect)) continue;
+        if (rect.right <= 0 || rect.left >= viewportWidth) continue;
         if (rect.width < 44 || rect.height < 44) {
           issues.push({
             kind: "touch-target",
@@ -275,7 +287,7 @@ const readBaseline = (): Baseline | null => {
 const run = async (): Promise<void> => {
   mkdirSync(OUT, { recursive: true });
   const preview = await startPreview();
-  const browser = await chromium.launch({ headless: true });
+  let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
   const issues: Issue[] = [];
   const widths = quick ? ([390, 1280] as const) : WIDTHS;
   const states: Array<{ name: string; empty: boolean }> = [
@@ -284,6 +296,7 @@ const run = async (): Promise<void> => {
   ];
 
   try {
+    browser = await chromium.launch({ headless: true });
     for (const theme of THEMES) {
       for (const width of widths) {
         for (const route of ROUTES) {
@@ -296,6 +309,8 @@ const run = async (): Promise<void> => {
               sessionStorage.setItem("plutus-electric-unavailable", "1");
             }, theme);
             console.error(`audit ${theme} ${width} ${state.name} ${route.path}`);
+            const pageErrors: string[] = [];
+            page.on("pageerror", (error) => pageErrors.push(error.message));
             await page.goto(`${BASE}${route.path}`, {
               waitUntil: "domcontentloaded",
               timeout: 15000,
@@ -307,10 +322,14 @@ const run = async (): Promise<void> => {
                   const pulsing = document.querySelector("[class*='animate-pulse']");
                   return text.length > 0 && !text.includes("Loading") && pulsing === null;
                 },
+                undefined,
                 { timeout: 8000 },
               );
             } catch {
-              // Inspect the page even when a view stays on its loading drawing.
+              throw new Error(`route did not become ready: ${theme} ${width} ${state.name} ${route.path}`);
+            }
+            if (pageErrors.length > 0) {
+              throw new Error(`page error on ${route.path}: ${pageErrors[0]}`);
             }
             await page.waitForTimeout(100);
             const found = await inspect(page, width);
@@ -327,7 +346,7 @@ const run = async (): Promise<void> => {
       }
     }
   } finally {
-    await browser.close();
+    await browser?.close();
     preview.kill("SIGTERM");
   }
 

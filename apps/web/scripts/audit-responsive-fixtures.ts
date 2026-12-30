@@ -478,6 +478,7 @@ export const emptyFixture = (path: string): unknown => {
   if (path.startsWith("/api/accounts/summary")) {
     return { summary: { byType: [], total: { totalBalance: 0, count: 0 } } };
   }
+  if (path.startsWith(`/api/accounts/${ACCOUNT_ID}`)) return { account: { ...account, balance: 0 } };
   if (path.startsWith("/api/accounts")) return { accounts: [] };
   if (path.startsWith("/api/categories")) return { categories: [] };
   if (path.startsWith("/api/transactions")) return { transactions: [], total: 0 };

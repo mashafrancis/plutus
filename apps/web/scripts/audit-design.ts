@@ -262,10 +262,52 @@ const iconScaleMisses: string[] = [];
 const iconWeightMisses: string[] = [];
 const typeRampMisses: string[] = [];
 const deslopMisses: string[] = [];
-const BORDER_L_ACCENT = /^border-l-(?!0$|2$|4$|8$|\[)/;
+const BORDER_L_WIDTH = /^border-l(?:-(?:0|2|4|8))?$/;
+const BORDER_L_ACCENT = /^border-l-/;
+const NEUTRAL_BORDER =
+  /^border-(?:border|input|transparent|current|muted|foreground|background|sidebar-border)$/;
+const COLORED_BORDER = /^border-(?!l-|r-|t-|b-|x-|y-|border|input|transparent|current|muted|foreground|background|sidebar)/;
 const SPARKLE = /sparkle/i;
 const EMOJI = /\p{Extended_Pictographic}/u;
-const hasUiJoin = (line: string): boolean => line.includes(" · ") || /`[^`]* \| [^`]*`/.test(line);
+const hasUiJoin = (line: string): boolean => {
+  if (line.includes(" · ")) return true;
+  for (const match of line.matchAll(/(["'`])((?:\\.|(?!\1).)*)\1/g)) {
+    if ((match[2] ?? "").includes(" | ")) return true;
+  }
+  return false;
+};
+
+const nestedDialogLines = (text: string): number[] => {
+  const lines: number[] = [];
+  const opens: number[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '"' || ch === "'" || ch === "`") {
+      const quote = ch;
+      i++;
+      while (i < text.length && text[i] !== quote) {
+        if (text[i] === "\\") i++;
+        i++;
+      }
+      i++;
+      continue;
+    }
+    if (text.startsWith("DialogView(", i)) {
+      if (opens.length > 0) lines.push(text.slice(0, i).split("\n").length);
+      opens.push(1);
+      i += "DialogView(".length;
+      continue;
+    }
+    if (opens.length > 0 && ch === "(") opens[opens.length - 1]!++;
+    if (opens.length > 0 && ch === ")") {
+      opens[opens.length - 1]!--;
+      if (opens[opens.length - 1] === 0) opens.pop();
+    }
+    i++;
+  }
+  return lines;
+};
 
 const scan = (): AuditScan => {
   amountSitesMissingFigureLines.length = 0;
@@ -388,7 +430,9 @@ const scan = (): AuditScan => {
         if (size && !ICON_SCALE.has(size)) iconScaleMisses.push(`${file} selector ${size}`);
       }
       const lines = text.split("\n");
-      let dialogDepth = 0;
+      for (const lineNumber of nestedDialogLines(text)) {
+        deslopMisses.push(`${file}:${lineNumber} nested Dialog`);
+      }
       for (let index = 0; index < lines.length; index++) {
         const line = lines[index] ?? "";
         if (SPARKLE.test(line) && /Icon\(|name:/.test(line)) {
@@ -404,12 +448,18 @@ const scan = (): AuditScan => {
         ) {
           deslopMisses.push(`${file}:${index + 1} emoji`);
         }
-        if (line.includes("DialogView(")) {
-          if (dialogDepth > 0) deslopMisses.push(`${file}:${index + 1} nested Dialog`);
-          dialogDepth++;
+        for (const match of line.matchAll(/(["'`])([^"'`]*)\1/g)) {
+          const classes = match[2] ?? "";
+          const tokens = classes.split(/\s+/);
+          const hasLeftBorder = tokens.some((token) => BORDER_L_WIDTH.test(stripVariants(token)) || token === "border-l");
+          const hasColor = tokens.some((token) => {
+            const utility = stripVariants(token);
+            return COLORED_BORDER.test(utility) && !NEUTRAL_BORDER.test(utility);
+          });
+          if (hasLeftBorder && hasColor) {
+            deslopMisses.push(`${file}:${index + 1} colored left border`);
+          }
         }
-        if (dialogDepth > 0 && /^\s*\}\),?\s*$/.test(line))
-          dialogDepth = Math.max(0, dialogDepth - 1);
       }
     }
 
@@ -469,7 +519,11 @@ const scan = (): AuditScan => {
         bump(tracking, utility);
         typeRampMisses.push(`${file} tracking ${utility}`);
       }
-      if (utility === "uppercase" || utility === "eyebrow" || BORDER_L_ACCENT.test(utility)) {
+      if (
+        utility === "uppercase" ||
+        utility === "eyebrow" ||
+        (BORDER_L_ACCENT.test(utility) && !BORDER_L_WIDTH.test(utility))
+      ) {
         deslopMisses.push(`${file} ${utility}`);
       }
       if (rawPalette.has(utility)) bump(rawPalette, utility);
