@@ -26,53 +26,31 @@
   line-gap-override: 0%;
 }
 
+/* Official Geist Mono variable from vercel/geist-font v1.10.0
+   19e90e6e903e70e266ea6ad7f545115bf65ee293,
+   fonts/GeistMono/webfonts/GeistMono[wght].woff2,
+   sha256 a3046bc79f8898944237f1a313717eb814d269de934e00f8ab9501d473f84c6e.
+   Subset by scripts/subset-geist-mono.sh to the Geist Sans cmap plus the
+   currency and UI symbols the figures paint.
+   Fallback size-adjust matches the 0.6em advance against Liberation Mono,
+   which shares Courier New metrics. */
 @font-face {
-  font-family: "OpenMono";
-  src: url("../assets/fonts/OpenMono-400.woff2") format("woff2");
-  font-weight: 400;
-  font-stretch: 100%;
+  font-family: "Geist Mono";
+  src: url("../assets/fonts/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "OpenMono";
-  src: url("../assets/fonts/OpenMono-500.woff2") format("woff2");
-  font-weight: 500;
-  font-stretch: 100%;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "OpenMono";
-  src: url("../assets/fonts/OpenMono-600.woff2") format("woff2");
-  font-weight: 600;
-  font-stretch: 100%;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "OpenMono";
-  src: url("../assets/fonts/OpenMono-700.woff2") format("woff2");
-  font-weight: 700;
-  font-stretch: 100%;
-  font-style: normal;
-  font-display: swap;
-}
-
-/* Metrics from scripts/subset-openmono.sh against Courier New.
-   Chrome rejects local("Menlo"), so the face falls through to Courier New. */
-@font-face {
-  font-family: "OpenMono Fallback";
+  font-family: "Geist Mono Fallback";
   src:
     local("Menlo"), local("Consolas"), local("DejaVu Sans Mono"), local("Courier New"),
-    local("Monaco");
+    local("Liberation Mono"), local("Monaco");
   size-adjust: 99.98%;
-  ascent-override: 96.52%;
-  descent-override: 22%;
-  line-gap-override: 6.5%;
+  ascent-override: 100.52%;
+  descent-override: 29.5%;
+  line-gap-override: 0%;
 }
 
 @custom-variant dark (&:is(.dark *));
@@ -280,7 +258,7 @@
 
 @theme inline {
   --font-sans: "Geist Sans", "Geist Sans Fallback", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "OpenMono", "OpenMono Fallback", ui-monospace, "SF Mono", monospace;
+  --font-mono: "Geist Mono", "Geist Mono Fallback", ui-monospace, "SF Mono", monospace;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -448,4 +426,3 @@
 .chart-plot {
   animation: chart-reveal 1100ms cubic-bezier(0.85, 0, 0.15, 1) both;
 }
-

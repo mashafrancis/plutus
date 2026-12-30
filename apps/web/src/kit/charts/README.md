@@ -16,7 +16,7 @@ React-free port of [Bklit UI](https://bklit.com) registry sources. Fetched 2026-
 ## Deliberate deviations
 
 - No React, `react-dom`, or Motion. Enter motion is CSS (`chart-reveal`, `chart-bar-grow`) at 1100ms `cubic-bezier(0.85, 0, 0.15, 1)`.
-- NumberFlow rolling digits are static OpenMono figures. Plutus type ramp forbids `font-bold` and arbitrary `text-[clamp()]`, so center stats use `text-kpi` / `text-xs`.
+- NumberFlow rolling digits are static Geist Mono figures. Plutus type ramp forbids `font-bold` and arbitrary `text-[clamp()]`, so center stats use `text-kpi` / `text-xs`.
 - Date pill is a solid capsule. Liquid-glass refraction needs the React tooltip portal.
 - Crosshair and tooltip use CSS `:hover` / `:focus-within` columns instead of Motion springs.
 - `--chart-1` … `--chart-5`, `--chart-positive`, and `--chart-negative` keep the existing Plutus palette. Other `--chart-*` tokens come from Bklit.

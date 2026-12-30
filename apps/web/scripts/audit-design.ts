@@ -863,6 +863,28 @@ if (/mono/i.test(scanResult.typography.fontSans)) {
   console.error("--font-sans must not contain Mono");
   process.exit(1);
 }
+if (!scanResult.typography.fontMono.includes("Geist Mono")) {
+  console.error("--font-mono must use Geist Mono");
+  process.exit(1);
+}
+if (/OpenMono/i.test(scanResult.typography.fontMono) || /OpenMono/i.test(readFileSync(INDEX_CSS, "utf8"))) {
+  console.error("OpenMono must not remain in the stylesheet");
+  process.exit(1);
+}
+if (!readFileSync(INDEX_HTML, "utf8").includes("GeistMono-Variable.woff2")) {
+  console.error("index.html must preload Geist Mono");
+  process.exit(1);
+}
+if (!existsSync(join(SRC_ROOT, "assets/fonts/GeistMono-Variable.woff2"))) {
+  console.error("GeistMono-Variable.woff2 is missing");
+  process.exit(1);
+}
+for (const name of readdirSync(join(SRC_ROOT, "assets/fonts"))) {
+  if (/openmono/i.test(name)) {
+    console.error(`OpenMono file must be removed: ${name}`);
+    process.exit(1);
+  }
+}
 if (baseline) {
   const allowed = new Set(
     Object.keys(baseline.scan.padding.tokens).map((key) => key.replace(/^#/, "")),
