@@ -7,7 +7,7 @@ export const NotFoundPage = <M>(h: Html.H<M>, options: { readonly signedIn: bool
 	h.div
 		.class("flex min-h-[60vh] flex-1 flex-col items-center justify-center gap-4 p-8 text-center")
 		.children(
-			Drawing(h, { name: "vault", animated: true, className: "w-28", title: "Page not found" }),
+			Drawing(h, { name: "vault", animated: true, className: "w-28" }),
 			h.h1.class("text-page").children("Page not found"),
 			h.p
 				.class("text-muted-foreground text-sm")

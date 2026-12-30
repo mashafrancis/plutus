@@ -107,7 +107,6 @@ export const LandingPage = <M>(h: Html.H<M>, options: { readonly signedIn: boole
 															name: highlight.drawing,
 															animated: "hover",
 															className: "w-28",
-															title: highlight.title,
 														}),
 													),
 												h.div

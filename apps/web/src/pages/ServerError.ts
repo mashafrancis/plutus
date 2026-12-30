@@ -11,7 +11,6 @@ export const ServerErrorPage = <M>(h: Html.H<M>, options: { readonly signedIn: b
         name: "fraud-alert",
         animated: true,
         className: "w-28",
-        title: "Something went wrong",
       }),
       h.h1.class("text-page").children("Something went wrong"),
       h.p

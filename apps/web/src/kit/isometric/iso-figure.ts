@@ -359,11 +359,11 @@ const PlayFigure = Mount.make(
       };
       rest();
       const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-      const reduced = motion.matches;
+      let reduced = motion.matches;
       const frozen =
         document.documentElement.dataset.demo === "frozen" ||
         new URLSearchParams(window.location.search).get("demo") === "frozen";
-      if (!args.animated || reduced || frozen || parts.length === 0) {
+      if (!args.animated || frozen || parts.length === 0) {
         return Effect.void;
       }
       let frame = 0;
@@ -383,7 +383,7 @@ const PlayFigure = Mount.make(
         timer = 0;
       };
       const play = () => {
-        if (disposed || playing) return;
+        if (disposed || reduced || playing) return;
         playing = true;
         measure();
         const started = performance.now();
@@ -410,24 +410,35 @@ const PlayFigure = Mount.make(
         frame = requestAnimationFrame(tick);
       };
       const schedule = (wait: number) => {
-        if (disposed) return;
+        if (disposed || reduced) return;
         stopClock();
         timer = window.setTimeout(() => play(), wait);
       };
+      const resume = () => {
+        if (!visible || reduced || args.animated === "hover" || playing) return;
+        if (played && args.animated !== "loop") return;
+        schedule(played ? PAUSE_MS : args.delay * 1000);
+      };
       const onMotion = () => {
-        if (!motion.matches) return;
-        disposed = true;
-        visible = false;
-        stopClock();
-        rest();
+        reduced = motion.matches;
+        if (reduced) {
+          stopClock();
+          playing = false;
+          rest();
+          return;
+        }
+        resume();
       };
       motion.addEventListener("change", onMotion);
       const observer = new IntersectionObserver(
         (entries) => {
           visible = entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.5);
-          if (!visible || args.animated === "hover" || playing) return;
-          if (played && args.animated !== "loop") return;
-          schedule(played ? PAUSE_MS : args.delay * 1000);
+          if (!visible) {
+            stopClock();
+            playing = false;
+            return;
+          }
+          resume();
         },
         { threshold: 0.5 },
       );

@@ -706,7 +706,7 @@ export const InsightsPage = Html.component({
 						),
 				),
 			),
-			quiet ? null : Card(h, {}, [
+			quiet && result.netWorth.current === 0 ? null : Card(h, {}, [
 				CardHeader(h, {}, [
 					h.div.class("flex flex-wrap items-center justify-between gap-2").children(
 						h.div.children(
