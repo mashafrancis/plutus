@@ -377,7 +377,7 @@ export const BudgetsPage = Html.component({
 			h.p.class("text-muted-foreground text-xs").children(
 				...figureContent(
 					h,
-					`${fmt(status.spent)} of ${fmt(status.limit)} ${periodWord[status.budget.period]}${status.carryIn ? ` · ${status.carryIn >= 0 ? "+" : "−"}${fmt(Math.abs(status.carryIn))} rolled over` : ""}`,
+					`${fmt(status.spent)} of ${fmt(status.limit)} ${periodWord[status.budget.period]}${status.carryIn ? `, ${status.carryIn >= 0 ? "+" : "−"}${fmt(Math.abs(status.carryIn))} rolled over` : ""}`,
 				),
 			),
 		]
@@ -414,7 +414,7 @@ export const BudgetsPage = Html.component({
 					h.p.class("text-muted-foreground text-xs").children(
 						...figureContent(
 							h,
-							`≈ ${fmt(status.dailyAllowance)} a day · forecast ${fmt(status.forecast)} · ${status.daysLeft} day${status.daysLeft === 1 ? "" : "s"} to go`,
+							`≈ ${fmt(status.dailyAllowance)} a day, forecast ${fmt(status.forecast)}, ${status.daysLeft} day${status.daysLeft === 1 ? "" : "s"} to go`,
 						),
 					),
 				]),
@@ -521,7 +521,7 @@ export const BudgetsPage = Html.component({
 							h.div.children(
 								h.p.class("text-kpi").children(fmt(detail.spent)),
 								h.p.class("text-muted-foreground text-sm").children(
-									...figureContent(h, `of ${fmt(detail.limit)} · ${rangeLabel(detail.periodStart, detail.periodEnd)}`),
+									...figureContent(h, `of ${fmt(detail.limit)}, ${rangeLabel(detail.periodStart, detail.periodEnd)}`),
 								),
 							),
 							h.span.class(cn("text-sm", statusClass[detail.status])).children(statusLabel[detail.status]),
@@ -615,7 +615,7 @@ export const BudgetsPage = Html.component({
 						CardHeader(h, { className: "flex flex-row items-start justify-between" }, [
 							h.div.children(
 								CardTitle(h, {}, ["Overall budget"]),
-								CardDescription(h, {}, [`${periodName[overall.budget.period]} · ${rangeLabel(overall.periodStart, overall.periodEnd)}`]),
+								CardDescription(h, {}, [`${periodName[overall.budget.period]}, ${rangeLabel(overall.periodStart, overall.periodEnd)}`]),
 							),
 							MenuView(h, {
 								key: "budget-menu-overall",
@@ -667,7 +667,7 @@ export const BudgetsPage = Html.component({
 										h.p.class("text-muted-foreground text-sm").children(
 											...figureContent(
 												h,
-												`≈ ${fmt(overall.dailyAllowance)} a day · forecast ${fmt(overall.forecast)}`,
+												`≈ ${fmt(overall.dailyAllowance)} a day, forecast ${fmt(overall.forecast)}`,
 											),
 										),
 										categoryBudgets.length > 0

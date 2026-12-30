@@ -498,7 +498,7 @@ export const InsightsPage = Html.component({
 									account.accountId,
 									account.name,
 									fmt(account.amount),
-									`${account.percentage.toFixed(1)}% · ${account.count} transactions`,
+									`${account.percentage.toFixed(1)}%, ${account.count} transactions`,
 								),
 							),
 						),
@@ -513,7 +513,7 @@ export const InsightsPage = Html.component({
 										item.id,
 										[h.span.children(`${item.categoryIcon} `), h.span.class("truncate text-sm").children(item.description)],
 										fmt(item.amount),
-										`${formatDate(`${item.date}T12:00:00Z`)} · ${item.accountName}`,
+										`${formatDate(`${item.date}T12:00:00Z`)}, ${item.accountName}`,
 									),
 								),
 					)
@@ -536,7 +536,7 @@ export const InsightsPage = Html.component({
 									item.id,
 									item.name,
 									fmt(item.amount),
-									`${item.intervalCount > 1 ? `every ${item.intervalCount} ` : ""}${item.frequency} · next ${formatDate(`${item.nextRenewalDate}T12:00:00Z`)}`,
+									`${item.intervalCount > 1 ? `every ${item.intervalCount} ` : ""}${item.frequency}, next ${formatDate(`${item.nextRenewalDate}T12:00:00Z`)}`,
 								),
 							),
 						),
@@ -591,7 +591,7 @@ export const InsightsPage = Html.component({
 										h.span.class("flex flex-col").children(
 											h.span.class("text-sm").children(goal.name),
 											h.span.class("text-muted-foreground text-xs").children(
-												`${goal.status}${goal.monthsDifference !== null && goal.monthsDifference !== 0 ? ` · ${Math.abs(goal.monthsDifference)} month${Math.abs(goal.monthsDifference) === 1 ? "" : "s"} ${goal.monthsDifference > 0 ? "early" : "late"}` : ""}`,
+												`${goal.status}${goal.monthsDifference !== null && goal.monthsDifference !== 0 ? `, ${Math.abs(goal.monthsDifference)} month${Math.abs(goal.monthsDifference) === 1 ? "" : "s"} ${goal.monthsDifference > 0 ? "early" : "late"}` : ""}`,
 											),
 										),
 										`${Math.round(goal.progress)}%`,
@@ -714,7 +714,7 @@ export const InsightsPage = Html.component({
 							CardDescription(h, {}, [
 								...figureContent(
 									h,
-									`${fmt(result.netWorth.current)} · ${result.netWorth.change >= 0 ? "+" : "−"}${fmt(Math.abs(result.netWorth.change))} this ${result.period.kind === "custom" ? "period" : result.period.kind}`,
+									`${fmt(result.netWorth.current)}, ${result.netWorth.change >= 0 ? "+" : "−"}${fmt(Math.abs(result.netWorth.change))} this ${result.period.kind === "custom" ? "period" : result.period.kind}`,
 								),
 							]),
 						),
@@ -905,7 +905,7 @@ export const InsightsPage = Html.component({
 						),
 					],
 				),
-				cardButton(h, { title: "Recurring", description: `${fmt(result.recurring.monthly)}/month · ${fmt(result.recurring.yearly)}/year`, sheet: "recurring" }, [
+				cardButton(h, { title: "Recurring", description: `${fmt(result.recurring.monthly)}/month, ${fmt(result.recurring.yearly)}/year`, sheet: "recurring" }, [
 					h.div.class("flex flex-col gap-1.5").children(
 						result.recurring.items.slice(0, 3).map((item) =>
 							h.div.key(item.id).class("flex items-center justify-between text-sm").children(

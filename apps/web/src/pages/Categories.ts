@@ -202,7 +202,7 @@ export const CategoriesPage = Html.component({
 				dialog: "form",
 				editingId: null,
 				formError: null,
-				form: { name: "", icon: "🏷️", color: nextPaletteColor(used), type: $.model.tab },
+				form: { name: "", icon: "tag", color: nextPaletteColor(used), type: $.model.tab },
 			})
 		},
 		OpenEdit: ($, { id }) => {

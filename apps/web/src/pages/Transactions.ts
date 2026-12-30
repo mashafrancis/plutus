@@ -772,7 +772,7 @@ export const TransactionsPage = Html.component({
 										: account?.name,
 								]
 									.filter(Boolean)
-									.join(" · "),
+									.join(", "),
 							),
 						),
 					h.span
@@ -951,7 +951,7 @@ export const TransactionsPage = Html.component({
 														h.span.class("w-full min-w-0 truncate").children(item.name),
 														h.span
 															.class("w-full min-w-0 truncate text-muted-foreground text-xs")
-															.children(`Due ${formatDate(item.nextRenewalDate)} · ${accountMap.get(item.accountId)?.name ?? ""}`),
+															.children(`Due ${formatDate(item.nextRenewalDate)}, ${accountMap.get(item.accountId)?.name ?? ""}`),
 													),
 												h.span
 													.class("shrink-0 text-muted-foreground font-mono tabular-nums")
@@ -1142,7 +1142,7 @@ export const TransactionsPage = Html.component({
 															.children(
 																...figureContent(
 																	h,
-																	`${categoryMap.get(suggestion.categoryId)?.name ?? ""} · ${formatCurrency(suggestion.amount, currency)}`,
+																	`${categoryMap.get(suggestion.categoryId)?.name ?? ""}, ${formatCurrency(suggestion.amount, currency)}`,
 																),
 															),
 													),

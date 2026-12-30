@@ -150,13 +150,13 @@ export const importContent = <M>(h: Html.H<M>, model: DataModel, toMessage: (mes
 						h.div
 							.class("rounded-lg border border-border p-3")
 							.children(
-								h.p.class("text-muted-foreground text-xs").children(`Income · ${plural(income.length, "row")}`),
+								h.p.class("text-muted-foreground text-xs").children(`Income, ${plural(income.length, "row")}`),
 								h.p.class("text-kpi text-success").children(formatCurrency(sum(income), currency)),
 							),
 						h.div
 							.class("rounded-lg border border-border p-3")
 							.children(
-								h.p.class("text-muted-foreground text-xs").children(`Expenses · ${plural(expenses.length, "row")}`),
+								h.p.class("text-muted-foreground text-xs").children(`Expenses, ${plural(expenses.length, "row")}`),
 								h.p.class("text-kpi text-destructive").children(formatCurrency(sum(expenses), currency)),
 							),
 					),
@@ -281,7 +281,7 @@ export const importContent = <M>(h: Html.H<M>, model: DataModel, toMessage: (mes
 											h.p.class("truncate text-sm").attrs({ title: group.note }).children(group.note),
 											h.p
 												.class("text-muted-foreground text-xs")
-												.children(...figureContent(h, `${plural(group.count, "row")} · ${formatCurrency(group.total, currency)}`)),
+												.children(...figureContent(h, `${plural(group.count, "row")}, ${formatCurrency(group.total, currency)}`)),
 										),
 									Input(h, {
 										name: `group-category-${group.key}`,
@@ -322,7 +322,7 @@ export const importContent = <M>(h: Html.H<M>, model: DataModel, toMessage: (mes
 												key: `subscription-${index}`,
 												checked: subscription.include,
 												label: subscription.name,
-												description: `${formatCurrency(subscription.amount, currency)} · ${plural(subscription.rowIndexes.length, "charge")}`,
+												description: `${formatCurrency(subscription.amount, currency)}, ${plural(subscription.rowIndexes.length, "charge")}`,
 												onToggle: (checked) => toMessage(DataMessage.SubscriptionToggled({ index, checked })),
 											}),
 											h.div.class("w-32 shrink-0").children(

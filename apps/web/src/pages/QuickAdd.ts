@@ -305,7 +305,7 @@ export const QuickAddPage = Html.component({
 												),
 											]),
 											CardDescription(h, {}, [
-												`${template.type === "income" ? "Income" : "Expense"} · ${category?.name ?? "Category"} · ${account?.name ?? "Account"}`,
+												`${template.type === "income" ? "Income" : "Expense"}, ${category?.name ?? "Category"}, ${account?.name ?? "Account"}`,
 											]),
 										),
 										MenuView(h, {

@@ -419,7 +419,7 @@ export const DashboardPage = Html.component({
     const priorPeriodCaption = (percent: number | null | undefined, range: number) =>
       percent === null || percent === undefined
         ? `Last ${range} days`
-        : `Last ${range} days · ${percent >= 0 ? "+" : ""}${percent.toFixed(1)}% vs previous ${range} days`;
+        : `Last ${range} days, ${percent >= 0 ? "+" : ""}${percent.toFixed(1)}% vs previous ${range} days`;
     const spending = charts.spendingByCategory;
     const spendingTotal = spending.reduce((sum, item) => sum + item.amount, 0);
 
@@ -930,7 +930,7 @@ export const DashboardPage = Html.component({
             title: "Total Balance",
             icon: Icon(h, { name: "wallet", className: "text-muted-foreground" }),
             value: formatCurrency(summary.netWorth, currency),
-            caption: `Across ${summary.accountsCount} accounts · ${summary.netWorthChangePercent >= 0 ? "+" : ""}${summary.netWorthChangePercent.toFixed(1)}% vs previous ${days} days`,
+            caption: `Across ${summary.accountsCount} accounts, ${summary.netWorthChangePercent >= 0 ? "+" : ""}${summary.netWorthChangePercent.toFixed(1)}% vs previous ${days} days`,
           }),
           StatCard(h, {
             title: "Income",

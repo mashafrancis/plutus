@@ -135,7 +135,7 @@ const suggestionDetail = (suggestion: Suggestion): string | undefined => {
 	if (suggestion._tag === "Previous") return "Saved before"
 	const { plan } = suggestion
 	const price = formatCurrency(plan.amount, plan.currency)
-	return plan.frequency === "once" ? `${price} · one-time` : `${price} / ${plan.frequency}`
+	return plan.frequency === "once" ? `${price}, one-time` : `${price} / ${plan.frequency}`
 }
 
 const Load = Command.make("LoadSubscriptions", {}, () =>
@@ -407,7 +407,7 @@ export const SubscriptionsPage = Html.component({
 																	...figureContent(
 																		h,
 																		subscription.frequency === "once"
-																			? `${formatCurrency(subscription.amount, subscription.currency)} · one-time`
+																			? `${formatCurrency(subscription.amount, subscription.currency)}, one-time`
 																			: `${formatCurrency(subscription.amount, subscription.currency)} / ${
 																					(subscription.intervalCount ?? 1) > 1
 																						? `every ${subscription.intervalCount} ${
