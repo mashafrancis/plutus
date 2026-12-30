@@ -82,7 +82,7 @@ export const TabsView = <M>(h: Html.H<M>, options: TabsViewOptions<M>) =>
 								element: h.button
 									.key(tab.value)
 									.class(
-										"relative inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-2 py-0.5 text-foreground/60 text-sm transition-all hover:text-foreground focus-visible:border-ring focus-visible:outline-1 focus-visible:outline-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 data-active:bg-background data-active:text-foreground lg:h-[calc(100%-1px)] lg:min-h-0 data-active:shadow-sm dark:text-muted-foreground dark:hover:text-foreground dark:data-active:border-border dark:data-active:bg-input/30 dark:data-active:text-foreground",
+										"relative inline-flex min-h-11 min-w-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-2 py-0.5 text-foreground/60 text-sm transition-all hover:text-foreground focus-visible:border-ring focus-visible:outline-1 focus-visible:outline-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 data-active:bg-background data-active:text-foreground lg:h-[calc(100%-1px)] lg:min-h-0 lg:min-w-0 data-active:shadow-sm dark:text-muted-foreground dark:hover:text-foreground dark:data-active:border-border dark:data-active:bg-input/30 dark:data-active:text-foreground",
 									),
 								value: tab.value,
 							})

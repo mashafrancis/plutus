@@ -209,7 +209,7 @@ export const AccountsPage = Html.component({
 			Card(h, { className: account.isArchived ? "opacity-60" : undefined }, [
 				CardHeader(h, { className: "flex flex-row items-center justify-between pb-2" }, [
 					h.a
-						.attrs({ href: href.account(account.id), class: "flex items-center gap-3 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50" })
+						.attrs({ href: href.account(account.id), class: "flex min-h-11 items-center gap-3 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50" })
 						.children(
 							h.div
 								.class("flex h-10 w-10 items-center justify-center rounded-full bg-primary/10")
@@ -237,7 +237,6 @@ export const AccountsPage = Html.component({
 				]),
 				CardContent(h, {}, [
 					h.div.class("text-kpi").children(formatCurrency(account.balance, account.currency)),
-					h.p.class("text-muted-foreground text-xs").children(account.currency),
 				]),
 			]).key(account.id)
 
@@ -246,14 +245,12 @@ export const AccountsPage = Html.component({
 		return Page(h, [
 			PageHeader(h, {
 				title: "Accounts",
-				description: "Manage your bank accounts, cards, and wallets",
 				action: addButton("Add Account"),
 			}),
 			StatCard(h, {
 				title: "Total Balance",
 				icon: Icon(h, { name: "bank", className: "text-muted-foreground" }),
 				value: formatCurrency(data.totalBalance, currency),
-				caption: `Across ${active.length} active accounts`,
 			}),
 			h.div.children(
 				SectionTitle(h, "Active Accounts"),
@@ -286,7 +283,6 @@ export const AccountsPage = Html.component({
 				key: "create-account",
 				open: model.dialogOpen,
 				title: "Add Account",
-				description: "Add a new financial account to track.",
 				onClose: Message.CloseDialog(),
 				content: h.form
 					.class("flex flex-col gap-4")

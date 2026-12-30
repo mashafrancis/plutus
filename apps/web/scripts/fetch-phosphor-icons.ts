@@ -49,7 +49,6 @@ const ICONS = [
   "spinner",
   "repeat",
   "download",
-  "note-pencil",
   "squares-four",
   "fork-knife",
   "shopping-cart",
