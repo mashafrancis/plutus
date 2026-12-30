@@ -1025,7 +1025,7 @@ export const InsightsPage = Html.component({
 				title: sheetTitle,
 				description: result.period.title,
 				onClose: Message.CloseSheet(),
-				className: "max-h-[85vh] overflow-y-auto",
+				className: "md:max-w-lg",
 				content: sheetContent,
 				footer:
 					model.sheet === "category"

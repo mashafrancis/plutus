@@ -294,6 +294,133 @@ const inspect = async (
     return issues;
   }, width);
 
+const DIALOGS: ReadonlyArray<{
+  readonly route: string;
+  readonly open: string;
+  readonly title: string;
+}> = [
+  { route: "/transactions", open: "Add Transaction", title: "Add Transaction" },
+  { route: "/accounts", open: "Add Account", title: "Add Account" },
+  { route: "/categories", open: "New category", title: "New category" },
+  { route: "/budgets", open: "New budget", title: "New budget" },
+  { route: "/goals", open: "Create Goal", title: "Create Goal" },
+  { route: "/subscriptions", open: "Add Subscription", title: "Add Subscription" },
+  { route: "/investments", open: "Add Investment", title: "Add Investment" },
+  { route: "/quick-add", open: "New template", title: "New template" },
+  { route: "/settings", open: "Import", title: "Import Transactions" },
+  { route: "/settings", open: "Export", title: "Export Transactions" },
+  { route: "/settings", open: "Erase all data", title: "Erase all data" },
+  { route: "/insights", open: "Open Spending by category details", title: "Spending by category" },
+];
+
+const inspectDialog = async (
+  page: Page,
+  width: number,
+): Promise<Array<{ kind: string; detail: string }>> =>
+  page.evaluate((viewportWidth) => {
+    const issues: Array<{ kind: string; detail: string }> = [];
+    const doc = document.documentElement;
+    if (doc.scrollWidth > doc.clientWidth + 1) {
+      issues.push({
+        kind: "dialog-horizontal-overflow",
+        detail: `document scrollWidth ${doc.scrollWidth} > clientWidth ${doc.clientWidth}`,
+      });
+    }
+    const popup = document.querySelector<HTMLElement>("[data-slot='dialog-popup']");
+    if (!popup) {
+      issues.push({ kind: "dialog-missing", detail: "dialog popup did not open" });
+      return issues;
+    }
+    if (popup.scrollWidth > popup.clientWidth + 1) {
+      issues.push({
+        kind: "dialog-horizontal-overflow",
+        detail: `sheet scrollWidth ${popup.scrollWidth} > clientWidth ${popup.clientWidth}`,
+      });
+    }
+    const body = popup.querySelector<HTMLElement>("[data-slot='dialog-body']");
+    if (body && body.scrollWidth > body.clientWidth + 1) {
+      issues.push({
+        kind: "dialog-horizontal-overflow",
+        detail: `body scrollWidth ${body.scrollWidth} > clientWidth ${body.clientWidth}`,
+      });
+    }
+    const rect = popup.getBoundingClientRect();
+    if (rect.top < -1 || rect.bottom > window.innerHeight + 1 || rect.left < -1 || rect.right > viewportWidth + 1) {
+      issues.push({
+        kind: "dialog-viewport",
+        detail: `sheet ${Math.round(rect.left)},${Math.round(rect.top)} ${Math.round(rect.width)}x${Math.round(rect.height)}`,
+      });
+    }
+    const footer =
+      popup.querySelector<HTMLElement>("[data-slot='dialog-footer']") ??
+      popup.querySelector<HTMLElement>(".sticky") ??
+      popup.querySelector<HTMLElement>("button[type='submit']");
+    if (footer) {
+      const footerRect = footer.getBoundingClientRect();
+      if (footerRect.height > 0 && (footerRect.bottom > window.innerHeight + 1 || footerRect.top < 0)) {
+        issues.push({
+          kind: "dialog-footer",
+          detail: `footer top ${Math.round(footerRect.top)} bottom ${Math.round(footerRect.bottom)}`,
+        });
+      }
+    }
+    if (viewportWidth <= 430) {
+      const targets = popup.querySelectorAll(
+        "a, button, input, select, textarea, [role='button']",
+      );
+      for (const el of Array.from(targets)) {
+        if (el.classList.contains("sr-only") || el.getAttribute("type") === "file") continue;
+        const style = getComputedStyle(el);
+        if (style.display === "none" || style.visibility === "hidden") continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.width < 1 || rect.height < 1) continue;
+        if (rect.width < 44 || rect.height < 44) {
+          const text = (el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 40);
+          issues.push({
+            kind: "dialog-touch-target",
+            detail: `${el.tagName.toLowerCase()} "${text}" ${Math.round(rect.width)}x${Math.round(rect.height)}`,
+          });
+        }
+      }
+    }
+    if (viewportWidth < 768) {
+      if (Math.abs(rect.width - viewportWidth) > 2) {
+        issues.push({
+          kind: "dialog-sheet",
+          detail: `sheet width ${Math.round(rect.width)} != viewport ${viewportWidth}`,
+        });
+      }
+      if (rect.bottom < window.innerHeight - 2) {
+        issues.push({
+          kind: "dialog-sheet",
+          detail: `sheet bottom ${Math.round(rect.bottom)} is not pinned to ${window.innerHeight}`,
+        });
+      }
+      if (!popup.querySelector("[data-slot='dialog-handle']")) {
+        issues.push({ kind: "dialog-sheet", detail: "missing drag handle" });
+      }
+    } else {
+      const centered = Math.abs(rect.left + rect.width / 2 - viewportWidth / 2) <= 8;
+      if (!centered || rect.width >= viewportWidth - 16) {
+        issues.push({
+          kind: "dialog-modal",
+          detail: `modal left ${Math.round(rect.left)} width ${Math.round(rect.width)}`,
+        });
+      }
+    }
+    return issues;
+  }, width);
+
+const openDialog = async (page: Page, label: string): Promise<void> => {
+  const byRole = page.getByRole("button", { name: label, exact: true });
+  if ((await byRole.count()) > 0) {
+    await byRole.first().click();
+  } else {
+    await page.getByRole("button", { name: label }).first().click();
+  }
+  await page.waitForSelector("[data-slot='dialog-popup']", { timeout: 5000 });
+};
+
 const slug = (value: string): string =>
   value.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "") || "root";
 
@@ -368,6 +495,192 @@ const run = async (): Promise<void> => {
           }
         }
       }
+    }
+
+    const dialogWidths = quick ? ([390, 1280] as const) : ([360, 390, 430, 768, 1280] as const);
+    for (const theme of THEMES) {
+      for (const width of dialogWidths) {
+        for (const dialog of DIALOGS) {
+          const page = await browser.newPage({ viewport: { width, height: 844 } });
+          await mockApi(page, true, false);
+          await page.addInitScript((nextTheme) => {
+            localStorage.setItem("plutus-theme", nextTheme);
+            sessionStorage.setItem("plutus-electric-unavailable", "1");
+          }, theme);
+          console.error(`audit dialog ${theme} ${width} ${dialog.route} ${dialog.open}`);
+          await page.goto(`${BASE}${dialog.route}`, { waitUntil: "domcontentloaded", timeout: 15000 });
+          await page.waitForFunction(
+            () => {
+              const text = document.body?.innerText ?? "";
+              const pulsing = document.querySelector("[class*='animate-pulse']");
+              return text.length > 0 && !text.includes("Loading") && pulsing === null;
+            },
+            undefined,
+            { timeout: 8000 },
+          );
+          await openDialog(page, dialog.open);
+          await page.waitForTimeout(250);
+          const found = await inspectDialog(page, width);
+          for (const issue of found) {
+            issues.push({
+              route: `${dialog.route} ${dialog.title}`,
+              state: "dialog",
+              width,
+              theme,
+              ...issue,
+            });
+          }
+          await page.close();
+        }
+      }
+    }
+
+    if (!quick) {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      await mockApi(page, true, false);
+      await page.addInitScript(() => {
+        localStorage.setItem("plutus-theme", "light");
+        sessionStorage.setItem("plutus-electric-unavailable", "1");
+      });
+      await page.goto(`${BASE}/transactions`, { waitUntil: "domcontentloaded", timeout: 15000 });
+      await page.waitForFunction(
+        () => (document.body?.innerText ?? "").includes("Add Transaction"),
+        undefined,
+        { timeout: 8000 },
+      );
+      const trigger = page.getByRole("button", { name: "Add Transaction", exact: true }).first();
+      await trigger.click();
+      await page.waitForSelector("[data-slot='dialog-popup']");
+      const locked = await page.evaluate(() => {
+        const root = document.documentElement;
+        const body = document.body;
+        return {
+          overflow: getComputedStyle(root).overflow + getComputedStyle(body).overflow,
+          scrollY: window.scrollY,
+        };
+      });
+      await page.mouse.wheel(0, 400);
+      const afterWheel = await page.evaluate(() => window.scrollY);
+      if (afterWheel !== locked.scrollY) {
+        issues.push({
+          route: "/transactions Add Transaction",
+          state: "dialog",
+          width: 390,
+          theme: "light",
+          kind: "dialog-scroll-lock",
+          detail: `page scrolled from ${locked.scrollY} to ${afterWheel}`,
+        });
+      }
+      await page.keyboard.press("Escape");
+      await page.waitForSelector("[data-slot='dialog-popup']", { state: "detached", timeout: 3000 }).catch(() => undefined);
+      const closedByEsc = (await page.locator("[data-slot='dialog-popup']").count()) === 0;
+      if (!closedByEsc) {
+        issues.push({
+          route: "/transactions Add Transaction",
+          state: "dialog",
+          width: 390,
+          theme: "light",
+          kind: "dialog-escape",
+          detail: "Escape did not close the sheet",
+        });
+      }
+      const focused = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? "");
+      if (!focused.includes("Add Transaction")) {
+        issues.push({
+          route: "/transactions Add Transaction",
+          state: "dialog",
+          width: 390,
+          theme: "light",
+          kind: "dialog-focus-return",
+          detail: `focus returned to "${focused}"`,
+        });
+      }
+      await trigger.click();
+      await page.waitForSelector("[data-slot='dialog-handle']");
+      const handle = page.locator("[data-slot='dialog-handle']");
+      const box = await handle.boundingBox();
+      if (!box) {
+        issues.push({
+          route: "/transactions Add Transaction",
+          state: "dialog",
+          width: 390,
+          theme: "light",
+          kind: "dialog-swipe",
+          detail: "handle has no box",
+        });
+      } else {
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 180, { steps: 8 });
+        await page.mouse.up();
+        await page.waitForTimeout(250);
+        if ((await page.locator("[data-slot='dialog-popup']").count()) > 0) {
+          issues.push({
+            route: "/transactions Add Transaction",
+            state: "dialog",
+            width: 390,
+            theme: "light",
+            kind: "dialog-swipe",
+            detail: "swipe down did not dismiss the sheet",
+          });
+        }
+      }
+      await page.close();
+
+      const touchPage = await browser.newPage({
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+      });
+      await mockApi(touchPage, true, false);
+      await touchPage.addInitScript(() => {
+        localStorage.setItem("plutus-theme", "light");
+        sessionStorage.setItem("plutus-electric-unavailable", "1");
+      });
+      await touchPage.goto(`${BASE}/transactions`, { waitUntil: "domcontentloaded", timeout: 15000 });
+      await touchPage.getByRole("button", { name: "Add Transaction", exact: true }).first().click();
+      await touchPage.waitForSelector("[data-slot='dialog-handle']");
+      await touchPage.waitForTimeout(250);
+      const touchHandle = await touchPage.locator("[data-slot='dialog-handle']").boundingBox();
+      if (!touchHandle) {
+        issues.push({
+          route: "/transactions Add Transaction",
+          state: "dialog",
+          width: 390,
+          theme: "light",
+          kind: "dialog-swipe",
+          detail: "touch handle has no box",
+        });
+      } else {
+        const session = await touchPage.context().newCDPSession(touchPage);
+        const x = touchHandle.x + touchHandle.width / 2;
+        const y = touchHandle.y + touchHandle.height / 2;
+        await session.send("Input.dispatchTouchEvent", {
+          type: "touchStart",
+          touchPoints: [{ x, y }],
+        });
+        for (let step = 1; step <= 8; step++) {
+          await session.send("Input.dispatchTouchEvent", {
+            type: "touchMove",
+            touchPoints: [{ x, y: y + (180 * step) / 8 }],
+          });
+        }
+        await session.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
+        await touchPage.waitForTimeout(250);
+        if ((await touchPage.locator("[data-slot='dialog-popup']").count()) > 0) {
+          issues.push({
+            route: "/transactions Add Transaction",
+            state: "dialog",
+            width: 390,
+            theme: "light",
+            kind: "dialog-swipe",
+            detail: "touch swipe down did not dismiss the sheet",
+          });
+        }
+      }
+      await touchPage.close();
     }
   } finally {
     await browser?.close();

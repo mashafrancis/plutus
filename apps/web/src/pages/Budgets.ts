@@ -712,7 +712,7 @@ export const BudgetsPage = Html.component({
 				open: model.dialog === "detail" && detail !== undefined,
 				title: detail ? budgetName(detail) : "Budget",
 				onClose: Message.CloseDialog(),
-				className: "max-h-[85vh] overflow-y-auto",
+				className: "md:max-w-lg",
 				content: detailContent,
 				footer: detail
 					? [

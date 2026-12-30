@@ -383,14 +383,14 @@ export const importFooter = <M>(h: Html.H<M>, model: DataModel, toMessage: (mess
 						href: "/sample-import.csv",
 						download: "sample-import.csv",
 						class:
-							"inline-flex h-8 items-center justify-center rounded-lg bg-muted px-3 font-medium text-sm hover:bg-muted/80",
+							"inline-flex h-11 items-center justify-center rounded-lg bg-muted px-3 font-medium text-sm hover:bg-muted/80 lg:h-8",
 					})
 					.children("Get a Sample File"),
 				h.label
 					.attrs({
 						for: FILE_INPUT_ID,
 						class:
-							"inline-flex h-8 cursor-pointer items-center justify-center rounded-lg bg-primary px-3 font-medium text-primary-foreground text-sm hover:bg-primary/80",
+							"inline-flex h-11 cursor-pointer items-center justify-center rounded-lg bg-primary px-3 font-medium text-primary-foreground text-sm hover:bg-primary/80 lg:h-8",
 					})
 					.children("Choose CSV or PDF File"),
 				h.input

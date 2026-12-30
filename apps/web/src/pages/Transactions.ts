@@ -993,9 +993,8 @@ export const TransactionsPage = Html.component({
 				open: model.dialog !== "none",
 				title: model.dialog === "edit" ? "Edit Transaction" : "Add Transaction",
 				onClose: Message.CloseDialog(),
-				className: "max-h-[90vh] overflow-y-auto",
 				content: h.form
-					.class("flex flex-col gap-4")
+					.class("flex min-w-0 flex-col gap-4")
 					.on("submit", Message.Submit())
 					.children(
 						h.div

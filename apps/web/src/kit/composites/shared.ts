@@ -169,4 +169,4 @@ export const DialogFooterButtons = <M>(
 ]
 
 export const dialogFooterClass =
-	"-mx-4 -mb-4 flex flex-col-reverse gap-2 border-t bg-muted/50 p-4 md:flex-row md:justify-end md:rounded-b-xl"
+	"sticky bottom-0 z-10 -mx-4 mt-4 flex shrink-0 flex-col-reverse gap-2 border-t bg-background px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:flex-row md:justify-end md:rounded-b-xl md:pb-4"
