@@ -163,7 +163,13 @@ export const AccountDetailPage = Html.component({
 						account.isArchived ? Badge(h, { variant: "secondary" }, ["Archived"]) : null,
 						h.div
 							.class("flex h-10 w-10 items-center justify-center rounded-full bg-primary/10")
-							.children(Icon(h, { name: accountTypeIcon(account.type), className: "size-5 text-primary" })),
+							.children(
+								Icon(h, {
+									name: accountTypeIcon(account.type),
+									className: "size-5 text-primary",
+									label: account.type,
+								}),
+							),
 					),
 			}),
 			h.div
