@@ -35,14 +35,16 @@ export const DialogView = <M>(h: Html.H<M>, options: DialogViewOptions<M>) =>
 				),
 				dialog
 					.viewport(
-						h.div.class("fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4"),
+						h.div.class(
+							"fixed inset-0 z-50 flex items-end justify-center overflow-y-auto p-0 md:items-center md:p-4",
+						),
 					)
 					.children(
 						dialog
 							.popup(
 								h.div.class(
 									cn(
-										"relative grid w-full max-w-[calc(100%-2rem)] gap-4 rounded-xl border border-border bg-background p-4 text-sm outline-none duration-100 sm:max-w-sm data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95",
+										"relative grid max-h-[90svh] w-full gap-4 overflow-y-auto rounded-t-xl border border-border bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-sm outline-none duration-100 md:max-w-sm md:rounded-xl md:pb-4 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95",
 										options.className,
 									),
 								),

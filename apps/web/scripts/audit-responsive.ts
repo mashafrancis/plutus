@@ -197,7 +197,7 @@ const inspect = async (
 
     const skipBorder = (el: Element): boolean => {
       const tag = el.tagName.toLowerCase();
-      return (
+      if (
         tag === "input" ||
         tag === "textarea" ||
         tag === "select" ||
@@ -209,7 +209,9 @@ const inspect = async (
         tag === "svg" ||
         tag === "img" ||
         el.getAttribute("data-slot") === "button"
-      );
+      )
+        return true;
+      return el.closest("button, input, textarea, select") !== null;
     };
 
     const hasBorder = (el: Element): boolean => {
@@ -244,17 +246,38 @@ const inspect = async (
       const position = getComputedStyle(el).position;
       return position === "fixed" || position === "sticky";
     });
+    const clippedRect = (el: Element): DOMRect => {
+      let rect = el.getBoundingClientRect();
+      let parent = el.parentElement;
+      while (parent) {
+        const style = getComputedStyle(parent);
+        const clips = [style.overflowX, style.overflowY].some(
+          (value) => value === "auto" || value === "scroll" || value === "hidden" || value === "clip",
+        );
+        if (clips) {
+          const pr = parent.getBoundingClientRect();
+          const left = Math.max(rect.left, pr.left);
+          const top = Math.max(rect.top, pr.top);
+          const right = Math.min(rect.right, pr.right);
+          const bottom = Math.min(rect.bottom, pr.bottom);
+          rect = new DOMRect(left, top, Math.max(0, right - left), Math.max(0, bottom - top));
+        }
+        parent = parent.parentElement;
+      }
+      return rect;
+    };
+
     for (let i = 0; i < layered.length; i++) {
       const a = layered[i];
       if (!a) continue;
-      const ar = a.getBoundingClientRect();
-      if (!intersectsViewport(ar)) continue;
+      const ar = clippedRect(a);
+      if (!intersectsViewport(ar) || ar.width === 0 || ar.height === 0) continue;
       for (let j = i + 1; j < layered.length; j++) {
         const b = layered[j];
         if (!b) continue;
         if (a.contains(b) || b.contains(a)) continue;
-        const br = b.getBoundingClientRect();
-        if (!intersectsViewport(br)) continue;
+        const br = clippedRect(b);
+        if (!intersectsViewport(br) || br.width === 0 || br.height === 0) continue;
         const overlap = !(
           ar.right <= br.left ||
           ar.left >= br.right ||

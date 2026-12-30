@@ -197,9 +197,13 @@ const navLinks: ReadonlyArray<{ tag: RouteTag; href: string; label: string; icon
 
 const linkClass = (active: boolean) =>
 	cn(
-		"flex min-h-10 items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+		"flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
 		active ? "bg-primary/10 font-medium text-primary" : "text-sidebar-foreground/70",
 	)
+
+const tabLinks = navLinks.filter((link) =>
+	link.tag === "Dashboard" || link.tag === "Transactions" || link.tag === "Insights" || link.tag === "Budgets",
+)
 
 const isActive = (route: AppRoute, tag: RouteTag): boolean =>
 	route._tag === tag || (tag === "Accounts" && route._tag === "AccountDetail")
@@ -560,20 +564,11 @@ const AppComponent = Html.component({
 					? [
 							h.div
 								.class(
-									"fixed top-0 right-0 left-0 z-50 flex h-14 items-center border-b bg-sidebar px-4 lg:hidden",
+									"fixed top-0 right-0 left-0 z-40 flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center border-b bg-sidebar px-4 pt-[env(safe-area-inset-top)] lg:hidden",
 								)
 								.children(
-									Button(h, {
-										variant: "ghost",
-										size: "icon",
-										className: "mr-2",
-										label: "Open navigation menu",
-									}, [Icon(h, { name: "list", weight: "bold" })]).on(
-										"click",
-										Message.MobileChanged({ open: true }),
-									),
 									h.a
-										.attrs({ href: href.home, class: "flex items-center gap-2" })
+										.attrs({ href: href.home, class: "flex min-h-11 items-center gap-2" })
 										.children(
 											Logo(h),
 											h.span.class("text-sm font-medium").children("Plutus"),
@@ -687,11 +682,46 @@ const AppComponent = Html.component({
 											),
 										),
 								),
-							h.div.class("h-14 lg:hidden"),
+							h.div.class("h-[calc(3.5rem+env(safe-area-inset-top))] lg:hidden"),
+							h.nav
+								.attrs({
+									class:
+										"fixed right-0 bottom-0 left-0 z-40 grid grid-cols-5 border-t bg-sidebar pb-[env(safe-area-inset-bottom)] lg:hidden",
+									"aria-label": "Primary",
+								})
+								.children(
+									tabLinks.map((link) =>
+										h.a
+											.key(link.tag)
+											.attrs({
+												href: link.href,
+												class: cn(
+													"flex min-h-14 flex-col items-center justify-center gap-0.5 text-caption",
+													isActive(route, link.tag) ? "text-primary" : "text-sidebar-foreground/70",
+												),
+												"aria-current": isActive(route, link.tag) ? "page" : undefined,
+											})
+											.children(Icon(h, { name: link.icon }), h.span.children(link.label)),
+									),
+									h.button
+										.attrs({
+											type: "button",
+											class:
+												"flex min-h-14 flex-col items-center justify-center gap-0.5 text-caption text-sidebar-foreground/70",
+											"aria-label": "More",
+										})
+										.children(Icon(h, { name: "list" }), h.span.children("More"))
+										.on("click", Message.MobileChanged({ open: true })),
+								),
 						]
 					: null,
 				h.main
-					.class("flex flex-1 flex-col overflow-hidden")
+					.class(
+						cn(
+							"flex flex-1 flex-col overflow-hidden",
+							signedIn ? "pb-[calc(3.5rem+1px+env(safe-area-inset-bottom))] lg:pb-0" : "",
+						),
+					)
 					.children(
 						signedIn
 							? h.header
@@ -702,8 +732,11 @@ const AppComponent = Html.component({
 										h.div
 											.class("flex flex-1 items-center gap-2")
 											.children(
+												h.p
+													.class("truncate text-sm font-medium lg:hidden")
+													.children(crumbs.at(-1)?.name ?? "Plutus"),
 												h.nav
-													.attrs({ "aria-label": "breadcrumb" })
+													.attrs({ "aria-label": "breadcrumb", class: "hidden lg:block" })
 													.children(
 														h.ol
 															.class(
@@ -719,7 +752,8 @@ const AppComponent = Html.component({
 																						.attrs({
 																							href: href.dashboard,
 																							"aria-label": "Go to dashboard",
-																							class: "transition-colors hover:text-foreground",
+																							class:
+																								"inline-flex min-h-11 min-w-11 items-center justify-center transition-colors hover:text-foreground",
 																						})
 																						.children(
 																							Icon(h, { name: "house", weight: "bold" }),
@@ -759,7 +793,8 @@ const AppComponent = Html.component({
 																				: h.a
 																						.attrs({
 																							href: crumb.path,
-																							class: "transition-colors hover:text-foreground",
+																							class:
+																								"inline-flex min-h-11 items-center transition-colors hover:text-foreground",
 																						})
 																						.children(crumb.name),
 																		),
@@ -816,7 +851,7 @@ const AppComponent = Html.component({
 																	? Button(h, {
 																			variant: "ghost",
 																			size: "sm",
-																			className: "h-7 gap-1",
+																			className: "gap-1 lg:h-7",
 																		}, [
 																			Icon(h, { name: "check-circle", weight: "fill" }),
 																			"Mark all read",
