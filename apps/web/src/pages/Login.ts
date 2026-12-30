@@ -42,7 +42,6 @@ export const LoginPage = <M>(h: Html.H<M>) =>
 							.attrs({ href: "/", class: "flex min-h-11 items-center gap-2 text-sm font-medium" })
 							.children(Logo(h, { bowlClassName: "text-[#8F96D6] dark:text-[#3A4276]" }), h.span.children("Plutus")),
 					),
-					h.div,
 					h.div
 						.class("text-background/60 text-sm")
 						.children(`© ${new Date().getFullYear()} Plutus. All rights reserved.`),
