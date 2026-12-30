@@ -32,13 +32,14 @@ import { DialogView } from "../kit/primitives/Dialog"
 import { EmptyState, Page, PageHeader } from "../kit/primitives/EmptyState"
 import { Input } from "../kit/primitives/Input"
 import { ErrorState, PageSkeleton } from "../kit/composites/shared"
-import { addDays, shiftPeriod } from "@plutus/db/period"
+import { addDays, isDateOnly, shiftPeriod } from "@plutus/db/period"
 import { attempt, loading, loadStream, valueOf, type Loaded } from "./data"
 
 interface InsightsData {
 	readonly insights: Insights
 	readonly accounts: ReadonlyArray<Account>
 	readonly cashflow: ReadonlyArray<{ label: string; income: number; spent: number }>
+	readonly accountId: string
 }
 
 type View = "expense" | "income" | "transfer"
@@ -78,24 +79,54 @@ const localToday = (): string => {
 	return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
 }
 
-const insightsFromSearch = () => {
-	const params = new URLSearchParams(window.location.search)
-	const kindParam = kinds.find((item) => item.value === params.get("kind"))?.value
+export const readInsightsSearch = (search: string, today: string) => {
+	const params = new URLSearchParams(search)
+	const kindParam = params.get("kind")
 	const kind: Model["kind"] =
 		kindParam === "week" || kindParam === "quarter" || kindParam === "year" || kindParam === "custom"
 			? kindParam
 			: "month"
 	const viewParam = params.get("view")
 	const view: View = viewParam === "income" || viewParam === "transfer" ? viewParam : "expense"
-	const today = localToday()
+	const anchor = params.get("anchor")
+	const start = params.get("start")
+	const end = params.get("end")
 	return {
 		kind,
-		anchor: params.get("anchor") || today,
-		customStart: params.get("start") || addDays(today, -13),
-		customEnd: params.get("end") || today,
+		anchor: anchor && isDateOnly(anchor) ? anchor : today,
+		customStart: start && isDateOnly(start) ? start : addDays(today, -13),
+		customEnd: end && isDateOnly(end) ? end : today,
 		accountId: params.get("account") ?? "",
 		view,
 	}
+}
+
+export const insightsSearchQuery = (
+	model: {
+		readonly kind: string
+		readonly anchor: string
+		readonly customStart: string
+		readonly customEnd: string
+		readonly accountId: string
+		readonly view: string
+	},
+	today: string,
+) => {
+	const params = new URLSearchParams()
+	if (model.kind !== "month") params.set("kind", model.kind)
+	if (model.kind !== "custom" && model.anchor !== today) params.set("anchor", model.anchor)
+	if (model.kind === "custom") {
+		params.set("start", model.customStart)
+		params.set("end", model.customEnd)
+	}
+	if (model.accountId) params.set("account", model.accountId)
+	if (model.view !== "expense") params.set("view", model.view)
+	return params.toString()
+}
+
+const insightsFromSearch = () => {
+	if (typeof window === "undefined") return readInsightsSearch("", localToday())
+	return readInsightsSearch(window.location.search, localToday())
 }
 
 const writeInsightsSearch = (model: {
@@ -106,20 +137,42 @@ const writeInsightsSearch = (model: {
 	readonly accountId: string
 	readonly view: string
 }) => {
-	const params = new URLSearchParams()
-	if (model.kind !== "month") params.set("kind", model.kind)
-	if (model.kind !== "custom" && model.anchor !== localToday()) params.set("anchor", model.anchor)
-	if (model.kind === "custom") {
-		params.set("start", model.customStart)
-		params.set("end", model.customEnd)
-	}
-	if (model.accountId) params.set("account", model.accountId)
-	if (model.view !== "expense") params.set("view", model.view)
-	const query = params.toString()
+	if (typeof window === "undefined") return
+	const query = insightsSearchQuery(model, localToday())
 	const next = query ? `/insights?${query}` : "/insights"
 	if (`${window.location.pathname}${window.location.search}` !== next) {
 		window.history.replaceState(window.history.state, "", next)
 	}
+}
+
+const loadInsightsData = async (args: {
+	readonly kind: string
+	readonly anchor: string
+	readonly customStart: string
+	readonly customEnd: string
+	readonly accountId: string
+	readonly view: string
+}): Promise<InsightsData> => {
+	const kind = args.kind as PeriodKind
+	const custom = kind === "custom"
+	const accountResult = await accounts.list()
+	const accountId = accountResult.accounts.some((account) => account.id === args.accountId) ? args.accountId : ""
+	const [result, cashflow] = await Promise.all([
+		insights.get({
+			kind,
+			anchor: custom ? args.customStart : args.anchor || undefined,
+			end: custom ? args.customEnd : undefined,
+			accountId: accountId || undefined,
+			view: args.view as View,
+		}),
+		insights.cashflow({
+			kind: custom || kind === "day" ? "month" : kind,
+			anchor: custom ? args.customEnd : args.anchor || undefined,
+			accountId: accountId || undefined,
+			periods: 12,
+		}),
+	])
+	return { insights: result.insights, accounts: accountResult.accounts, cashflow: cashflow.cashflow.points, accountId }
 }
 
 const Load = Command.make(
@@ -135,27 +188,7 @@ const Load = Command.make(
 		},
 	},
 	(args) =>
-		attempt(async (): Promise<InsightsData> => {
-			const kind = args.kind as PeriodKind
-			const custom = kind === "custom"
-			const [result, accountResult, cashflow] = await Promise.all([
-				insights.get({
-					kind,
-					anchor: custom ? args.customStart : args.anchor || undefined,
-					end: custom ? args.customEnd : undefined,
-					accountId: args.accountId || undefined,
-					view: args.view as View,
-				}),
-				accounts.list(),
-				insights.cashflow({
-					kind: custom || kind === "day" ? "month" : kind,
-					anchor: custom ? args.customEnd : args.anchor || undefined,
-					accountId: args.accountId || undefined,
-					periods: 12,
-				}),
-			])
-			return { insights: result.insights, accounts: accountResult.accounts, cashflow: cashflow.cashflow.points }
-		}).pipe(Effect.map((result) => Message.Loaded({ result }))),
+		attempt(() => loadInsightsData(args)).pipe(Effect.map((result) => Message.Loaded({ result }))),
 )
 
 const loadArgs = (model: Model) => ({
@@ -288,11 +321,18 @@ export const InsightsPage = Html.component({
 		}
 	},
 	update: {
-		Loaded: ($, { result }) => $.evolve({ data: result as Loaded<InsightsData> }),
+		Loaded: ($, { result }) => {
+			const data = valueOf(result as Loaded<InsightsData>)
+			const accountId = data ? data.accountId : $.model.accountId
+			writeInsightsSearch({ ...$.model, accountId })
+			return $.evolve({ data: result as Loaded<InsightsData>, accountId })
+		},
 		Retry: ($) => $.evolve({ data: loading<InsightsData>() }).run(Load.make(loadArgs($.model))),
 		KindChanged: ($, { kind }) => {
 			const next = kinds.find((item) => item.value === kind)?.value ?? "month"
-			return $.evolve({ kind: next as Model["kind"], anchor: localToday(), sheet: "none" }).run(
+			const model = { ...$.model, kind: next as Model["kind"], anchor: localToday(), sheet: "none" as const }
+			writeInsightsSearch(model)
+			return $.evolve({ kind: model.kind, anchor: model.anchor, sheet: "none" }).run(
 				Load.make({ ...loadArgs($.model), kind: next, anchor: localToday() }),
 			)
 		},
@@ -302,6 +342,7 @@ export const InsightsPage = Html.component({
 				const length = Math.max(1, Math.round((Date.parse($.model.customEnd) - Date.parse($.model.customStart)) / 86_400_000) + 1)
 				const customStart = addDays($.model.customStart, length * direction)
 				const customEnd = addDays($.model.customEnd, length * direction)
+				writeInsightsSearch({ ...$.model, customStart, customEnd })
 				return $.evolve({ customStart, customEnd }).run(Load.make({ ...loadArgs($.model), customStart, customEnd }))
 			}
 			// The day before the period starts is inside the previous period, and
@@ -316,17 +357,22 @@ export const InsightsPage = Html.component({
 						direction < 0 ? -1 : 1,
 					).start
 			if (anchor > localToday() && direction > 0) return $.model
+			writeInsightsSearch({ ...$.model, anchor })
 			return $.evolve({ anchor }).run(Load.make({ ...loadArgs($.model), anchor }))
 		},
-		AccountChanged: ($, { value }) =>
-			$.evolve({ accountId: value }).run(Load.make({ ...loadArgs($.model), accountId: value })),
+		AccountChanged: ($, { value }) => {
+			writeInsightsSearch({ ...$.model, accountId: value })
+			return $.evolve({ accountId: value }).run(Load.make({ ...loadArgs($.model), accountId: value }))
+		},
 		ViewChanged: ($, { view }) => {
 			const next: View = view === "income" || view === "transfer" ? view : "expense"
+			writeInsightsSearch({ ...$.model, view: next })
 			return $.evolve({ view: next }).run(Load.make({ ...loadArgs($.model), view: next }))
 		},
 		CustomChanged: ($, { name, value }) => {
 			const next = name === "customStart" ? { customStart: value } : { customEnd: value }
 			const merged = { ...loadArgs($.model), ...next }
+			writeInsightsSearch({ ...$.model, ...next })
 			if (!merged.customStart || !merged.customEnd) return $.evolve(next)
 			return $.evolve(next).run(Load.make(merged))
 		},
@@ -353,37 +399,12 @@ export const InsightsPage = Html.component({
 			"insights-data",
 			[model.kind, model.anchor, model.customStart, model.customEnd, model.accountId, model.view].join("|"),
 			() => loadStream(
-				async () => {
-					const args = loadArgs(model)
-					const custom = args.kind === "custom"
-					const [result, accountResult, cashflow] = await Promise.all([
-						insights.get({
-							kind: args.kind,
-							anchor: custom ? args.customStart : args.anchor || undefined,
-							end: custom ? args.customEnd : undefined,
-							accountId: args.accountId || undefined,
-							view: args.view,
-						}),
-						accounts.list(),
-						insights.cashflow({
-							kind: custom ? "month" : args.kind,
-							anchor: custom ? args.customEnd : args.anchor || undefined,
-							accountId: args.accountId || undefined,
-							periods: 12,
-						}),
-					])
-					return {
-						insights: result.insights,
-						accounts: accountResult.accounts,
-						cashflow: cashflow.cashflow.points,
-					} satisfies InsightsData
-				},
+				() => loadInsightsData(loadArgs(model)),
 				["transactions", "accounts", "categories", "subscriptions", "goals", "user_settings"],
 			).pipe(Stream.map((result) => Message.Loaded({ result }))),
 		),
 	],
 	view: (h, model) => {
-		writeInsightsSearch(model)
 		const data = valueOf(model.data as Loaded<InsightsData>)
 		if (!data) {
 			if (AsyncResult.isFailure(model.data)) {
