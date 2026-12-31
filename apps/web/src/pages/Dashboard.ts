@@ -105,25 +105,31 @@ const Message = UiSchema.TaggedEnum({
 type Message = typeof Message.Type;
 
 const loadData = async (): Promise<DashboardData> => {
-  const settingsResult = await user.settings();
-  const days = settingsResult.settings.dashboardDateRange || 30;
+  const guessedDays = 30;
   const [
-    summaryResult,
-    chartsResult,
+    settingsResult,
+    summaryGuess,
+    chartsGuess,
     recentResult,
     accountResult,
     categoryResult,
     transactionResult,
     templateResult,
   ] = await Promise.all([
-    dashboard.summary(days),
-    dashboard.charts(days),
+    user.settings(),
+    dashboard.summary(guessedDays),
+    dashboard.charts(guessedDays),
     dashboard.recentTransactions(10),
     accounts.list(),
     categories.list(),
     transactions.list({ limit: 500 }),
     quickAdd.list().catch(() => ({ templates: [] as QuickAddTemplate[] })),
   ]);
+  const days = settingsResult.settings.dashboardDateRange || 30;
+  const [summaryResult, chartsResult] =
+    days === guessedDays
+      ? [summaryGuess, chartsGuess]
+      : await Promise.all([dashboard.summary(days), dashboard.charts(days)]);
   return {
     summary: summaryResult.summary,
     charts: chartsResult.charts,

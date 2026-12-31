@@ -45,7 +45,7 @@ import {
 } from "../platform/theme"
 import { AppRoute, href, isAuthRequired, routeTitle, type RouteTag } from "../route"
 import { SHORTCUT_EVENT, SHORTCUT_STORAGE } from "../platform/shortcuts"
-import { loadStream, valueOf, type Loaded } from "../pages/data"
+import { loadStream, PAGE_READY_EVENT, valueOf, type Loaded } from "../pages/data"
 import { AsyncResult } from "effect/reactivity"
 
 interface ShellData {
@@ -72,6 +72,9 @@ const Model = Schema.Struct({
 	theme: Schema.Literals(["light", "dark", "system"]),
 	shell: AsyncResult.Schema({ success: Schema.Unknown, error: Schema.String }),
 	preferencesKey: Schema.String,
+	shownRoute: Schema.Unknown,
+	navPending: Schema.Boolean,
+	progressVisible: Schema.Boolean,
 })
 type Model = typeof Model.Type
 
@@ -94,11 +97,15 @@ const Message = UiSchema.TaggedEnum({
 	DeleteNotification: { id: Schema.String },
 	PreferencesLoaded: { key: Schema.String },
 	ShortcutNewExpense: {},
+	PageReady: {},
+	ProgressShown: {},
 })
 type Message = typeof Message.Type
 
 const routeOf = (model: Model): AppRoute => model.route as AppRoute
 
+const routeKey = (route: AppRoute): string =>
+	route._tag === "AccountDetail" ? `AccountDetail:${route.params.accountId}` : route._tag
 
 const LoadSession = Command.make("LoadSession", {}, () =>
 	Effect.promise(async () => Message.SessionResolved({ user: await fetchCurrentUser() })),
@@ -112,27 +119,6 @@ const SignOut = Command.make("SignOut", {}, () =>
 )
 
 const navigate = (route: AppRoute) => Command.asNoop(Router.replace(AppRoute, route))
-
-const LoadShell = Command.make("LoadShell", {}, () =>
-	Effect.promise(async (): Promise<Message> => {
-		try {
-			const [notificationResult, activityResult] = await Promise.all([
-				notifications.list(false, 50),
-				activities.list(20),
-			])
-			return Message.ShellLoaded({
-				result: AsyncResult.success<ShellData, string>({
-					notifications: notificationResult.notifications,
-					activities: activityResult.activities,
-				}),
-			})
-		} catch {
-			return Message.ShellLoaded({
-				result: AsyncResult.success<ShellData, string>({ notifications: [], activities: [] }),
-			})
-		}
-	}),
-)
 
 const loadShell = async (): Promise<ShellData> => {
 	const [notificationResult, activityResult] = await Promise.all([
@@ -284,41 +270,38 @@ const AppComponent = Html.component({
 	message: Message,
 	children: ({ model }) => {
 		const route = (model as Model).route as AppRoute
+		const shown = ((model as Model).shownRoute as AppRoute | undefined) ?? route
 		const signedIn = (model as Model).session === "signed-in"
+		const wants = (tag: AppRoute["_tag"]) =>
+			signedIn && (route._tag === tag || shown._tag === tag)
+		const detailId =
+			route._tag === "AccountDetail"
+				? route.params.accountId
+				: shown._tag === "AccountDetail"
+					? shown.params.accountId
+					: ""
 		return {
-			dashboard: route._tag === "Dashboard" && signedIn ? Component.child(DashboardPage, { key: "dashboard" }) : null,
-			accounts: route._tag === "Accounts" && signedIn ? Component.child(AccountsPage, { key: "accounts" }) : null,
-			accountDetail:
-				route._tag === "AccountDetail" && signedIn
-					? Component.child(AccountDetailPage, {
-							key: `account-${route.params.accountId}`,
-							props: { accountId: route.params.accountId },
-						})
-					: null,
-			transactions:
-				route._tag === "Transactions" && signedIn
-					? Component.child(TransactionsPage, { key: "transactions" })
-					: null,
-			insights:
-				route._tag === "Insights" && signedIn ? Component.child(InsightsPage, { key: "insights" }) : null,
-			budgets:
-				route._tag === "Budgets" && signedIn ? Component.child(BudgetsPage, { key: "budgets" }) : null,
-			categories:
-				route._tag === "Categories" && signedIn ? Component.child(CategoriesPage, { key: "categories" }) : null,
-			quickAdd:
-				route._tag === "QuickAdd" && signedIn
-					? Component.child(QuickAddPage, { key: `quick-add-${(model as Model).preferencesKey}` })
-					: null,
-			subscriptions:
-				route._tag === "Subscriptions" && signedIn
-					? Component.child(SubscriptionsPage, { key: "subscriptions" })
-					: null,
-			investments:
-				route._tag === "Investments" && signedIn
-					? Component.child(InvestmentsPage, { key: "investments" })
-					: null,
-			goals: route._tag === "Goals" && signedIn ? Component.child(GoalsPage, { key: "goals" }) : null,
-			settings: route._tag === "Settings" && signedIn ? Component.child(SettingsPage, { key: "settings" }) : null,
+			dashboard: wants("Dashboard") ? Component.child(DashboardPage, { key: "dashboard" }) : null,
+			accounts: wants("Accounts") ? Component.child(AccountsPage, { key: "accounts" }) : null,
+			accountDetail: wants("AccountDetail")
+				? Component.child(AccountDetailPage, {
+						key: `account-${detailId}`,
+						props: { accountId: detailId },
+					})
+				: null,
+			transactions: wants("Transactions") ? Component.child(TransactionsPage, { key: "transactions" }) : null,
+			insights: wants("Insights") ? Component.child(InsightsPage, { key: "insights" }) : null,
+			budgets: wants("Budgets") ? Component.child(BudgetsPage, { key: "budgets" }) : null,
+			categories: wants("Categories") ? Component.child(CategoriesPage, { key: "categories" }) : null,
+			quickAdd: wants("QuickAdd")
+				? Component.child(QuickAddPage, { key: `quick-add-${(model as Model).preferencesKey}` })
+				: null,
+			subscriptions: wants("Subscriptions")
+				? Component.child(SubscriptionsPage, { key: "subscriptions" })
+				: null,
+			investments: wants("Investments") ? Component.child(InvestmentsPage, { key: "investments" }) : null,
+			goals: wants("Goals") ? Component.child(GoalsPage, { key: "goals" }) : null,
+			settings: wants("Settings") ? Component.child(SettingsPage, { key: "settings" }) : null,
 		}
 	},
 }).make({
@@ -335,17 +318,24 @@ const AppComponent = Html.component({
 			theme: readTheme(),
 			shell: AsyncResult.initial<ShellData, string>(true),
 			preferencesKey: "",
+			shownRoute: $.props.route,
+			navPending: false,
+			progressVisible: false,
 		}).run(LoadSession.make()),
 	update: {
 		Navigated: ($, { route }) => {
 			const next = route as AppRoute
 			const redirect = guard(next, $.model.session)
+			const resolved = redirect ?? next
+			const pending = $.model.session === "signed-in" && routeKey(resolved) !== routeKey($.model.shownRoute as AppRoute)
 			const updated = $.evolve({
-				route: redirect ?? next,
+				route: resolved,
 				mobileOpen: false,
 				notificationsOpen: false,
 				activityOpen: false,
 				userMenuOpen: false,
+				navPending: pending,
+				progressVisible: false,
 			})
 			return redirect ? updated.run(navigate(redirect)) : updated
 		},
@@ -358,7 +348,7 @@ const AppComponent = Html.component({
 				route: redirect ?? $.model.route,
 			})
 			if (redirect) return updated.run(navigate(redirect))
-			return user ? updated.run(LoadShell.make()) : updated
+			return updated
 		},
 		SignOut: ($) => $.evolve({ userMenuOpen: false }).run(SignOut.make()),
 		SignedOut: ($) =>
@@ -385,6 +375,13 @@ const AppComponent = Html.component({
 		DeleteNotification: ($, { id }) => $.run(NotificationAction.make({ action: "delete", id })),
 		PreferencesLoaded: ($, { key }) => $.evolve({ preferencesKey: key }),
 		ShortcutNewExpense: ($) => $.run(navigate(AppRoute.Transactions())),
+		PageReady: ($) =>
+			$.evolve({
+				shownRoute: $.model.route,
+				navPending: false,
+				progressVisible: false,
+			}),
+		ProgressShown: ($) => ($.model.navPending ? $.evolve({ progressVisible: true }) : $.model),
 	},
 	subscriptions: ({ model }) => {
 		const route = routeOf(model)
@@ -409,6 +406,33 @@ const AppComponent = Html.component({
 				),
 			),
 		]
+		list.push(
+			Subscription.make(
+				"page-ready",
+				Stream.callback<Message>((queue) =>
+					Effect.gen(function* () {
+						const onReady = () => Queue.offerUnsafe(queue, Message.PageReady())
+						window.addEventListener(PAGE_READY_EVENT, onReady)
+						yield* Effect.addFinalizer(() =>
+							Effect.sync(() => window.removeEventListener(PAGE_READY_EVENT, onReady)),
+						)
+					}),
+				),
+			),
+		)
+		if (model.navPending) {
+			list.push(
+				Subscription.make(
+					"nav-progress",
+					Stream.callback<Message>((queue) =>
+						Effect.gen(function* () {
+							const timer = setTimeout(() => Queue.offerUnsafe(queue, Message.ProgressShown()), 300)
+							yield* Effect.addFinalizer(() => Effect.sync(() => clearTimeout(timer)))
+						}),
+					),
+				),
+			)
+		}
 		list.push(
 			Subscription.make(
 				"keyboard-shortcuts",
@@ -468,7 +492,7 @@ const AppComponent = Html.component({
 						})
 						const preferences = getAmountPreferences()
 						return `${preferences.showCents}:${preferences.showSign}:${preferences.privacyMode}`
-					}, ["user_settings"]).pipe(
+					}, ["user_settings"], { page: false }).pipe(
 						Stream.map((result) => Message.PreferencesLoaded({ key: valueOf(result) ?? "" })),
 					),
 				),
@@ -476,7 +500,7 @@ const AppComponent = Html.component({
 			list.push(
 				Subscription.make(
 					"shell-data",
-					loadStream(loadShell, ["notifications", "activities"]).pipe(
+					loadStream(loadShell, ["notifications", "activities"], { page: false }).pipe(
 						Stream.map((result) => Message.ShellLoaded({ result })),
 					),
 				),
@@ -487,6 +511,7 @@ const AppComponent = Html.component({
 	head: ({ model }) => [Head.title(`${routeTitle(routeOf(model))} | Plutus`)],
 	view: (h, model) => {
 		const route = routeOf(model)
+		const shown = (model.shownRoute as AppRoute | undefined) ?? route
 		const signedIn = model.session === "signed-in"
 
 		if (model.session === "resolving") {
@@ -512,34 +537,40 @@ const AppComponent = Html.component({
 		const unread = shell?.notifications.filter((notification) => !notification.isRead).length ?? 0
 		const user = model.user
 
-		const page =
-			route._tag === "Dashboard"
+		const pageFor = (target: AppRoute) =>
+			target._tag === "Dashboard"
 				? h.children.dashboard()
-				: route._tag === "Accounts"
+				: target._tag === "Accounts"
 					? h.children.accounts()
-					: route._tag === "AccountDetail"
+					: target._tag === "AccountDetail"
 						? h.children.accountDetail()
-						: route._tag === "Transactions"
+						: target._tag === "Transactions"
 							? h.children.transactions()
-							: route._tag === "Insights"
+							: target._tag === "Insights"
 								? h.children.insights()
-								: route._tag === "Budgets"
+								: target._tag === "Budgets"
 									? h.children.budgets()
-									: route._tag === "Categories"
+									: target._tag === "Categories"
 										? h.children.categories()
-										: route._tag === "QuickAdd"
+										: target._tag === "QuickAdd"
 											? h.children.quickAdd()
-											: route._tag === "Subscriptions"
-								? h.children.subscriptions()
-								: route._tag === "Investments"
-									? h.children.investments()
-									: route._tag === "Goals"
-										? h.children.goals()
-										: route._tag === "Settings"
-											? h.children.settings()
-											: route._tag === "ServerError"
-												? ServerErrorPage(h, { signedIn })
-												: NotFoundPage(h, { signedIn })
+											: target._tag === "Subscriptions"
+												? h.children.subscriptions()
+												: target._tag === "Investments"
+													? h.children.investments()
+													: target._tag === "Goals"
+														? h.children.goals()
+														: target._tag === "Settings"
+															? h.children.settings()
+															: target._tag === "ServerError"
+																? ServerErrorPage(h, { signedIn })
+																: NotFoundPage(h, { signedIn })
+
+		const page = pageFor(shown)
+		const pendingPage =
+			model.navPending && routeKey(route) !== routeKey(shown)
+				? h.div.attrs({ class: "hidden", "aria-hidden": "true" }).children(pageFor(route))
+				: null
 
 		const crumbs: Array<{ name: string; path: string; current: boolean }> =
 			route._tag === "Dashboard"
@@ -560,6 +591,13 @@ const AppComponent = Html.component({
 		return h.div
 			.class("flex h-svh bg-muted/20")
 			.children(
+				model.progressVisible
+					? h.div.attrs({
+							class: "fixed top-0 right-0 left-0 z-50 h-0.5 bg-primary",
+							role: "progressbar",
+							"aria-label": "Loading",
+						})
+					: null,
 				signedIn
 					? [
 							h.div
@@ -1047,7 +1085,7 @@ const AppComponent = Html.component({
 											),
 									)
 							: null,
-						h.div.class("flex flex-1 flex-col overflow-auto").children(page),
+						h.div.class("flex flex-1 flex-col overflow-auto").children(page, pendingPage),
 					),
 			)
 	},

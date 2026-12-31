@@ -4,6 +4,7 @@
  * Effect-based HTTP client for the Plutus API.
  * Falls back to direct API calls when ElectricSQL is unavailable.
  */
+import { cachedQuery, invalidateQueries } from "./query-cache.js"
 
 // Requests stay on the page origin. In development the Vite server proxies
 // `/api` to the API worker, so the session cookie travels with each request.
@@ -25,23 +26,7 @@ export class ApiError extends Error {
 	}
 }
 
-export const api = async <T>(path: string, options: ApiOptions = {}): Promise<T> => {
-	const { method = "GET", body, params } = options
-
-	let url = `${API_BASE}/api${path}`
-	if (params) {
-		const searchParams = new URLSearchParams()
-		for (const [key, value] of Object.entries(params)) {
-			if (value !== undefined) {
-				searchParams.set(key, String(value))
-			}
-		}
-		const queryString = searchParams.toString()
-		if (queryString) {
-			url += `?${queryString}`
-		}
-	}
-
+const request = async <T>(url: string, method: string, body: unknown): Promise<T> => {
 	const response = await fetch(url, {
 		method,
 		headers: body ? { "Content-Type": "application/json" } : undefined,
@@ -72,6 +57,32 @@ export const api = async <T>(path: string, options: ApiOptions = {}): Promise<T>
 	}
 
 	return data as T
+}
+
+export const api = async <T>(path: string, options: ApiOptions = {}): Promise<T> => {
+	const { method = "GET", body, params } = options
+
+	let url = `${API_BASE}/api${path}`
+	if (params) {
+		const searchParams = new URLSearchParams()
+		for (const [key, value] of Object.entries(params)) {
+			if (value !== undefined) {
+				searchParams.set(key, String(value))
+			}
+		}
+		const queryString = searchParams.toString()
+		if (queryString) {
+			url += `?${queryString}`
+		}
+	}
+
+	if (method === "GET") {
+		return cachedQuery(`GET ${url}`, () => request<T>(url, method, body))
+	}
+
+	const result = await request<T>(url, method, body)
+	invalidateQueries()
+	return result
 }
 
 export const categories = {

@@ -156,20 +156,39 @@ const loadInsightsData = async (args: {
 }): Promise<InsightsData> => {
 	const kind = args.kind as PeriodKind
 	const custom = kind === "custom"
-	const accountResult = await accounts.list()
-	const accountId = accountResult.accounts.some((account) => account.id === args.accountId) ? args.accountId : ""
-	const [result, cashflow] = await Promise.all([
+	const requestedAccountId = args.accountId || undefined
+	const [accountResult, resultGuess, cashflowGuess] = await Promise.all([
+		accounts.list(),
 		insights.get({
 			kind,
 			anchor: custom ? args.customStart : args.anchor || undefined,
 			end: custom ? args.customEnd : undefined,
-			accountId: accountId || undefined,
+			accountId: requestedAccountId,
 			view: args.view as View,
 		}),
 		insights.cashflow({
 			kind: custom || kind === "day" ? "month" : kind,
 			anchor: custom ? args.customEnd : args.anchor || undefined,
-			accountId: accountId || undefined,
+			accountId: requestedAccountId,
+			periods: 12,
+		}),
+	])
+	const accountId = accountResult.accounts.some((account) => account.id === args.accountId) ? args.accountId : ""
+	if (accountId === args.accountId) {
+		return { insights: resultGuess.insights, accounts: accountResult.accounts, cashflow: cashflowGuess.cashflow.points, accountId }
+	}
+	const [result, cashflow] = await Promise.all([
+		insights.get({
+			kind,
+			anchor: custom ? args.customStart : args.anchor || undefined,
+			end: custom ? args.customEnd : undefined,
+			accountId: undefined,
+			view: args.view as View,
+		}),
+		insights.cashflow({
+			kind: custom || kind === "day" ? "month" : kind,
+			anchor: custom ? args.customEnd : args.anchor || undefined,
+			accountId: undefined,
 			periods: 12,
 		}),
 	])
