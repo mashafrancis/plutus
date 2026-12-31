@@ -1,0 +1,37 @@
+import type { Html } from "effect/ui/html"
+import type { Animated } from "./isometric/iso-figure"
+import type { DrawingName } from "./isometric"
+
+export const DRAWING_READY_EVENT = "plutus:drawing-ready"
+
+type DrawingFn = typeof import("./isometric").Drawing
+
+let drawing: DrawingFn | null = null
+let loading = false
+
+const requestDrawing = (): void => {
+	if (drawing || loading || typeof window === "undefined") return
+	loading = true
+	void import("./isometric").then((mod) => {
+		drawing = mod.Drawing
+		loading = false
+		window.dispatchEvent(new Event(DRAWING_READY_EVENT))
+	})
+}
+
+export const Drawing = <M>(
+	h: Html.H<M>,
+	options: {
+		readonly name: DrawingName
+		readonly animated?: Animated
+		readonly title?: string
+		readonly className?: string
+	},
+) => {
+	if (drawing) return drawing(h, options)
+	requestDrawing()
+	return h.div.attrs({
+		class: options.className ?? "w-28",
+		"aria-hidden": "true",
+	})
+}

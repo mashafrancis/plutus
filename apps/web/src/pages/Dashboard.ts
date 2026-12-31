@@ -33,7 +33,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../kit/primitives/Card
 import { NativeSelect } from "../kit/primitives/Controls";
 import { DialogView } from "../kit/primitives/Dialog";
 import { Alert, Page } from "../kit/primitives/EmptyState";
-import { Drawing } from "../kit/isometric";
+import { Drawing } from "../kit/lazy-drawing";
 import { Field, Input, Label } from "../kit/primitives/Input";
 import { href } from "../route";
 import {

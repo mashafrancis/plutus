@@ -8,7 +8,7 @@ import { Icon } from "../kit/Icon"
 import { Button } from "../kit/primitives/Button"
 import { CheckboxView, NativeSelect } from "../kit/primitives/Controls"
 import { Alert } from "../kit/primitives/EmptyState"
-import { Drawing } from "../kit/isometric"
+import { Drawing } from "../kit/lazy-drawing"
 import { Input, Label } from "../kit/primitives/Input"
 import { figureContent } from "../kit/figures"
 import { formatCurrency } from "../kit/format"
@@ -19,11 +19,11 @@ import {
 	groupKey,
 	NEW_ACCOUNT,
 	NO_FUNDING,
+	plural,
 	targetAccountType,
 	type DataModel,
 } from "./SettingsData"
 
-export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`
 
 export const importContent = <M>(h: Html.H<M>, model: DataModel, toMessage: (message: DataMessage) => M) => {
 	switch (model.step) {

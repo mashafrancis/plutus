@@ -1,6 +1,6 @@
 import { Cause, Effect, Queue, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { isElectricAvailable, startShapeSync, type SupportedTable } from "../data/electric"
+import type { SupportedTable } from "../data/electric"
 import { awaitCacheRevalidation, cacheGeneration, invalidateQueries } from "../data/query-cache"
 
 export const PAGE_READY_EVENT = "plutus:page-ready"
@@ -63,11 +63,13 @@ export const loadStream = <T>(
 				Queue.offerUnsafe(queue, yield* Effect.promise(() => settle(load)))
 			}
 
-			if (!isElectricAvailable() || tables.length === 0) return
+			if (tables.length === 0) return
+			const electric = yield* Effect.promise(() => import("../data/electric"))
+			if (!electric.isElectricAvailable()) return
 
 			let timer: ReturnType<typeof setTimeout> | undefined
 			const stops = tables.map((table) =>
-				startShapeSync(table, () => {
+				electric.startShapeSync(table, () => {
 					if (timer) clearTimeout(timer)
 					timer = setTimeout(() => {
 						void refresh()
