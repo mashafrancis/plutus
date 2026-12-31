@@ -33,7 +33,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../kit/primitives/Card
 import { NativeSelect } from "../kit/primitives/Controls";
 import { DialogView } from "../kit/primitives/Dialog";
 import { Alert, Page } from "../kit/primitives/EmptyState";
-import { Drawing } from "../kit/lazy-drawing";
+import { Drawing, drawingReadySubscription } from "../kit/lazy-drawing";
 import { Field, Input, Label } from "../kit/primitives/Input";
 import { href } from "../route";
 import {
@@ -80,6 +80,7 @@ const Model = Schema.Struct({
   pending: Schema.Boolean,
   formError: Schema.NullOr(Schema.String),
   quickAddNotice: Schema.NullOr(Schema.String),
+  drawingEpoch: Schema.Number,
 });
 type Model = typeof Model.Type;
 
@@ -101,6 +102,7 @@ const Message = UiSchema.TaggedEnum({
   OnboardingStored: {},
   LogQuickAdd: { id: Schema.String },
   QuickAddLogged: { message: Schema.String },
+  DrawingReady: {},
 });
 type Message = typeof Message.Type;
 
@@ -286,6 +288,7 @@ export const DashboardPage = Html.component({
     pending: false,
     formError: null,
     quickAddNotice: null,
+    drawingEpoch: 0,
   }),
   update: {
     LogQuickAdd: ($, { id }) => {
@@ -294,6 +297,7 @@ export const DashboardPage = Html.component({
       return $.evolve({ pending: true, quickAddNotice: null }).run(LogQuickAdd.make({ id, name: template.name }));
     },
     QuickAddLogged: ($, { message }) => $.evolve({ pending: false, quickAddNotice: message }),
+    DrawingReady: ($) => $.evolve({ drawingEpoch: $.model.drawingEpoch + 1 }),
     Loaded: ($, { result }) => {
       const data = valueOf(result as Loaded<DashboardData>);
       const show =
@@ -392,6 +396,7 @@ export const DashboardPage = Html.component({
     OnboardingStored: ($) => $.model,
   },
   subscriptions: () => [
+    drawingReadySubscription(Message.DrawingReady()),
     Subscription.make(
       "dashboard-data",
       loadStream(loadData, [

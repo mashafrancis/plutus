@@ -53,9 +53,13 @@ const loadImportRuntime = async (): Promise<ImportRuntime> => {
 
 const LoadImportUi = Command.make("LoadImportUi", {}, () =>
 	Effect.promise(async () => {
-		await loadImportRuntime()
-		importUi = await import("./SettingsImport")
-		return toParent(DataMessage.ImportUiReady())
+		try {
+			await loadImportRuntime()
+			importUi = await import("./SettingsImport")
+			return toParent(DataMessage.ImportUiReady())
+		} catch (error) {
+			return toParent(DataMessage.DataFailed({ message: errorMessage(error) }))
+		}
 	}),
 )
 
@@ -149,6 +153,7 @@ export const DataModel = Schema.Struct({
 	result: Schema.NullOr(ImportResultSchema),
 	exporting: Schema.NullOr(Schema.Literals(["csv", "pdf"])),
 	exportPeriod: Schema.Literals(["all", "year", "month"]),
+	importUiReady: Schema.Boolean,
 	eraseConfirm: Schema.String,
 	erasing: Schema.Boolean,
 })
@@ -225,6 +230,7 @@ export const initialDataModel = (): DataModel => ({
 	result: null,
 	exporting: null,
 	exportPeriod: "all",
+	importUiReady: false,
 	eraseConfirm: "",
 	erasing: false,
 })
@@ -505,9 +511,12 @@ export const updateData = (
 	switch (message._tag) {
 		case "OpenImport":
 			pendingPdf = null
-			return next({ ...initialDataModel(), dialog: "import" }, importUi ? [] : [LoadImportUi.make()])
+			return next(
+				{ ...initialDataModel(), dialog: "import", importUiReady: importUi !== null },
+				importUi ? [] : [LoadImportUi.make()],
+			)
 		case "ImportUiReady":
-			return next(model)
+			return next({ ...model, importUiReady: true })
 		case "OpenExport":
 			return next({ ...initialDataModel(), dialog: "export" })
 		case "OpenErase":
@@ -681,10 +690,11 @@ export const dataDialogs = <M>(
 		title: "Import Transactions",
 		className: "md:max-w-2xl",
 		onClose: toMessage(DataMessage.CloseDataDialog()),
-		content: importUi
-			? h.div.class("flex flex-col gap-4").children(...importUi.importContent(h, model, toMessage))
-			: h.div.class("h-24"),
-		footer: importUi ? importUi.importFooter(h, model, toMessage) : undefined,
+		content:
+			model.importUiReady && importUi
+				? h.div.class("flex flex-col gap-4").children(...importUi.importContent(h, model, toMessage))
+				: h.div.class("h-24").children(model.error ? Alert(h, { tone: "error", message: model.error }) : null),
+		footer: model.importUiReady && importUi ? importUi.importFooter(h, model, toMessage) : undefined,
 	}),
 	DialogView(h, {
 		key: "export-data",

@@ -14,6 +14,7 @@ import { MenuView } from "../kit/primitives/Menu"
 import { Icon } from "../kit/Icon"
 import { CATEGORY_ICONS, CategoryGlyph, categoryIconName, categoryIconToStore } from "../kit/category-icon"
 import { DialogFooterButtons, dialogFooterClass, ErrorState, menuTriggerClass, PageSkeleton } from "../kit/composites/shared"
+import { drawingReadySubscription } from "../kit/lazy-drawing"
 import { attempt, errorMessage, failed, loading, loadStream, valueOf, type Loaded } from "./data"
 
 /** Dime's 24-colour category palette. */
@@ -58,6 +59,7 @@ type CategoryType = "expense" | "income"
 
 const Model = Schema.Struct({
 	data: AsyncResult.Schema({ success: Schema.Unknown, error: Schema.String }),
+	drawingEpoch: Schema.Number,
 	tab: Schema.Literals(["expense", "income"]),
 	dialog: Schema.Literals(["none", "form", "delete"]),
 	editingId: Schema.NullOr(Schema.String),
@@ -87,6 +89,7 @@ const Message = UiSchema.TaggedEnum({
 	ConfirmDelete: {},
 	MenuChanged: { id: Schema.NullOr(Schema.String) },
 	MenuPicked: { id: Schema.String, action: Schema.String },
+	DrawingReady: {},
 })
 type Message = typeof Message.Type
 
@@ -191,8 +194,10 @@ export const CategoriesPage = Html.component({
 		openMenu: null,
 		pending: false,
 		formError: null,
+			drawingEpoch: 0,
 	}),
 	update: {
+		DrawingReady: ($) => $.evolve({ drawingEpoch: $.model.drawingEpoch + 1 }),
 		Loaded: ($, { result }) => $.evolve({ data: result as Loaded<CategoriesData>, pending: false }),
 		Retry: ($) => $.evolve({ data: loading<CategoriesData>() }).run(Load.make()),
 		TabChanged: ($, { tab }) => $.evolve({ tab: tab === "income" ? "income" : "expense" }),
@@ -272,6 +277,7 @@ export const CategoriesPage = Html.component({
 		},
 	},
 	subscriptions: () => [
+		drawingReadySubscription(Message.DrawingReady()),
 		Subscription.make(
 			"categories-data",
 			loadStream(loadData, ["categories", "transactions"]).pipe(Stream.map((result) => Message.Loaded({ result }))),

@@ -1,3 +1,5 @@
+import { Effect, Queue, Stream } from "effect"
+import { Subscription } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import type { Animated } from "./isometric/iso-figure"
 import type { DrawingName } from "./isometric"
@@ -35,3 +37,18 @@ export const Drawing = <M>(
 		"aria-hidden": "true",
 	})
 }
+
+export const drawingReadySubscription = <M>(message: M) =>
+	Subscription.make(
+		"drawing-ready",
+		Stream.callback<M>((queue) =>
+			Effect.gen(function* () {
+				const onReady = () => Queue.offerUnsafe(queue, message)
+				if (drawing) onReady()
+				window.addEventListener(DRAWING_READY_EVENT, onReady)
+				yield* Effect.addFinalizer(() =>
+					Effect.sync(() => window.removeEventListener(DRAWING_READY_EVENT, onReady)),
+				)
+			}),
+		),
+	)

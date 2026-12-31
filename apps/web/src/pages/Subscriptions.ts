@@ -26,6 +26,7 @@ import { Field, Input, inputClass } from "../kit/primitives/Input"
 import { SuggestionList } from "../kit/primitives/SuggestionList"
 import { planName, pricesAsOf, suggestPlans, suggestionLabel, type Suggestion } from "../subscriptions/catalog"
 import { MenuView, type MenuItemOption } from "../kit/primitives/Menu"
+import { drawingReadySubscription } from "../kit/lazy-drawing"
 import {
 	currencies,
 	DialogFooterButtons,
@@ -49,6 +50,7 @@ type Form = Readonly<Record<string, string>>
 
 const Model = Schema.Struct({
 	data: AsyncResult.Schema({ success: Schema.Unknown, error: Schema.String }),
+	drawingEpoch: Schema.Number,
 	dialogOpen: Schema.Boolean,
 	form: Schema.Record(Schema.String, Schema.String),
 	openMenu: Schema.NullOr(Schema.String),
@@ -78,6 +80,7 @@ const Message = UiSchema.TaggedEnum({
 	SuggestionsClosed: {},
 	SuggestionMoved: { delta: Schema.Number },
 	SuggestionPicked: { index: Schema.Number },
+	DrawingReady: {},
 })
 type Message = typeof Message.Type
 
@@ -229,8 +232,10 @@ export const SubscriptionsPage = Html.component({
 		formError: null,
 		suggestOpen: false,
 		activeSuggestion: -1,
+			drawingEpoch: 0,
 	}),
 	update: {
+		DrawingReady: ($) => $.evolve({ drawingEpoch: $.model.drawingEpoch + 1 }),
 		Loaded: ($, { result }) => $.evolve({ data: result as Loaded<SubscriptionsData>, pending: false }),
 		Retry: ($) => $.evolve({ data: loading<SubscriptionsData>() }).run(Load.make()),
 		OpenDialog: ($) =>
@@ -310,6 +315,7 @@ export const SubscriptionsPage = Html.component({
 		},
 	},
 	subscriptions: () => [
+		drawingReadySubscription(Message.DrawingReady()),
 		Subscription.make(
 			"subscriptions-data",
 			loadStream(loadData, ["subscriptions", "accounts", "categories"]).pipe(
