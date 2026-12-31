@@ -140,6 +140,7 @@ const Save = Command.make(
 				})
 				return Message.Saved()
 			} catch (error) {
+				rollbackCached("investments")
 				return Message.SaveFailed({ error: errorMessage(error) })
 			}
 		}),
@@ -176,7 +177,7 @@ export const InvestmentsPage = Html.component({
 		Loaded: ($, { result }) => $.evolve({ data: result as Loaded<InvestmentsData>, pending: false }),
 		Retry: ($) => $.evolve({ data: loading<InvestmentsData>() }).run(Load.make()),
 		OpenDialog: ($) => $.evolve({ dialogOpen: true, form: initialForm(), formError: null }),
-		CloseDialog: ($) => $.evolve({ dialogOpen: false, formError: null }),
+		CloseDialog: ($) => $.evolve({ dialogOpen: false, formError: null, form: initialForm() }),
 		FieldChanged: ($, { name, value }) => $.evolve({ form: { ...$.model.form, [name]: value } }),
 		Submit: ($) => {
 			const form = $.model.form
@@ -208,20 +209,25 @@ export const InvestmentsPage = Html.component({
 				const current = value as { investments?: Investment[] }
 				return Array.isArray(current.investments) ? { ...current, investments: [...current.investments, investment] } : value
 			})
-			return $.evolve({ data: loaded(next), pending: true, formError: null, dialogOpen: false, form: initialForm() }).run(
+			return $.evolve({ data: loaded(next), pending: true, formError: null, dialogOpen: false }).run(
 				Save.make({ form }),
 			)
 		},
 		Saved: ($) => {
 			forgetCached("investments")
 			takeChange("investments")
-			return $.evolve({ pending: false }).run(Load.make())
+			return $.evolve({ pending: false, form: initialForm() }).run(Load.make())
 		},
 		SaveFailed: ($, { error }) => {
 			const previous = takeChange<InvestmentsData>("investments")
 			rollbackCached("investments")
 			showToast(error)
-			return $.evolve({ pending: false, data: previous ? loaded(previous) : $.model.data, formError: error })
+			return $.evolve({
+				pending: false,
+				data: previous ? loaded(previous) : $.model.data,
+				formError: error,
+				dialogOpen: Boolean(($.model.form.name ?? "").trim()),
+			})
 		},
 		MenuChanged: ($, { id }) => $.evolve({ openMenu: id }),
 		AskDelete: ($, { id }) => $.evolve({ openMenu: null, deleteId: id }),

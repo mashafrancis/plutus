@@ -92,7 +92,10 @@ const Save = Command.make(
 				await user.updateSettings(input as UpdateUserSettingsInput)
 				return Message.SettingsSaved({ message })
 			} catch (error) {
+				rollbackCached("settings")
 				return Message.SettingsFailed({ message: errorMessage(error) })
+			} finally {
+				settingsSaving = false
 			}
 		}),
 )

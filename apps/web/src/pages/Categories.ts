@@ -122,6 +122,7 @@ const Save = Command.make(
 				else await categories.create(input)
 				return Message.Saved()
 			} catch (error) {
+				rollbackCached("categories")
 				return Message.SaveFailed({ error: errorMessage(error) })
 			}
 		}),
@@ -150,6 +151,7 @@ const Delete = Command.make(
 				await categories.delete(id, reassignTo || undefined)
 				return Message.Saved()
 			} catch (error) {
+				rollbackCached("categories")
 				return Message.SaveFailed({ error: errorMessage(error) })
 			}
 		}),
@@ -270,19 +272,23 @@ export const CategoriesPage = Html.component({
 				pending: true,
 				formError: null,
 				dialog: "none",
-				editingId: null,
 			}).run(Save.make({ id: $.model.editingId, form: $.model.form }))
 		},
 		Saved: ($) => {
 			forgetCached("categories")
 			takeChange("categories")
-			return $.evolve({ pending: false, deleteId: null }).run(Load.make())
+			return $.evolve({ pending: false, dialog: "none", editingId: null, deleteId: null }).run(Load.make())
 		},
 		SaveFailed: ($, { error }) => {
 			const previous = takeChange<CategoriesData>("categories")
 			rollbackCached("categories")
 			showToast(error)
-			return $.evolve({ pending: false, data: previous ? loaded(previous) : $.model.data, formError: error })
+			return $.evolve({
+				pending: false,
+				data: previous ? loaded(previous) : $.model.data,
+				formError: error,
+				dialog: $.model.deleteId ? $.model.dialog : "form",
+			})
 		},
 		ConfirmDelete: ($) => {
 			const id = $.model.deleteId

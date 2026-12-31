@@ -108,6 +108,7 @@ const Save = Command.make(
 				})
 				return Message.Saved()
 			} catch (error) {
+				rollbackCached("accounts")
 				return Message.SaveFailed({ error: errorMessage(error) })
 			}
 		}),
@@ -123,6 +124,7 @@ const Mutate = Command.make(
 				else await accounts.update(id, { isArchived: action === "archive" })
 				return Message.Saved()
 			} catch (error) {
+				rollbackCached("accounts")
 				return Message.SaveFailed({ error: errorMessage(error) })
 			}
 		}),
@@ -161,7 +163,7 @@ export const AccountsPage = Html.component({
 		Retry: ($) => $.evolve({ data: loading<AccountsData>() }).run(Load.make()),
 		ToggleArchived: ($) => $.evolve({ showArchived: !$.model.showArchived }),
 		OpenDialog: ($) => $.evolve({ dialogOpen: true, form: initialForm, formError: null }),
-		CloseDialog: ($) => $.evolve({ dialogOpen: false, formError: null }),
+		CloseDialog: ($) => $.evolve({ dialogOpen: false, formError: null, form: initialForm }),
 		FieldChanged: ($, { name, value }) => $.evolve({ form: { ...$.model.form, [name]: value } }),
 		Submit: ($) => {
 			if ($.model.pending) return $.model
@@ -187,20 +189,25 @@ export const AccountsPage = Html.component({
 				const current = value as { accounts?: Account[] }
 				return Array.isArray(current.accounts) ? { ...current, accounts: [...current.accounts, account] } : value
 			})
-			return $.evolve({ data: loaded(next), pending: true, formError: null, dialogOpen: false, form: initialForm }).run(
+			return $.evolve({ data: loaded(next), pending: true, formError: null, dialogOpen: false }).run(
 				Save.make({ form: $.model.form }),
 			)
 		},
 		Saved: ($) => {
 			forgetCached("accounts")
 			takeChange("accounts")
-			return $.evolve({ pending: false }).run(Load.make())
+			return $.evolve({ pending: false, form: initialForm }).run(Load.make())
 		},
 		SaveFailed: ($, { error }) => {
 			const previous = takeChange<AccountsData>("accounts")
 			rollbackCached("accounts")
 			showToast(error)
-			return $.evolve({ pending: false, data: previous ? loaded(previous) : $.model.data, formError: error })
+			return $.evolve({
+				pending: false,
+				data: previous ? loaded(previous) : $.model.data,
+				formError: error,
+				dialogOpen: Boolean(($.model.form.name ?? "").trim()),
+			})
 		},
 		MenuChanged: ($, { id }) => $.evolve({ openMenu: id }),
 		MenuPicked: ($, { id, action }) => {

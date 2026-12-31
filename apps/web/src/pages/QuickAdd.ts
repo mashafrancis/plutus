@@ -113,6 +113,7 @@ const Save = Command.make(
 				else await quickAdd.create(input)
 				return Message.Saved()
 			} catch (error) {
+				rollbackCached("quick-add")
 				return Message.SaveFailed({ error: errorMessage(error) })
 			}
 		}),
@@ -246,7 +247,7 @@ export const QuickAddPage = Html.component({
 						: [...current.templates, template],
 				}
 			})
-			return $.evolve({ data: loaded(next), pending: true, formError: null, dialog: "none", editingId: null }).run(
+			return $.evolve({ data: loaded(next), pending: true, formError: null, dialog: "none" }).run(
 				Save.make({
 					id: $.model.editingId,
 					form,
@@ -258,13 +259,18 @@ export const QuickAddPage = Html.component({
 		Saved: ($) => {
 			forgetCached("quick-add")
 			takeChange("quick-add")
-			return $.evolve({ pending: false }).run(Load.make())
+			return $.evolve({ pending: false, editingId: null }).run(Load.make())
 		},
 		SaveFailed: ($, { error }) => {
 			const previous = takeChange<QuickAddData>("quick-add")
 			rollbackCached("quick-add")
 			showToast(error)
-			return $.evolve({ pending: false, data: previous ? loaded(previous) : $.model.data, formError: error })
+			return $.evolve({
+				pending: false,
+				data: previous ? loaded(previous) : $.model.data,
+				formError: error,
+				dialog: $.model.deleteId ? $.model.dialog : "form",
+			})
 		},
 		ConfirmDelete: ($) => {
 			if (!$.model.deleteId) return $.model
@@ -289,9 +295,10 @@ export const QuickAddPage = Html.component({
 			if (action === "delete") return $.evolve({ dialog: "delete", deleteId: id, openMenu: null, formError: null })
 			if (action === "log") {
 				const template = valueOf($.model.data as Loaded<QuickAddData>)?.templates.find((item) => item.id === id)
-				return template
-					? $.evolve({ openMenu: null, pending: true }).run(Log.make({ id, name: template.name }))
-					: $.evolve({ openMenu: null })
+				if (!template || $.model.pending) return $.evolve({ openMenu: null })
+				return $.evolve({ openMenu: null, pending: true, notice: `Logged ${template.name}`, formError: null }).run(
+					Log.make({ id, name: template.name }),
+				)
 			}
 			const data = valueOf($.model.data as Loaded<QuickAddData>)
 			const template = data?.templates.find((item) => item.id === id)

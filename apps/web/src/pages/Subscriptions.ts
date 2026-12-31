@@ -177,6 +177,7 @@ const Save = Command.make(
 				})
 				return Message.Saved()
 			} catch (error) {
+				rollbackCached("subscriptions")
 				return Message.SaveFailed({ error: errorMessage(error) })
 			}
 		}),
@@ -195,6 +196,7 @@ const Mutate = Command.make(
 				}
 				return Message.Loaded({ result: await reloadResult() })
 			} catch (error) {
+				rollbackCached("subscriptions")
 				return Message.SaveFailed({ error: errorMessage(error) })
 			}
 		}),
@@ -248,7 +250,7 @@ export const SubscriptionsPage = Html.component({
 				suggestOpen: false,
 				activeSuggestion: -1,
 			}),
-		CloseDialog: ($) => $.evolve({ dialogOpen: false, formError: null, suggestOpen: false }),
+		CloseDialog: ($) => $.evolve({ dialogOpen: false, formError: null, suggestOpen: false, form: initialForm() }),
 		FieldChanged: ($, { name, value }) => {
 			const form = { ...$.model.form, [name]: value }
 			if (name === "name") {
@@ -334,20 +336,24 @@ export const SubscriptionsPage = Html.component({
 				pending: true,
 				formError: null,
 				dialogOpen: false,
-				form: initialForm(),
 				suggestOpen: false,
 			}).run(Save.make({ form, currency }))
 		},
 		Saved: ($) => {
 			forgetCached("subscriptions")
 			takeChange("subscriptions")
-			return $.evolve({ pending: false }).run(Load.make())
+			return $.evolve({ pending: false, form: initialForm() }).run(Load.make())
 		},
 		SaveFailed: ($, { error }) => {
 			const previous = takeChange<SubscriptionsData>("subscriptions")
 			rollbackCached("subscriptions")
 			showToast(error)
-			return $.evolve({ pending: false, data: previous ? loaded(previous) : $.model.data, formError: error })
+			return $.evolve({
+				pending: false,
+				data: previous ? loaded(previous) : $.model.data,
+				formError: error,
+				dialogOpen: Boolean(($.model.form.name ?? "").trim()),
+			})
 		},
 		MenuChanged: ($, { id }) => $.evolve({ openMenu: id }),
 		StatusChanged: ($, { id, status }) => {

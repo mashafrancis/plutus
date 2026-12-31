@@ -222,6 +222,7 @@ const Save = Command.make(
 				}
 				return Message.Saved()
 			} catch (error) {
+				rollbackCached("transactions")
 				return Message.SaveFailed({ error: errorMessage(error) })
 			}
 		}),
@@ -606,20 +607,23 @@ export const TransactionsPage = Html.component({
 				pending: true,
 				formError: null,
 				dialog: "none",
-				editingId: null,
-				form: createForm(),
 			}).run(Save.make({ id: $.model.editingId, form: $.model.form, currency, amount, originalDate: original }))
 		},
 		Saved: ($) => {
 			forgetCached("transactions")
 			takeChange("transactions")
-			return $.evolve({ pending: false }).run(Load.make())
+			return $.evolve({ pending: false, editingId: null, form: createForm() }).run(Load.make())
 		},
 		SaveFailed: ($, { error }) => {
 			const previous = takeChange<TransactionsData>("transactions")
 			rollbackCached("transactions")
 			showToast(error)
-			return $.evolve({ pending: false, data: previous ? loaded(previous) : $.model.data, formError: error })
+			return $.evolve({
+				pending: false,
+				data: previous ? loaded(previous) : $.model.data,
+				formError: error,
+				dialog: $.model.editingId ? "edit" : "create",
+			})
 		},
 		MenuChanged: ($, { id }) => $.evolve({ openMenu: id }),
 		MenuPicked: ($, { id, action }) =>

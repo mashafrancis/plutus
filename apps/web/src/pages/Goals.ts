@@ -126,6 +126,7 @@ const Create = Command.make(
 				else await goals.create({ ...input, accountId: null, icon: null, color: null })
 				return Message.Saved()
 			} catch (error) {
+				rollbackCached("goals")
 				return Message.SaveFailed({ error: errorMessage(error) })
 			}
 		}),
@@ -144,6 +145,7 @@ const Mutate = Command.make("MutateGoal", { args: { id: Schema.String, action: S
 			return Message.Saved()
 		} catch (error) {
 			if (action === "delete") return Message.Loaded({ result: failed(errorMessage(error)) })
+			rollbackCached("goals")
 			return Message.SaveFailed({ error: errorMessage(error) })
 		}
 	}),
@@ -158,6 +160,7 @@ const Contribute = Command.make(
 				await goals.contribute(id, amount)
 				return Message.ProgressSaved()
 			} catch (error) {
+				rollbackCached("goals")
 				return Message.ProgressFailed({ error: errorMessage(error) })
 			}
 		}),
@@ -273,7 +276,7 @@ export const GoalsPage = Html.component({
 				},
 			})
 		},
-		CloseDialog: ($) => $.evolve({ dialogOpen: false, editingId: null, formError: null }),
+		CloseDialog: ($) => $.evolve({ dialogOpen: false, editingId: null, formError: null, form: initialForm }),
 		FieldChanged: ($, { name, value }) => $.evolve({ form: { ...$.model.form, [name]: value } }),
 		Submit: ($) => {
 			if ($.model.pending) return $.model
@@ -325,20 +328,23 @@ export const GoalsPage = Html.component({
 				pending: true,
 				formError: null,
 				dialogOpen: false,
-				editingId: null,
-				form: initialForm,
 			}).run(Create.make({ id: $.model.editingId, form }))
 		},
 		Saved: ($) => {
 			forgetCached("goals")
 			takeChange("goals")
-			return $.evolve({ pending: false }).run(Load.make())
+			return $.evolve({ pending: false, editingId: null, form: initialForm }).run(Load.make())
 		},
 		SaveFailed: ($, { error }) => {
 			const previous = takeChange<GoalsData>("goals")
 			rollbackCached("goals")
 			showToast(error)
-			return $.evolve({ pending: false, data: previous ? loaded(previous) : $.model.data, formError: error })
+			return $.evolve({
+				pending: false,
+				data: previous ? loaded(previous) : $.model.data,
+				formError: error,
+				dialogOpen: Boolean(($.model.form.name ?? "").trim()),
+			})
 		},
 		MenuChanged: ($, { id }) => $.evolve({ openMenu: id }),
 		MenuPicked: ($, { id, action }) => {

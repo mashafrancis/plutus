@@ -129,6 +129,7 @@ const Save = Command.make(
 				else await budgets.create(input)
 				return Message.Saved()
 			} catch (error) {
+				rollbackCached("budgets")
 				return Message.SaveFailed({ error: errorMessage(error) })
 			}
 		}),
@@ -340,20 +341,20 @@ export const BudgetsPage = Html.component({
 						: [...current.budgets, status],
 				}
 			})
-			return $.evolve({ data: loaded(next), pending: true, formError: null, dialog: "none", editingId: null }).run(
+			return $.evolve({ data: loaded(next), pending: true, formError: null, dialog: "none" }).run(
 				Save.make({ id: $.model.editingId, form: $.model.form, accountIds: $.model.accountIds, currency }),
 			)
 		},
 		Saved: ($) => {
 			forgetCached("budgets")
 			takeChange("budgets")
-			return $.evolve({ pending: false }).run(Load.make())
+			return $.evolve({ pending: false, editingId: null }).run(Load.make())
 		},
 		SaveFailed: ($, { error }) => {
 			const previous = takeChange<BudgetsData>("budgets")
 			rollbackCached("budgets")
 			showToast(error)
-			return $.evolve({ pending: false, data: previous ? loaded(previous) : $.model.data, formError: error })
+			return $.evolve({ pending: false, data: previous ? loaded(previous) : $.model.data, formError: error, dialog: "form" })
 		},
 		ConfirmDelete: ($) => {
 			const id = $.model.deleteId
