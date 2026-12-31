@@ -1284,7 +1284,7 @@ const AppComponent = Html.component({
 									)
 							: null,
 						h.div
-							.class("flex flex-1 flex-col overflow-auto")
+							.attrs({ class: "flex flex-1 flex-col overflow-auto", "data-page-scroll": "" })
 							.children(
 								model.routeError && pageFor(shown) ? routeErrorView : null,
 								page,

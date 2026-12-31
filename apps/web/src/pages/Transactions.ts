@@ -28,6 +28,7 @@ import { Alert, EmptyState, Page, PageHeader } from "../kit/primitives/EmptyStat
 import { Field, Input, Textarea } from "../kit/primitives/Input"
 import { MenuView } from "../kit/primitives/Menu"
 import { drawingReadySubscription } from "../kit/lazy-drawing"
+import { daySlices, pageScrollSubscription } from "../kit/virtual-list"
 import {
 	DialogFooterButtons,
 	dialogFooterClass,
@@ -82,6 +83,10 @@ const Model = Schema.Struct({
 	expression: Schema.String,
 	receiptStatus: Schema.NullOr(Schema.String),
 	suggestionsOpen: Schema.Boolean,
+	scrollTop: Schema.Number,
+	viewport: Schema.Number,
+	listOffset: Schema.Number,
+	rowHeight: Schema.Number,
 })
 type Model = typeof Model.Type
 
@@ -123,12 +128,18 @@ const Message = UiSchema.TaggedEnum({
 		error: Schema.NullOr(Schema.String),
 	},
 	DrawingReady: {},
+	Scrolled: {
+		scrollTop: Schema.Number,
+		viewport: Schema.Number,
+		listOffset: Schema.Number,
+		rowHeight: Schema.Number,
+	},
 })
 type Message = typeof Message.Type
 
 const loadData = async (): Promise<TransactionsData> => {
 	const [transactionResult, accountResult, categoryResult, subscriptionResult, settingsResult] = await Promise.all([
-		transactions.list({ limit: 500 }),
+		transactions.listAll(),
 		accounts.list(true),
 		categories.list(),
 		subscriptions.list("active").catch(() => ({ subscriptions: [] as SubscriptionItem[] })),
@@ -429,10 +440,15 @@ export const TransactionsPage = Html.component({
 			receiptStatus: null,
 			suggestionsOpen: false,
 			drawingEpoch: 0,
+			scrollTop: 0,
+			viewport: 800,
+			listOffset: 0,
+			rowHeight: 68,
 		}
 	},
 	update: {
 		DrawingReady: ($) => $.evolve({ drawingEpoch: $.model.drawingEpoch + 1 }),
+		Scrolled: ($, window) => $.evolve(window),
 		Loaded: ($, { result }) => $.evolve({ data: result as Loaded<TransactionsData>, pending: false }),
 		Retry: ($) => $.evolve({ data: loading<TransactionsData>() }).run(Load.make()),
 		FilterChanged: ($, { filter }) =>
@@ -598,14 +614,16 @@ export const TransactionsPage = Html.component({
 				total: $.model.editingId ? data.total : data.total + 1,
 			}
 			rememberChange("transactions", data)
-			patchCached("transactions", (key) => key.startsWith("GET /api/transactions"), (value) => {
+			patchCached("transactions", (key) => key.startsWith("GET /api/transactions"), (value, key) => {
 				const current = value as { transactions?: Transaction[]; total?: number }
 				if (!Array.isArray(current.transactions)) return value
 				return {
 					...current,
 					transactions: $.model.editingId
 						? current.transactions.map((item) => (item.id === $.model.editingId ? { ...item, ...row, id: item.id } : item))
-						: [row, ...current.transactions],
+						: key.includes("offset=") && !key.includes("offset=0")
+							? current.transactions
+							: [row, ...current.transactions],
 					total: $.model.editingId ? current.total : (current.total ?? current.transactions.length) + 1,
 				}
 			})
@@ -702,6 +720,7 @@ export const TransactionsPage = Html.component({
 	},
 	subscriptions: () => [
 		drawingReadySubscription(Message.DrawingReady()),
+		pageScrollSubscription((window) => Message.Scrolled(window), "[data-virtual-row]", 68),
 		Subscription.make(
 			"transaction-shortcuts",
 			Stream.callback<Message>((queue) =>
@@ -838,7 +857,7 @@ export const TransactionsPage = Html.component({
 			const destination = transaction.toAccountId ? accountMap.get(transaction.toAccountId) : undefined
 			return h.div
 				.key(transaction.id)
-				.class("flex items-center gap-3 px-2 py-3")
+				.attrs({ class: "flex items-center gap-3 px-2 py-3", "data-virtual-row": "" })
 				.children(
 					h.div
 						.class(cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-full", transactionBgClass(transaction.type)))
@@ -1055,25 +1074,51 @@ export const TransactionsPage = Html.component({
 										? h.div.class("mt-4").children(addButton("Add your first transaction", "outline"))
 										: undefined,
 							})
-						: h.div.class("flex flex-col gap-4").children(
-								[...groups.entries()].map(([day, items]) => {
-									const total = dayTotal(items)
-									return h.section
-										.key(day)
-										.attrs({ "aria-label": dayHeading(day, today) })
-										.children(
-											h.div
-												.class("sticky top-0 z-10 flex items-center justify-between bg-card/95 py-2 backdrop-blur")
+						: (() => {
+								const days = [...groups.entries()]
+								const windowed = daySlices(
+									days.map(([day, items]) => ({ day, count: items.length })),
+									model.scrollTop - model.listOffset,
+									model.viewport,
+									40,
+									model.rowHeight,
+								)
+								const byDay = new Map(days)
+								return h.div
+									.attrs({ class: "flex flex-col gap-4", "data-virtual-list": "" })
+									.children(
+										windowed.before > 0
+											? h.div.attrs({ style: `height:${windowed.before}px`, "aria-hidden": "true" })
+											: null,
+										...windowed.slices.map((slice) => {
+											const items = byDay.get(slice.day) ?? []
+											const total = dayTotal(items)
+											return h.section
+												.key(slice.day)
+												.attrs({ "aria-label": dayHeading(slice.day, today) })
 												.children(
-													h.h3.class("text-title").children(dayHeading(day, today)),
-													h.span
-														.class(cn("text-sm font-mono tabular-nums", total >= 0 ? "text-green-500" : "text-muted-foreground"))
-														.children(formatAmount(total, currency, settings, { signed: true })),
-												),
-											h.div.children(items.map(row)),
-										)
-								}),
-							),
+													h.div
+														.class("sticky top-0 z-10 flex items-center justify-between bg-card/95 py-2 backdrop-blur")
+														.children(
+															h.h3.class("text-title").children(dayHeading(slice.day, today)),
+															h.span
+																.class(cn("text-sm font-mono tabular-nums", total >= 0 ? "text-green-500" : "text-muted-foreground"))
+																.children(formatAmount(total, currency, settings, { signed: true })),
+														),
+													slice.before > 0
+														? h.div.attrs({ style: `height:${slice.before * model.rowHeight}px`, "aria-hidden": "true" })
+														: null,
+													h.div.children(items.slice(slice.start, slice.end).map(row)),
+													slice.after > 0
+														? h.div.attrs({ style: `height:${slice.after * model.rowHeight}px`, "aria-hidden": "true" })
+														: null,
+												)
+										}),
+										windowed.after > 0
+											? h.div.attrs({ style: `height:${windowed.after}px`, "aria-hidden": "true" })
+											: null,
+									)
+							})(),
 				]),
 			]),
 			DialogView(h, {

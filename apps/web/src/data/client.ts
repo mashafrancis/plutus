@@ -116,6 +116,17 @@ export const accounts = {
 export const transactions = {
 	list: (filters?: TransactionFilters) =>
 		api<{ transactions: Transaction[]; total: number }>("/transactions", { params: filters as Record<string, string | number | boolean | undefined> }),
+	/** Every matching row. The API returns at most 500 rows per request, so this pages by offset. */
+	listAll: async (filters?: Omit<TransactionFilters, "limit" | "offset">) => {
+		const pageSize = 500
+		const first = await transactions.list({ ...filters, limit: pageSize, offset: 0 })
+		const rows = [...first.transactions]
+		const offsets: number[] = []
+		for (let offset = pageSize; offset < first.total && offset < 20_000; offset += pageSize) offsets.push(offset)
+		const pages = await Promise.all(offsets.map((offset) => transactions.list({ ...filters, limit: pageSize, offset })))
+		for (const page of pages) rows.push(...page.transactions)
+		return { transactions: rows, total: first.total }
+	},
 	get: (id: string) => api<{ transaction: Transaction }>(`/transactions/${id}`),
 	create: (input: CreateTransactionInput) =>
 		api<{ transaction: Transaction }>("/transactions", { method: "POST", body: input }),

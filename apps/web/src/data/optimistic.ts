@@ -46,14 +46,14 @@ export const takeChange = <T>(id: string): T | undefined => {
 export const patchCached = (
 	id: string,
 	match: (key: string) => boolean,
-	update: (value: unknown) => unknown,
+	update: (value: unknown, key: string) => unknown,
 ): void => {
 	const nextPatches: CachePatch[] = []
 	for (const key of queryKeys()) {
 		if (!match(key)) continue
 		const previous = peekQuery(key)
 		if (previous === undefined) continue
-		const next = update(previous)
+		const next = update(previous, key)
 		writeQuery(key, next)
 		nextPatches.push({ key, previous, next })
 	}

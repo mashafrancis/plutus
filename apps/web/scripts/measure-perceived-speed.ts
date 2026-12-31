@@ -109,11 +109,15 @@ const fixtureBody = (
       return { transaction: created };
     }
     const params = new URLSearchParams(search);
+    const offset = Math.max(0, Number(params.get("offset") ?? 0));
     const limit = Math.min(
       Number(params.get("limit") ?? state.transactions.length),
       state.transactions.length,
     );
-    return { transactions: state.transactions.slice(0, limit), total: state.transactions.length };
+    return {
+      transactions: state.transactions.slice(offset, offset + limit),
+      total: state.transactions.length,
+    };
   }
   if (path.startsWith("/api/transactions/") && method === "DELETE") {
     const id = path.slice("/api/transactions/".length);
@@ -234,7 +238,7 @@ const waitForHeading = async (page: Page, title: string, timeout = 30000) => {
 
 const LOADED_TEXT: Record<string, string> = {
   "/dashboard": "128,450.55",
-  "/transactions": "Neighborhood supermarket weekly shop",
+  "/transactions": "Merchant 27 coffee",
   "/accounts": "Everyday checking with a very long account name",
   [`/accounts/${ACCOUNT_ID}`]: "128,450.55",
   "/insights": "December 2026",
@@ -440,10 +444,23 @@ const measureList = (browser: Browser, txCount: number) =>
     await search.pressSequentially("coffee", { delay: 20 });
     await page
       .getByText("Neighborhood supermarket weekly shop")
-      .waitFor({ state: "hidden", timeout: 15000 });
+      .waitFor({ state: "detached", timeout: 15000 });
+    const oldest = txCount > 500 ? `Merchant ${txCount - 1} coffee` : null;
+    let oldestFound = oldest === null;
+    if (oldest) {
+      await search.fill("");
+      await search.pressSequentially(oldest, { delay: 0 });
+      oldestFound = await page
+        .getByText(oldest, { exact: true })
+        .first()
+        .waitFor({ timeout: 15000 })
+        .then(() => true)
+        .catch(() => false);
+    }
     return {
       [`nodes${txCount}`]: nodes,
       [`searchTypeMs${txCount}`]: Date.now() - t0,
+      ...(oldest ? { [`searchFindsOldest${txCount}`]: oldestFound } : {}),
     };
   });
 
@@ -511,6 +528,7 @@ const main = async () => {
     ["settings", () => measureSettings(browser)],
     ["delete", () => measureDelete(browser)],
     ["list500", () => measureList(browser, 500)],
+    ["list5000", () => measureList(browser, 5000)],
     ...clsScenarios(browser),
   ];
   try {

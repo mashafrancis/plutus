@@ -15,6 +15,7 @@ import { Icon } from "../kit/Icon"
 import { CATEGORY_ICONS, CategoryGlyph, categoryIconName, categoryIconToStore } from "../kit/category-icon"
 import { DialogFooterButtons, dialogFooterClass, ErrorState, menuTriggerClass, PageSkeleton } from "../kit/composites/shared"
 import { drawingReadySubscription } from "../kit/lazy-drawing"
+import { pageScrollSubscription, visibleRange } from "../kit/virtual-list"
 import { attempt, errorMessage, failed, loaded, loading, loadStream, valueOf, type Loaded } from "./data"
 import { forgetCached, patchCached, rememberChange, rollbackCached, showToast, takeChange } from "../data/optimistic"
 
@@ -70,6 +71,10 @@ const Model = Schema.Struct({
 	openMenu: Schema.NullOr(Schema.String),
 	pending: Schema.Boolean,
 	formError: Schema.NullOr(Schema.String),
+	scrollTop: Schema.Number,
+	viewport: Schema.Number,
+	listOffset: Schema.Number,
+	rowHeight: Schema.Number,
 })
 type Model = typeof Model.Type
 
@@ -91,13 +96,19 @@ const Message = UiSchema.TaggedEnum({
 	MenuChanged: { id: Schema.NullOr(Schema.String) },
 	MenuPicked: { id: Schema.String, action: Schema.String },
 	DrawingReady: {},
+	Scrolled: {
+		scrollTop: Schema.Number,
+		viewport: Schema.Number,
+		listOffset: Schema.Number,
+		rowHeight: Schema.Number,
+	},
 })
 type Message = typeof Message.Type
 
 const loadData = async (): Promise<CategoriesData> => {
 	const [categoryResult, transactionResult] = await Promise.all([
 		categories.list(),
-		transactions.list({ limit: 500 }),
+		transactions.listAll(),
 	])
 	return { categories: categoryResult.categories, transactions: transactionResult.transactions }
 }
@@ -199,9 +210,14 @@ export const CategoriesPage = Html.component({
 		pending: false,
 		formError: null,
 			drawingEpoch: 0,
+		scrollTop: 0,
+		viewport: 800,
+		listOffset: 0,
+		rowHeight: 56,
 	}),
 	update: {
 		DrawingReady: ($) => $.evolve({ drawingEpoch: $.model.drawingEpoch + 1 }),
+		Scrolled: ($, window) => $.evolve(window),
 		Loaded: ($, { result }) => $.evolve({ data: result as Loaded<CategoriesData>, pending: false }),
 		Retry: ($) => $.evolve({ data: loading<CategoriesData>() }).run(Load.make()),
 		TabChanged: ($, { tab }) => $.evolve({ tab: tab === "income" ? "income" : "expense" }),
@@ -348,6 +364,7 @@ export const CategoriesPage = Html.component({
 	},
 	subscriptions: () => [
 		drawingReadySubscription(Message.DrawingReady()),
+		pageScrollSubscription((window) => Message.Scrolled(window), "[data-virtual-row]", 56),
 		Subscription.make(
 			"categories-data",
 			loadStream(loadData, ["categories", "transactions"]).pipe(Stream.map((result) => Message.Loaded({ result }))),
@@ -363,6 +380,7 @@ export const CategoriesPage = Html.component({
 		}
 
 		const list = sorted(data.categories, model.tab)
+		const range = visibleRange(list.length, model.scrollTop - model.listOffset, model.viewport, model.rowHeight)
 		const usage = new Map<string, number>()
 		for (const transaction of data.transactions) {
 			usage.set(transaction.categoryId, (usage.get(transaction.categoryId) ?? 0) + 1)
@@ -391,11 +409,15 @@ export const CategoriesPage = Html.component({
 								title: "No categories yet",
 								description: "Add a category to sort spending and income.",
 							})
-						: h.ul.class("flex flex-col").children(
-								list.map((category, index) =>
-									h.li
+						: h.ul.attrs({ class: "flex flex-col", "data-virtual-list": "" }).children(
+								range.start > 0
+									? h.li.attrs({ style: `height:${range.start * model.rowHeight}px`, "aria-hidden": "true" })
+									: null,
+								...list.slice(range.start, range.end).map((category, offset) => {
+									const index = range.start + offset
+									return h.li
 										.key(category.id)
-										.class("flex items-center gap-3 py-2")
+										.attrs({ class: "flex items-center gap-3 py-2", "data-virtual-row": "" })
 										.children(
 											h.span
 												.attrs({
@@ -440,8 +462,14 @@ export const CategoriesPage = Html.component({
 													onPick: (action) => Message.MenuPicked({ id: category.id, action }),
 												}),
 											),
-										),
-								),
+										)
+								}),
+								range.end < list.length
+									? h.li.attrs({
+											style: `height:${(list.length - range.end) * model.rowHeight}px`,
+											"aria-hidden": "true",
+										})
+									: null,
 							),
 				]),
 			]),
