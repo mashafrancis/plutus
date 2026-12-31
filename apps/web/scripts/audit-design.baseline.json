@@ -1,7 +1,7 @@
 {
   "scan": {
     "padding": {
-      "totalHits": 168,
+      "totalHits": 170,
       "uniqueTokens": 39,
       "tokens": {
         "#p-0": 5,
@@ -32,13 +32,13 @@
         "#px-16": 1,
         "#px-2": 12,
         "#px-2.5": 7,
-        "#px-3": 9,
+        "#px-3": 10,
         "#px-4": 17,
         "#px-6": 6,
         "#py-0.5": 2,
         "#py-1": 9,
         "#py-16": 1,
-        "#py-2": 10,
+        "#py-2": 11,
         "#py-24": 1,
         "#py-3": 9,
         "#py-4": 5,
@@ -101,10 +101,10 @@
     },
     "borders": {
       "borderLike": {
-        "totalHits": 101,
+        "totalHits": 102,
         "uniqueTokens": 18,
         "tokens": {
-          "#border": 27,
+          "#border": 28,
           "#border-0": 8,
           "#border-2": 5,
           "#border-b": 12,
@@ -131,7 +131,7 @@
       }
     },
     "radius": {
-      "totalHits": 101,
+      "totalHits": 102,
       "uniqueTokens": 10,
       "tokens": {
         "#rounded-[4px]": 2,
@@ -140,7 +140,7 @@
         "#rounded-[min(var(--radius-md),12px)]": 2,
         "#rounded-b-xl": 2,
         "#rounded-full": 43,
-        "#rounded-lg": 21,
+        "#rounded-lg": 22,
         "#rounded-md": 21,
         "#rounded-t-xl": 2,
         "#rounded-xl": 5
@@ -152,7 +152,7 @@
       "fontSans": "\"Geist Sans\", \"Geist Sans Fallback\", ui-sans-serif, system-ui, sans-serif",
       "fontMono": "\"Geist Mono\", \"Geist Mono Fallback\", ui-monospace, \"SF Mono\", monospace",
       "textSizes": {
-        "totalHits": 251,
+        "totalHits": 252,
         "uniqueTokens": 8,
         "tokens": {
           "#text-body": 5,
@@ -160,7 +160,7 @@
           "#text-kpi": 17,
           "#text-lg": 2,
           "#text-page": 8,
-          "#text-sm": 141,
+          "#text-sm": 142,
           "#text-title": 19,
           "#text-xs": 52
         }
@@ -235,9 +235,9 @@
     }
   },
   "bundle": {
-    "cssBytes": 70085,
-    "jsBytes": 3119440,
-    "jsGzipBytes": 976386,
+    "cssBytes": 70215,
+    "jsBytes": 3133545,
+    "jsGzipBytes": 980134,
     "fontBytes": 132104
   }
 }

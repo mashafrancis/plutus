@@ -22,7 +22,8 @@ import { Field, Input } from "../kit/primitives/Input"
 import { MenuView } from "../kit/primitives/Menu"
 import { DialogFooterButtons, dialogFooterClass, ErrorState, menuTriggerClass, PageSkeleton } from "../kit/composites/shared"
 import { drawingReadySubscription } from "../kit/lazy-drawing"
-import { attempt, errorMessage, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
+import { attempt, errorMessage, loaded, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
+import { forgetCached, patchCached, rememberChange, rollbackCached, showToast, takeChange } from "../data/optimistic"
 
 const MAX_TEMPLATES = 4
 
@@ -57,6 +58,7 @@ const Message = UiSchema.TaggedEnum({
 	Submit: {},
 	Saved: {},
 	SaveFailed: { error: Schema.String },
+	LogFailed: { error: Schema.String },
 	ConfirmDelete: {},
 	Deleted: {},
 	Log: { id: Schema.String },
@@ -111,6 +113,7 @@ const Save = Command.make(
 				else await quickAdd.create(input)
 				return Message.Saved()
 			} catch (error) {
+				rollbackCached("quick-add")
 				return Message.SaveFailed({ error: errorMessage(error) })
 			}
 		}),
@@ -133,7 +136,7 @@ const Log = Command.make("LogQuickAdd", { args: { id: Schema.String, name: Schem
 			await quickAdd.log(id)
 			return Message.Logged({ name })
 		} catch (error) {
-			return Message.SaveFailed({ error: errorMessage(error) })
+			return Message.LogFailed({ error: errorMessage(error) })
 		}
 	}),
 )
@@ -214,18 +217,61 @@ export const QuickAddPage = Html.component({
 			if (!(numberFrom(form.amount ?? "") > 0)) return $.evolve({ formError: "Enter an amount greater than zero" })
 			const data = valueOf($.model.data as Loaded<QuickAddData>)
 			const currency = data?.accounts.find((account) => account.id === form.accountId)?.currency ?? "KES"
-			const existing = data?.templates.find((template) => template.id === $.model.editingId)
-			return $.evolve({ pending: true, formError: null }).run(
+			if ($.model.pending || !data) return $.model
+			const existing = data.templates.find((template) => template.id === $.model.editingId)
+			const template: QuickAddTemplate = {
+				id: $.model.editingId ?? `optimistic-${Date.now()}`,
+				name: (form.name ?? "").trim(),
+				accountId: form.accountId ?? "",
+				categoryId: form.categoryId ?? "",
+				type: form.type === "income" ? "income" : "expense",
+				amount: numberFrom(form.amount ?? ""),
+				currency,
+				note: (form.note ?? "").trim() || null,
+				sortOrder: existing?.sortOrder ?? data.templates.length,
+			}
+			rememberChange("quick-add", data)
+			const next = {
+				...data,
+				templates: $.model.editingId
+					? data.templates.map((item) => (item.id === $.model.editingId ? template : item))
+					: [...data.templates, template],
+			}
+			patchCached("quick-add", (key) => key.startsWith("GET /api/quick-add"), (value) => {
+				const current = value as { templates?: QuickAddTemplate[] }
+				if (!Array.isArray(current.templates)) return value
+				return {
+					...current,
+					templates: $.model.editingId
+						? current.templates.map((item) => (item.id === $.model.editingId ? template : item))
+						: [...current.templates, template],
+				}
+			})
+			return $.evolve({ data: loaded(next), pending: true, formError: null, dialog: "none" }).run(
 				Save.make({
 					id: $.model.editingId,
 					form,
 					currency,
-					sortOrder: existing?.sortOrder ?? data?.templates.length ?? 0,
+					sortOrder: existing?.sortOrder ?? data.templates.length,
 				}),
 			)
 		},
-		Saved: ($) => $.evolve({ pending: false, dialog: "none", editingId: null }).run(Load.make()),
-		SaveFailed: ($, { error }) => $.evolve({ pending: false, formError: error }),
+		Saved: ($) => {
+			forgetCached("quick-add")
+			takeChange("quick-add")
+			return $.evolve({ pending: false, editingId: null }).run(Load.make())
+		},
+		SaveFailed: ($, { error }) => {
+			const previous = takeChange<QuickAddData>("quick-add")
+			rollbackCached("quick-add")
+			showToast(error)
+			return $.evolve({
+				pending: false,
+				data: previous ? loaded(previous) : $.model.data,
+				formError: error,
+				dialog: $.model.deleteId ? $.model.dialog : "form",
+			})
+		},
 		ConfirmDelete: ($) => {
 			if (!$.model.deleteId) return $.model
 			return $.evolve({ pending: true }).run(Delete.make({ id: $.model.deleteId }))
@@ -234,17 +280,25 @@ export const QuickAddPage = Html.component({
 		Log: ($, { id }) => {
 			const template = valueOf($.model.data as Loaded<QuickAddData>)?.templates.find((item) => item.id === id)
 			if (!template) return $.model
-			return $.evolve({ pending: true, notice: null, formError: null }).run(Log.make({ id, name: template.name }))
+			if ($.model.pending) return $.model
+			return $.evolve({ pending: true, notice: `Logged ${template.name}`, formError: null }).run(
+				Log.make({ id, name: template.name }),
+			)
 		},
 		Logged: ($, { name }) => $.evolve({ pending: false, notice: `Logged ${name}` }),
+		LogFailed: ($, { error }) => {
+			showToast(error)
+			return $.evolve({ pending: false, notice: null, formError: error })
+		},
 		MenuChanged: ($, { id }) => $.evolve({ openMenu: id }),
 		MenuPicked: ($, { id, action }) => {
 			if (action === "delete") return $.evolve({ dialog: "delete", deleteId: id, openMenu: null, formError: null })
 			if (action === "log") {
 				const template = valueOf($.model.data as Loaded<QuickAddData>)?.templates.find((item) => item.id === id)
-				return template
-					? $.evolve({ openMenu: null, pending: true }).run(Log.make({ id, name: template.name }))
-					: $.evolve({ openMenu: null })
+				if (!template || $.model.pending) return $.evolve({ openMenu: null })
+				return $.evolve({ openMenu: null, pending: true, notice: `Logged ${template.name}`, formError: null }).run(
+					Log.make({ id, name: template.name }),
+				)
 			}
 			const data = valueOf($.model.data as Loaded<QuickAddData>)
 			const template = data?.templates.find((item) => item.id === id)

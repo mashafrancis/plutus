@@ -36,7 +36,8 @@ import {
 	PageSkeleton,
 	StatCard,
 } from "../kit/composites/shared"
-import { attempt, errorMessage, failed, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
+import { attempt, errorMessage, failed, loaded, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
+import { forgetCached, patchCached, rememberChange, rollbackCached, showToast, takeChange } from "../data/optimistic"
 
 interface InvestmentsData {
 	readonly investments: ReadonlyArray<Investment>
@@ -139,6 +140,7 @@ const Save = Command.make(
 				})
 				return Message.Saved()
 			} catch (error) {
+				rollbackCached("investments")
 				return Message.SaveFailed({ error: errorMessage(error) })
 			}
 		}),
@@ -175,7 +177,7 @@ export const InvestmentsPage = Html.component({
 		Loaded: ($, { result }) => $.evolve({ data: result as Loaded<InvestmentsData>, pending: false }),
 		Retry: ($) => $.evolve({ data: loading<InvestmentsData>() }).run(Load.make()),
 		OpenDialog: ($) => $.evolve({ dialogOpen: true, form: initialForm(), formError: null }),
-		CloseDialog: ($) => $.evolve({ dialogOpen: false, formError: null }),
+		CloseDialog: ($) => $.evolve({ dialogOpen: false, formError: null, form: initialForm() }),
 		FieldChanged: ($, { name, value }) => $.evolve({ form: { ...$.model.form, [name]: value } }),
 		Submit: ($) => {
 			const form = $.model.form
@@ -184,10 +186,49 @@ export const InvestmentsPage = Html.component({
 			if (!(numberFrom(form.purchasePrice ?? "") >= 0) || !(form.purchasePrice ?? "").trim()) {
 				return $.evolve({ formError: "Enter a purchase price" })
 			}
-			return $.evolve({ pending: true, formError: null }).run(Save.make({ form }))
+			if ($.model.pending) return $.model
+			const data = valueOf($.model.data as Loaded<InvestmentsData>)
+			if (!data) return $.model
+			const purchasePrice = numberFrom(form.purchasePrice ?? "")
+			const investment: Investment = {
+				id: `optimistic-${Date.now()}`,
+				name: (form.name ?? "").trim(),
+				type: investmentTypes.find((item) => item.value === form.type)?.value ?? "stock",
+				symbol: form.symbol?.trim() ? form.symbol.trim() : null,
+				quantity: numberFrom(form.quantity ?? ""),
+				purchasePrice,
+				currentPrice: form.currentPrice?.trim() ? numberFrom(form.currentPrice) : purchasePrice,
+				currency: form.currency ?? "KES",
+				purchaseDate: new Date(form.purchaseDate ?? todayInput()).toISOString(),
+				accountId: null,
+				notes: null,
+			}
+			rememberChange("investments", data)
+			const next = { ...data, investments: [...data.investments, investment] }
+			patchCached("investments", (key) => key.startsWith("GET /api/investments"), (value) => {
+				const current = value as { investments?: Investment[] }
+				return Array.isArray(current.investments) ? { ...current, investments: [...current.investments, investment] } : value
+			})
+			return $.evolve({ data: loaded(next), pending: true, formError: null, dialogOpen: false }).run(
+				Save.make({ form }),
+			)
 		},
-		Saved: ($) => $.evolve({ pending: false, dialogOpen: false, form: initialForm() }).run(Load.make()),
-		SaveFailed: ($, { error }) => $.evolve({ pending: false, formError: error }),
+		Saved: ($) => {
+			forgetCached("investments")
+			takeChange("investments")
+			return $.evolve({ pending: false, form: initialForm() }).run(Load.make())
+		},
+		SaveFailed: ($, { error }) => {
+			const previous = takeChange<InvestmentsData>("investments")
+			rollbackCached("investments")
+			showToast(error)
+			return $.evolve({
+				pending: false,
+				data: previous ? loaded(previous) : $.model.data,
+				formError: error,
+				dialogOpen: Boolean(($.model.form.name ?? "").trim()),
+			})
+		},
 		MenuChanged: ($, { id }) => $.evolve({ openMenu: id }),
 		AskDelete: ($, { id }) => $.evolve({ openMenu: null, deleteId: id }),
 		CancelDelete: ($) => $.evolve({ deleteId: null }),

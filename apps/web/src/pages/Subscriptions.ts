@@ -36,7 +36,8 @@ import {
 	PageSkeleton,
 	StatCard,
 } from "../kit/composites/shared"
-import { attempt, errorMessage, failed, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
+import { attempt, errorMessage, failed, loaded, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
+import { forgetCached, patchCached, rememberChange, rollbackCached, showToast, takeChange } from "../data/optimistic"
 
 interface SubscriptionsData {
 	readonly subscriptions: ReadonlyArray<SubscriptionItem>
@@ -176,6 +177,7 @@ const Save = Command.make(
 				})
 				return Message.Saved()
 			} catch (error) {
+				rollbackCached("subscriptions")
 				return Message.SaveFailed({ error: errorMessage(error) })
 			}
 		}),
@@ -190,9 +192,11 @@ const Mutate = Command.make(
 				if (action === "delete") await subscriptions.delete(id)
 				else if (action === "active" || action === "paused" || action === "cancelled") {
 					await subscriptions.update(id, { status: action })
+					return Message.Saved()
 				}
 				return Message.Loaded({ result: await reloadResult() })
 			} catch (error) {
+				rollbackCached("subscriptions")
 				return Message.SaveFailed({ error: errorMessage(error) })
 			}
 		}),
@@ -246,7 +250,7 @@ export const SubscriptionsPage = Html.component({
 				suggestOpen: false,
 				activeSuggestion: -1,
 			}),
-		CloseDialog: ($) => $.evolve({ dialogOpen: false, formError: null, suggestOpen: false }),
+		CloseDialog: ($) => $.evolve({ dialogOpen: false, formError: null, suggestOpen: false, form: initialForm() }),
 		FieldChanged: ($, { name, value }) => {
 			const form = { ...$.model.form, [name]: value }
 			if (name === "name") {
@@ -298,14 +302,81 @@ export const SubscriptionsPage = Html.component({
 				valueOf($.model.data as Loaded<SubscriptionsData>)?.accounts.find(
 					(account) => account.id === form.accountId,
 				)?.currency ?? "KES"
-			return $.evolve({ pending: true, formError: null }).run(Save.make({ form, currency }))
+			if ($.model.pending) return $.model
+			const data = valueOf($.model.data as Loaded<SubscriptionsData>)
+			if (!data) return $.model
+			const start = form.startDate ?? todayInput()
+			const frequency = frequencyValues.find((value) => value === form.frequency) ?? "monthly"
+			const subscription: SubscriptionItem = {
+				id: `optimistic-${Date.now()}`,
+				name: (form.name ?? "").trim(),
+				accountId: form.accountId ?? "",
+				categoryId: form.categoryId ?? "",
+				amount: numberFrom(form.amount ?? ""),
+				currency: form.currency || currency,
+				frequency,
+				startDate: new Date(start).toISOString(),
+				nextRenewalDate: new Date(start).toISOString(),
+				status: "active",
+				description: null,
+				notifyDaysBefore: 3,
+				autoRenew: true,
+				intervalCount: frequency === "once" ? 1 : Math.min(30, Math.max(1, Math.round(numberFrom(form.intervalCount ?? "1")) || 1)),
+			}
+			rememberChange("subscriptions", data)
+			const next = { ...data, subscriptions: [...data.subscriptions, subscription] }
+			patchCached("subscriptions", (key) => key.startsWith("GET /api/subscriptions"), (value) => {
+				const current = value as { subscriptions?: SubscriptionItem[] }
+				return Array.isArray(current.subscriptions)
+					? { ...current, subscriptions: [...current.subscriptions, subscription] }
+					: value
+			})
+			return $.evolve({
+				data: loaded(next),
+				pending: true,
+				formError: null,
+				dialogOpen: false,
+				suggestOpen: false,
+			}).run(Save.make({ form, currency }))
 		},
-		Saved: ($) =>
-			$.evolve({ pending: false, dialogOpen: false, form: initialForm(), suggestOpen: false }).run(Load.make()),
-		SaveFailed: ($, { error }) => $.evolve({ pending: false, formError: error }),
+		Saved: ($) => {
+			forgetCached("subscriptions")
+			takeChange("subscriptions")
+			return $.evolve({ pending: false, form: initialForm() }).run(Load.make())
+		},
+		SaveFailed: ($, { error }) => {
+			const previous = takeChange<SubscriptionsData>("subscriptions")
+			rollbackCached("subscriptions")
+			showToast(error)
+			return $.evolve({
+				pending: false,
+				data: previous ? loaded(previous) : $.model.data,
+				formError: error,
+				dialogOpen: Boolean(($.model.form.name ?? "").trim()),
+			})
+		},
 		MenuChanged: ($, { id }) => $.evolve({ openMenu: id }),
-		StatusChanged: ($, { id, status }) =>
-			$.evolve({ openMenu: null }).run(Mutate.make({ id, action: status })),
+		StatusChanged: ($, { id, status }) => {
+			if ($.model.pending) return $.evolve({ openMenu: null })
+			const data = valueOf($.model.data as Loaded<SubscriptionsData>)
+			if (!data || (status !== "active" && status !== "paused" && status !== "cancelled")) {
+				return $.evolve({ openMenu: null }).run(Mutate.make({ id, action: status }))
+			}
+			rememberChange("subscriptions", data)
+			const next = {
+				...data,
+				subscriptions: data.subscriptions.map((item) => (item.id === id ? { ...item, status } : item)),
+			}
+			patchCached("subscriptions", (key) => key.startsWith("GET /api/subscriptions"), (value) => {
+				const current = value as { subscriptions?: SubscriptionItem[] }
+				if (!Array.isArray(current.subscriptions)) return value
+				return {
+					...current,
+					subscriptions: current.subscriptions.map((item) => (item.id === id ? { ...item, status } : item)),
+				}
+			})
+			return $.evolve({ openMenu: null, pending: true, data: loaded(next) }).run(Mutate.make({ id, action: status }))
+		},
 		AskDelete: ($, { id }) => $.evolve({ openMenu: null, deleteId: id }),
 		CancelDelete: ($) => $.evolve({ deleteId: null }),
 		ConfirmDelete: ($) => {

@@ -33,7 +33,9 @@ import { Field, Input } from "../kit/primitives/Input"
 import { MenuView } from "../kit/primitives/Menu"
 import { DialogFooterButtons, dialogFooterClass, ErrorState, menuTriggerClass, PageSkeleton } from "../kit/composites/shared"
 import { drawingReadySubscription } from "../kit/lazy-drawing"
-import { attempt, errorMessage, failed, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
+import { attempt, errorMessage, failed, loaded, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
+import { forgetCached, patchCached, rememberChange, rollbackCached, showToast, takeChange } from "../data/optimistic"
+import type { Budget } from "../data/client"
 
 interface BudgetsData {
 	readonly currency: string
@@ -127,6 +129,7 @@ const Save = Command.make(
 				else await budgets.create(input)
 				return Message.Saved()
 			} catch (error) {
+				rollbackCached("budgets")
 				return Message.SaveFailed({ error: errorMessage(error) })
 			}
 		}),
@@ -272,15 +275,87 @@ export const BudgetsPage = Html.component({
 					: $.model.accountIds.filter((item) => item !== id),
 			}),
 		Submit: ($) => {
+			if ($.model.pending) return $.model
 			const amount = numberFrom($.model.form.amount ?? "")
 			if (!(amount > 0)) return $.evolve({ formError: "Enter a budget amount greater than zero" })
-			const currency = valueOf($.model.data as Loaded<BudgetsData>)?.settings.baseCurrency ?? "KES"
-			return $.evolve({ pending: true, formError: null }).run(
+			const data = valueOf($.model.data as Loaded<BudgetsData>)
+			if (!data) return $.model
+			const currency = data.settings.baseCurrency ?? "KES"
+			const period = $.model.form.period === "day" || $.model.form.period === "week" || $.model.form.period === "year" ? $.model.form.period : "month"
+			const budget: Budget = {
+				id: $.model.editingId ?? `optimistic-${Date.now()}`,
+				categoryId: $.model.form.categoryId ? $.model.form.categoryId : null,
+				amount,
+				currency,
+				period,
+				resetAnchor: $.model.form.resetAnchor || todayInput(),
+				accountIds: $.model.accountIds.length > 0 ? [...$.model.accountIds] : null,
+				rolloverEnabled: $.model.form.rolloverEnabled === "true",
+				rolloverBalance: 0,
+				rolloverAnchor: null,
+				sortOrder: data.statuses.length,
+			}
+			const category = data.categories.find((item) => item.id === budget.categoryId)
+			const status: BudgetStatus = {
+				budget,
+				category: category ? { id: category.id, name: category.name, icon: category.icon, color: category.color } : null,
+				currency,
+				periodStart: budget.resetAnchor,
+				periodEnd: budget.resetAnchor,
+				limit: amount,
+				baseAmount: amount,
+				carryIn: null,
+				spent: 0,
+				remaining: amount,
+				share: 0,
+				elapsed: 0,
+				daysLeft: 0,
+				dailyAllowance: 0,
+				forecast: 0,
+				status: "fresh",
+				daily: [],
+				history: [],
+			}
+			rememberChange("budgets", data)
+			const next = {
+				...data,
+				statuses: $.model.editingId
+					? data.statuses.map((item) =>
+							item.budget.id === $.model.editingId
+								? { ...item, budget: { ...item.budget, ...budget, id: item.budget.id }, limit: amount, remaining: amount - item.spent }
+								: item,
+						)
+					: [...data.statuses, status],
+			}
+			patchCached("budgets", (key) => key.startsWith("GET /api/budgets/status"), (value) => {
+				const current = value as { currency?: string; budgets?: BudgetStatus[] }
+				if (!Array.isArray(current.budgets) || typeof current.currency !== "string") return value
+				return {
+					...current,
+					budgets: $.model.editingId
+						? current.budgets.map((item) =>
+								item.budget.id === $.model.editingId
+									? { ...item, budget: { ...item.budget, ...budget, id: item.budget.id }, limit: amount, remaining: amount - item.spent }
+									: item,
+							)
+						: [...current.budgets, status],
+				}
+			})
+			return $.evolve({ data: loaded(next), pending: true, formError: null, dialog: "none" }).run(
 				Save.make({ id: $.model.editingId, form: $.model.form, accountIds: $.model.accountIds, currency }),
 			)
 		},
-		Saved: ($) => $.evolve({ pending: false, dialog: "none", editingId: null }).run(Load.make()),
-		SaveFailed: ($, { error }) => $.evolve({ pending: false, formError: error }),
+		Saved: ($) => {
+			forgetCached("budgets")
+			takeChange("budgets")
+			return $.evolve({ pending: false, editingId: null }).run(Load.make())
+		},
+		SaveFailed: ($, { error }) => {
+			const previous = takeChange<BudgetsData>("budgets")
+			rollbackCached("budgets")
+			showToast(error)
+			return $.evolve({ pending: false, data: previous ? loaded(previous) : $.model.data, formError: error, dialog: "form" })
+		},
 		ConfirmDelete: ($) => {
 			const id = $.model.deleteId
 			if (!id) return $.model

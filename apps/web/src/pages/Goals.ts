@@ -27,7 +27,8 @@ import {
 	PageSkeleton,
 	SectionTitle,
 } from "../kit/composites/shared"
-import { attempt, errorMessage, failed, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
+import { attempt, errorMessage, failed, loaded, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
+import { forgetCached, patchCached, rememberChange, rollbackCached, showToast, takeChange } from "../data/optimistic"
 
 interface GoalsData {
 	readonly goals: ReadonlyArray<Goal>
@@ -125,6 +126,7 @@ const Create = Command.make(
 				else await goals.create({ ...input, accountId: null, icon: null, color: null })
 				return Message.Saved()
 			} catch (error) {
+				rollbackCached("goals")
 				return Message.SaveFailed({ error: errorMessage(error) })
 			}
 		}),
@@ -137,9 +139,14 @@ const Mutate = Command.make("MutateGoal", { args: { id: Schema.String, action: S
 			else if (action === "complete") await goals.update(id, { isCompleted: true })
 			else if (action === "pause") await goals.update(id, { paused: true })
 			else if (action === "resume") await goals.update(id, { paused: false })
-			return Message.Loaded({ result: { _tag: "Success", value: await loadData() } })
+			if (action === "delete") {
+				return Message.Loaded({ result: { _tag: "Success", value: await loadData() } })
+			}
+			return Message.Saved()
 		} catch (error) {
-			return Message.Loaded({ result: failed(errorMessage(error)) })
+			if (action === "delete") return Message.Loaded({ result: failed(errorMessage(error)) })
+			rollbackCached("goals")
+			return Message.SaveFailed({ error: errorMessage(error) })
 		}
 	}),
 )
@@ -153,6 +160,7 @@ const Contribute = Command.make(
 				await goals.contribute(id, amount)
 				return Message.ProgressSaved()
 			} catch (error) {
+				rollbackCached("goals")
 				return Message.ProgressFailed({ error: errorMessage(error) })
 			}
 		}),
@@ -268,9 +276,10 @@ export const GoalsPage = Html.component({
 				},
 			})
 		},
-		CloseDialog: ($) => $.evolve({ dialogOpen: false, editingId: null, formError: null }),
+		CloseDialog: ($) => $.evolve({ dialogOpen: false, editingId: null, formError: null, form: initialForm }),
 		FieldChanged: ($, { name, value }) => $.evolve({ form: { ...$.model.form, [name]: value } }),
 		Submit: ($) => {
+			if ($.model.pending) return $.model
 			const form = $.model.form
 			if (!(form.name ?? "").trim()) return $.evolve({ formError: "Goal name is required" })
 			if (!(numberFrom(form.targetAmount ?? "") > 0)) {
@@ -279,10 +288,64 @@ export const GoalsPage = Html.component({
 			if (numberFrom(form.currentAmount ?? "0") < 0) {
 				return $.evolve({ formError: "Current progress cannot be negative" })
 			}
-			return $.evolve({ pending: true, formError: null }).run(Create.make({ id: $.model.editingId, form }))
+			const data = valueOf($.model.data as Loaded<GoalsData>)
+			if (!data) return $.model
+			const goal: Goal = {
+				id: $.model.editingId ?? `optimistic-${Date.now()}`,
+				name: (form.name ?? "").trim(),
+				targetAmount: numberFrom(form.targetAmount ?? ""),
+				currentAmount: numberFrom(form.currentAmount ?? "0"),
+				currency: form.currency ?? "KES",
+				targetDate: form.targetDate ? new Date(form.targetDate).toISOString() : null,
+				accountId: null,
+				icon: null,
+				color: null,
+				isCompleted: false,
+				kind: form.kind === "debt" ? "debt" : "savings",
+				interestRate: form.kind === "debt" ? optionalNumber(form.interestRate) : null,
+				monthlyAmount: optionalNumber(form.monthlyAmount),
+				paused: form.paused === "true",
+			}
+			rememberChange("goals", data)
+			const next = {
+				...data,
+				goals: $.model.editingId
+					? data.goals.map((item) => (item.id === $.model.editingId ? { ...item, ...goal, id: item.id } : item))
+					: [...data.goals, goal],
+			}
+			patchCached("goals", (key) => key.startsWith("GET /api/goals"), (value) => {
+				const current = value as { goals?: Goal[] }
+				if (!Array.isArray(current.goals)) return value
+				return {
+					...current,
+					goals: $.model.editingId
+						? current.goals.map((item) => (item.id === $.model.editingId ? { ...item, ...goal, id: item.id } : item))
+						: [...current.goals, goal],
+				}
+			})
+			return $.evolve({
+				data: loaded(next),
+				pending: true,
+				formError: null,
+				dialogOpen: false,
+			}).run(Create.make({ id: $.model.editingId, form }))
 		},
-		Saved: ($) => $.evolve({ pending: false, dialogOpen: false, editingId: null, form: initialForm }).run(Load.make()),
-		SaveFailed: ($, { error }) => $.evolve({ pending: false, formError: error }),
+		Saved: ($) => {
+			forgetCached("goals")
+			takeChange("goals")
+			return $.evolve({ pending: false, editingId: null, form: initialForm }).run(Load.make())
+		},
+		SaveFailed: ($, { error }) => {
+			const previous = takeChange<GoalsData>("goals")
+			rollbackCached("goals")
+			showToast(error)
+			return $.evolve({
+				pending: false,
+				data: previous ? loaded(previous) : $.model.data,
+				formError: error,
+				dialogOpen: Boolean(($.model.form.name ?? "").trim()),
+			})
+		},
 		MenuChanged: ($, { id }) => $.evolve({ openMenu: id }),
 		MenuPicked: ($, { id, action }) => {
 			if (action === "progress") {
@@ -310,8 +373,36 @@ export const GoalsPage = Html.component({
 					},
 				})
 			}
-			if (action === "pause" || action === "resume") {
-				return $.evolve({ openMenu: null }).run(Mutate.make({ id, action }))
+			if (action === "pause" || action === "resume" || action === "complete") {
+				if ($.model.pending) return $.evolve({ openMenu: null })
+				const data = valueOf($.model.data as Loaded<GoalsData>)
+				if (!data) return $.evolve({ openMenu: null }).run(Mutate.make({ id, action }))
+				rememberChange("goals", data)
+				const next = {
+					...data,
+					goals: data.goals.map((goal) =>
+						goal.id !== id
+							? goal
+							: action === "complete"
+								? { ...goal, isCompleted: true }
+								: { ...goal, paused: action === "pause" },
+					),
+				}
+				patchCached("goals", (key) => key.startsWith("GET /api/goals"), (value) => {
+					const current = value as { goals?: Goal[] }
+					if (!Array.isArray(current.goals)) return value
+					return {
+						...current,
+						goals: current.goals.map((goal) =>
+							goal.id !== id
+								? goal
+								: action === "complete"
+									? { ...goal, isCompleted: true }
+									: { ...goal, paused: action === "pause" },
+						),
+					}
+				})
+				return $.evolve({ openMenu: null, pending: true, data: loaded(next) }).run(Mutate.make({ id, action }))
 			}
 			return $.evolve({ openMenu: null }).run(Mutate.make({ id, action }))
 		},
@@ -326,11 +417,43 @@ export const GoalsPage = Html.component({
 		SubmitProgress: ($, { id }) => {
 			const amount = numberFrom($.model.progressAmount)
 			if (!(amount > 0)) return $.evolve({ progressError: "Enter an amount greater than zero" })
+			if ($.model.pending) return $.model
+			const data = valueOf($.model.data as Loaded<GoalsData>)
+			if (data) {
+				rememberChange("goals", data)
+				const next = {
+					...data,
+					goals: data.goals.map((goal) =>
+						goal.id === id ? { ...goal, currentAmount: goal.currentAmount + amount } : goal,
+					),
+				}
+				patchCached("goals", (key) => key.startsWith("GET /api/goals"), (value) => {
+					const current = value as { goals?: Goal[] }
+					if (!Array.isArray(current.goals)) return value
+					return {
+						...current,
+						goals: current.goals.map((goal) =>
+							goal.id === id ? { ...goal, currentAmount: goal.currentAmount + amount } : goal,
+						),
+					}
+				})
+				return $.evolve({ pending: true, progressError: null, data: loaded(next), progressId: null, progressAmount: "" }).run(
+					Contribute.make({ id, amount }),
+				)
+			}
 			return $.evolve({ pending: true, progressError: null }).run(Contribute.make({ id, amount }))
 		},
-		ProgressSaved: ($) =>
-			$.evolve({ pending: false, progressId: null, progressAmount: "" }).run(Load.make()),
-		ProgressFailed: ($, { error }) => $.evolve({ pending: false, progressError: error }),
+		ProgressSaved: ($) => {
+			forgetCached("goals")
+			takeChange("goals")
+			return $.evolve({ pending: false, progressId: null, progressAmount: "" }).run(Load.make())
+		},
+		ProgressFailed: ($, { error }) => {
+			const previous = takeChange<GoalsData>("goals")
+			rollbackCached("goals")
+			showToast(error)
+			return $.evolve({ pending: false, progressError: error, data: previous ? loaded(previous) : $.model.data })
+		},
 	},
 	subscriptions: () => [
 		drawingReadySubscription(Message.DrawingReady()),

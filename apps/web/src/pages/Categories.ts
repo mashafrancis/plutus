@@ -15,7 +15,8 @@ import { Icon } from "../kit/Icon"
 import { CATEGORY_ICONS, CategoryGlyph, categoryIconName, categoryIconToStore } from "../kit/category-icon"
 import { DialogFooterButtons, dialogFooterClass, ErrorState, menuTriggerClass, PageSkeleton } from "../kit/composites/shared"
 import { drawingReadySubscription } from "../kit/lazy-drawing"
-import { attempt, errorMessage, failed, loading, loadStream, valueOf, type Loaded } from "./data"
+import { attempt, errorMessage, failed, loaded, loading, loadStream, valueOf, type Loaded } from "./data"
+import { forgetCached, patchCached, rememberChange, rollbackCached, showToast, takeChange } from "../data/optimistic"
 
 /** Dime's 24-colour category palette. */
 export const CATEGORY_PALETTE = [
@@ -121,6 +122,7 @@ const Save = Command.make(
 				else await categories.create(input)
 				return Message.Saved()
 			} catch (error) {
+				rollbackCached("categories")
 				return Message.SaveFailed({ error: errorMessage(error) })
 			}
 		}),
@@ -149,6 +151,7 @@ const Delete = Command.make(
 				await categories.delete(id, reassignTo || undefined)
 				return Message.Saved()
 			} catch (error) {
+				rollbackCached("categories")
 				return Message.SaveFailed({ error: errorMessage(error) })
 			}
 		}),
@@ -235,11 +238,58 @@ export const CategoriesPage = Html.component({
 			return $.run(AddSuggestion.make({ name, icon, type: $.model.tab, color: nextPaletteColor(used) }))
 		},
 		Submit: ($) => {
+			if ($.model.pending) return $.model
 			if (!($.model.form.name ?? "").trim()) return $.evolve({ formError: "Category name is required" })
-			return $.evolve({ pending: true, formError: null }).run(Save.make({ id: $.model.editingId, form: $.model.form }))
+			const data = valueOf($.model.data as Loaded<CategoriesData>)
+			if (!data) return $.model
+			const category: Category = {
+				id: $.model.editingId ?? `optimistic-${Date.now()}`,
+				name: ($.model.form.name ?? "").trim(),
+				icon: categoryIconToStore($.model.form.icon ?? ""),
+				color: $.model.form.color || CATEGORY_PALETTE[0] || "#64748b",
+				type: $.model.form.type === "income" ? "income" : "expense",
+				isDefault: false,
+			}
+			rememberChange("categories", data)
+			const next = {
+				...data,
+				categories: $.model.editingId
+					? data.categories.map((item) => (item.id === $.model.editingId ? { ...item, ...category, id: item.id, isDefault: item.isDefault } : item))
+					: [...data.categories, category],
+			}
+			patchCached("categories", (key) => key.startsWith("GET /api/categories"), (value) => {
+				const current = value as { categories?: Category[] }
+				if (!Array.isArray(current.categories)) return value
+				return {
+					...current,
+					categories: $.model.editingId
+						? current.categories.map((item) => (item.id === $.model.editingId ? { ...item, ...category, id: item.id } : item))
+						: [...current.categories, category],
+				}
+			})
+			return $.evolve({
+				data: loaded(next),
+				pending: true,
+				formError: null,
+				dialog: "none",
+			}).run(Save.make({ id: $.model.editingId, form: $.model.form }))
 		},
-		Saved: ($) => $.evolve({ pending: false, dialog: "none", editingId: null, deleteId: null }).run(Load.make()),
-		SaveFailed: ($, { error }) => $.evolve({ pending: false, formError: error }),
+		Saved: ($) => {
+			forgetCached("categories")
+			takeChange("categories")
+			return $.evolve({ pending: false, dialog: "none", editingId: null, deleteId: null }).run(Load.make())
+		},
+		SaveFailed: ($, { error }) => {
+			const previous = takeChange<CategoriesData>("categories")
+			rollbackCached("categories")
+			showToast(error)
+			return $.evolve({
+				pending: false,
+				data: previous ? loaded(previous) : $.model.data,
+				formError: error,
+				dialog: $.model.deleteId ? $.model.dialog : "form",
+			})
+		},
 		ConfirmDelete: ($) => {
 			const id = $.model.deleteId
 			if (!id) return $.model
