@@ -37,8 +37,16 @@ export const processDeletedRowPurge = Effect.gen(function* () {
 		WHERE deleted_at IS NOT NULL AND deleted_at < ${cutoff}
 	`
 	const accounts = yield* sql`
-		SELECT COUNT(*) AS count FROM accounts
-		WHERE deleted_at IS NOT NULL AND deleted_at < ${cutoff}
+		SELECT COUNT(*) AS count FROM accounts a
+		WHERE a.deleted_at IS NOT NULL AND a.deleted_at < ${cutoff}
+			AND NOT EXISTS (
+				SELECT 1 FROM transactions t
+				WHERE t.account_id = a.id OR t.to_account_id = a.id
+			)
+			AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.account_id = a.id)
+			AND NOT EXISTS (SELECT 1 FROM quick_add_templates q WHERE q.account_id = a.id)
+			AND NOT EXISTS (SELECT 1 FROM goals g WHERE g.account_id = a.id)
+			AND NOT EXISTS (SELECT 1 FROM investments i WHERE i.account_id = a.id)
 	`
 	const categories = yield* sql`
 		SELECT COUNT(*) AS count FROM categories c
@@ -55,7 +63,18 @@ export const processDeletedRowPurge = Effect.gen(function* () {
 	yield* sql`DELETE FROM subscriptions WHERE deleted_at IS NOT NULL AND deleted_at < ${cutoff}`
 	yield* sql`DELETE FROM investments WHERE deleted_at IS NOT NULL AND deleted_at < ${cutoff}`
 	yield* sql`DELETE FROM goals WHERE deleted_at IS NOT NULL AND deleted_at < ${cutoff}`
-	yield* sql`DELETE FROM accounts WHERE deleted_at IS NOT NULL AND deleted_at < ${cutoff}`
+	yield* sql`
+		DELETE FROM accounts a
+		WHERE a.deleted_at IS NOT NULL AND a.deleted_at < ${cutoff}
+			AND NOT EXISTS (
+				SELECT 1 FROM transactions t
+				WHERE t.account_id = a.id OR t.to_account_id = a.id
+			)
+			AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.account_id = a.id)
+			AND NOT EXISTS (SELECT 1 FROM quick_add_templates q WHERE q.account_id = a.id)
+			AND NOT EXISTS (SELECT 1 FROM goals g WHERE g.account_id = a.id)
+			AND NOT EXISTS (SELECT 1 FROM investments i WHERE i.account_id = a.id)
+	`
 	yield* sql`
 		DELETE FROM categories c
 		WHERE c.deleted_at IS NOT NULL AND c.deleted_at < ${cutoff}

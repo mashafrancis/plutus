@@ -87,6 +87,8 @@ export const processSubscriptionRenewals = Effect.gen(function* () {
 			SELECT id FROM categories WHERE id = ${sub.categoryId} AND user_id = ${sub.userId} AND deleted_at IS NULL
 		`.pipe(Effect.mapError((e) => new Error(`Failed to load renewal category: ${String(e)}`)))
 
+		if (sub.autoRenew && (!ownedAccount || ownedCategories.length === 0)) continue
+
 		if (sub.autoRenew && ownedAccount && ownedCategories.length > 0) {
 			const txId = crypto.randomUUID()
 			const txNow = new Date().toISOString()

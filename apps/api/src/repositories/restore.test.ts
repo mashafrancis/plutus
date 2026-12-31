@@ -47,6 +47,11 @@ describe("undo restore", () => {
 		expect(source).toContain("applyBalanceEffects")
 	})
 
+	it("leaves an auto-renew due when its account or category is gone", () => {
+		const source = read("cron/subscription-renewals.ts")
+		expect(source).toContain("if (sub.autoRenew && (!ownedAccount || ownedCategories.length === 0)) continue")
+	})
+
 	it("hides deleted rows from Electric shapes", () => {
 		const scope = readFileSync(join(apiRoot, "../../electric-sync/src/scope.ts"), "utf8")
 		const index = readFileSync(join(apiRoot, "../../electric-sync/src/index.ts"), "utf8")
