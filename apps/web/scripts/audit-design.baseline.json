@@ -47,14 +47,15 @@
       "arbitraryValues": 4
     },
     "margin": {
-      "totalHits": 58,
-      "uniqueTokens": 21,
+      "totalHits": 59,
+      "uniqueTokens": 22,
       "tokens": {
         "#mb-1": 2,
         "#mb-2": 2,
         "#mb-4": 4,
         "#mb-6": 1,
         "#mb-8": 1,
+        "#ml-3": 1,
         "#mr-2": 1,
         "#mt-0": 1,
         "#mt-0.5": 2,
@@ -74,7 +75,7 @@
       }
     },
     "gap": {
-      "totalHits": 243,
+      "totalHits": 242,
       "uniqueTokens": 10,
       "tokens": {
         "#gap-0.5": 3,
@@ -83,7 +84,7 @@
         "#gap-16": 1,
         "#gap-2": 75,
         "#gap-2.5": 1,
-        "#gap-3": 39,
+        "#gap-3": 38,
         "#gap-4": 74,
         "#gap-6": 10,
         "#gap-8": 1
@@ -166,10 +167,10 @@
         }
       },
       "fontWeights": {
-        "totalHits": 13,
+        "totalHits": 14,
         "uniqueTokens": 1,
         "tokens": {
-          "#font-medium": 13
+          "#font-medium": 14
         }
       },
       "leading": {
@@ -235,9 +236,9 @@
     }
   },
   "bundle": {
-    "cssBytes": 70215,
-    "jsBytes": 3133545,
-    "jsGzipBytes": 980134,
+    "cssBytes": 70258,
+    "jsBytes": 3137055,
+    "jsGzipBytes": 980347,
     "fontBytes": 132104
   }
 }

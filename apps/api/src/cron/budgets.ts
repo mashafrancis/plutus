@@ -16,7 +16,7 @@ import { getBudgetStatuses } from "../repositories/budgets.js"
 export const processBudgetAlerts = Effect.gen(function* () {
 	const sql = yield* PgClient.PgClient
 	const today = new Date().toISOString().slice(0, 10)
-	const users = yield* sql`SELECT DISTINCT user_id FROM budgets`.pipe(
+	const users = yield* sql`SELECT DISTINCT user_id FROM budgets WHERE deleted_at IS NULL`.pipe(
 		Effect.mapError((e) => new Error(`Failed to load budget users: ${String(e)}`)),
 	)
 

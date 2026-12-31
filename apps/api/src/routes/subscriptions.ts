@@ -62,6 +62,14 @@ export const handleDeleteSubscription = (userId: UserId, subscriptionId: string)
 		})
 	})
 
+export const handleRestoreSubscription = (userId: UserId, subscriptionId: string) =>
+	Effect.gen(function* () {
+		yield* Repo.restoreSubscription(userId, subscriptionId as SubscriptionId)
+		return new Response(JSON.stringify({ success: true }), {
+			headers: { "Content-Type": "application/json" },
+		})
+	})
+
 export const handleGetUpcomingRenewals = (userId: UserId, url: URL) =>
 	Effect.gen(function* () {
 		const daysAhead = Number(url.searchParams.get("days") ?? 7)

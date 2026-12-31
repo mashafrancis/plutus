@@ -40,7 +40,7 @@ const readJson = (request: Request) =>
 const loadCategories = (userId: UserId) =>
 	Effect.gen(function* () {
 		const sql = yield* PgClient.PgClient
-		const rows = yield* sql`SELECT id, name, type FROM categories WHERE user_id = ${userId} ORDER BY sort_order, name`
+		const rows = yield* sql`SELECT id, name, type FROM categories WHERE user_id = ${userId} AND deleted_at IS NULL ORDER BY sort_order, name`
 		return rows.map(
 			(row): CategoryOption => ({ id: String(row.id), name: String(row.name), type: String(row.type) }),
 		)
@@ -101,6 +101,8 @@ export const handleCategorize = (userId: UserId, request: Request, ai: AiBinding
 			FROM transactions t
 			JOIN categories c ON c.id = t.category_id AND c.user_id = t.user_id
 			WHERE t.user_id = ${userId}
+				AND t.deleted_at IS NULL
+				AND c.deleted_at IS NULL
 				AND t.type = ${type}
 				AND c.type = ${type}
 				AND (LOWER(t.description) = LOWER(${description}) OR LOWER(t.description) LIKE ${`%${description.toLowerCase()}%`})

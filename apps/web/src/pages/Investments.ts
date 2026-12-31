@@ -150,6 +150,14 @@ const Delete = Command.make("DeleteInvestment", { args: { id: Schema.String } },
 	Effect.promise(async () => {
 		try {
 			await investments.delete(id)
+		} catch (error) {
+			rollbackCached("investments")
+			showToast(errorMessage(error))
+			const previous = takeChange<InvestmentsData>("investments")
+			return Message.Loaded({ result: previous ? { _tag: "Success", value: previous } : failed(errorMessage(error)) })
+		}
+		showToast("Investment deleted", { resource: "investments", id })
+		try {
 			return Message.Loaded({ result: { _tag: "Success", value: await loadData() } })
 		} catch (error) {
 			return Message.Loaded({ result: failed(errorMessage(error)) })
@@ -230,7 +238,19 @@ export const InvestmentsPage = Html.component({
 			})
 		},
 		MenuChanged: ($, { id }) => $.evolve({ openMenu: id }),
-		AskDelete: ($, { id }) => $.evolve({ openMenu: null, deleteId: id }),
+		AskDelete: ($, { id }) => {
+			if ($.model.pending) return $.evolve({ openMenu: null })
+			const data = valueOf($.model.data as Loaded<InvestmentsData>)
+			if (!data) return $.evolve({ openMenu: null })
+			rememberChange("investments", data)
+			const next = { ...data, investments: data.investments.filter((item) => item.id !== id) }
+			patchCached("investments", (key) => key.startsWith("GET /api/investments"), (value) => {
+				const current = value as { investments?: Investment[] }
+				if (!Array.isArray(current.investments)) return value
+				return { ...current, investments: current.investments.filter((item) => item.id !== id) }
+			})
+			return $.evolve({ openMenu: null, deleteId: null, pending: true, data: loaded(next) }).run(Delete.make({ id }))
+		},
 		CancelDelete: ($) => $.evolve({ deleteId: null }),
 		ConfirmDelete: ($) => {
 			const id = $.model.deleteId
@@ -264,7 +284,6 @@ export const InvestmentsPage = Html.component({
 		const isPositive = total.gainLoss >= 0
 		const addButton = (label: string, variant: "default" | "outline" = "default") =>
 			Button(h, { variant }, [Icon(h, { name: "plus" }), label]).on("click", Message.OpenDialog())
-		const deleteTarget = data.investments.find((item) => item.id === model.deleteId)
 
 		return Page(h, [
 			PageHeader(h, {
@@ -541,18 +560,6 @@ export const InvestmentsPage = Html.component({
 								}),
 							),
 					),
-			}),
-			DialogView(h, {
-				key: "delete-investment",
-				open: model.deleteId !== null,
-				title: "Delete investment",
-				description: deleteTarget ? `Delete "${deleteTarget.name}"? This cannot be undone.` : "Delete this investment?",
-				onClose: Message.CancelDelete(),
-				content: null,
-				footer: [
-					Button(h, { variant: "outline" }, ["Cancel"]).on("click", Message.CancelDelete()),
-					Button(h, { variant: "destructive" }, ["Delete"]).on("click", Message.ConfirmDelete()),
-				],
 			}),
 		])
 	},

@@ -56,25 +56,25 @@ const loadRows = (userId: UserId, tzOffset: number) =>
 				LEFT JOIN categories c ON c.id = t.category_id AND c.user_id = t.user_id
 				LEFT JOIN accounts a ON a.id = t.account_id AND a.user_id = t.user_id
 				LEFT JOIN accounts ta ON ta.id = t.to_account_id AND ta.user_id = t.user_id
-				WHERE t.user_id = ${userId}
+				WHERE t.user_id = ${userId} AND t.deleted_at IS NULL
 				ORDER BY t.date ASC
 			`,
 			sql`
 				SELECT id, name, type, currency, balance, is_archived
 				FROM accounts
-				WHERE user_id = ${userId}
+				WHERE user_id = ${userId} AND deleted_at IS NULL
 			`,
 			sql`
 				SELECT id, name, account_id, category_id, amount, currency, frequency, interval_count,
 					next_renewal_date, status
 				FROM subscriptions
-				WHERE user_id = ${userId}
+				WHERE user_id = ${userId} AND deleted_at IS NULL
 			`,
 			sql`
 				SELECT id, name, kind, target_amount, current_amount, target_date, created_at,
 					monthly_amount, interest_rate, paused, is_completed
 				FROM goals
-				WHERE user_id = ${userId}
+				WHERE user_id = ${userId} AND deleted_at IS NULL
 			`,
 			sql`
 				SELECT DISTINCT ON (base_currency, target_currency) base_currency, target_currency, rate

@@ -61,6 +61,14 @@ export const handleDeleteInvestment = (userId: UserId, investmentId: string) =>
 		})
 	})
 
+export const handleRestoreInvestment = (userId: UserId, investmentId: string) =>
+	Effect.gen(function* () {
+		yield* Repo.restoreInvestment(userId, investmentId as InvestmentId)
+		return new Response(JSON.stringify({ success: true }), {
+			headers: { "Content-Type": "application/json" },
+		})
+	})
+
 export const handleGetInvestmentsSummary = (userId: UserId) =>
 	Effect.gen(function* () {
 		const summary = yield* Repo.getInvestmentsSummary(userId)

@@ -31,6 +31,7 @@ export const processInvestmentSnapshots = Effect.gen(function* () {
 	const investments = yield* sql`
 		SELECT id, user_id, current_price, quantity
 		FROM investments
+		WHERE deleted_at IS NULL
 	`.pipe(Effect.mapError((e) => new Error(`Failed to fetch investments: ${String(e)}`)))
 
 	let created = 0

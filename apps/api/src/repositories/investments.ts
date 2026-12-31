@@ -49,7 +49,7 @@ export const listInvestments = (userId: UserId, limit = 100, offset = 0) =>
 		const sql = yield* PgClient.PgClient
 		const rows = yield* sql`
 			SELECT * FROM investments
-			WHERE user_id = ${userId}
+			WHERE user_id = ${userId} AND deleted_at IS NULL
 			ORDER BY current_price * quantity DESC
 			LIMIT ${limit} OFFSET ${offset}
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "listInvestments", message: String(e) })))
@@ -62,7 +62,7 @@ export const getInvestment = (userId: UserId, investmentId: InvestmentId) =>
 		const sql = yield* PgClient.PgClient
 		const rows = yield* sql`
 			SELECT * FROM investments
-			WHERE id = ${investmentId} AND user_id = ${userId}
+			WHERE id = ${investmentId} AND user_id = ${userId} AND deleted_at IS NULL
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "getInvestment", message: String(e) })))
 
 		if (rows.length === 0) {
@@ -132,7 +132,7 @@ export const updateInvestment = (userId: UserId, investmentId: InvestmentId, inp
 		const rows = yield* sql`
 			UPDATE investments
 			SET ${sql.update(changes)}
-			WHERE id = ${investmentId} AND user_id = ${userId}
+			WHERE id = ${investmentId} AND user_id = ${userId} AND deleted_at IS NULL
 			RETURNING *
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "updateInvestment", message: String(e) })))
 
@@ -154,8 +154,9 @@ export const deleteInvestment = (userId: UserId, investmentId: InvestmentId) =>
 		const existing = yield* getInvestment(userId, investmentId)
 
 		yield* sql`
-			DELETE FROM investments
-			WHERE id = ${investmentId} AND user_id = ${userId}
+			UPDATE investments
+			SET deleted_at = NOW(), updated_at = NOW()
+			WHERE id = ${investmentId} AND user_id = ${userId} AND deleted_at IS NULL
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "deleteInvestment", message: String(e) })))
 
 		yield* createActivity({
@@ -166,6 +167,21 @@ export const deleteInvestment = (userId: UserId, investmentId: InvestmentId) =>
 			description: `Deleted investment "${existing.name}"`,
 		})
 
+		return { success: true }
+	})
+
+export const restoreInvestment = (userId: UserId, investmentId: InvestmentId) =>
+	Effect.gen(function* () {
+		const sql = yield* PgClient.PgClient
+		const rows = yield* sql`
+			UPDATE investments
+			SET deleted_at = NULL, updated_at = NOW()
+			WHERE id = ${investmentId} AND user_id = ${userId}
+			RETURNING id
+		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "restoreInvestment", message: String(e) })))
+		if (rows.length === 0) {
+			return yield* Effect.fail(new NotFoundError({ resource: "Investment", id: investmentId }))
+		}
 		return { success: true }
 	})
 
@@ -180,7 +196,7 @@ export const getInvestmentsSummary = (userId: UserId) =>
 				SUM(quantity * current_price) as current_value,
 				SUM(quantity * purchase_price) as cost_basis
 			FROM investments
-			WHERE user_id = ${userId}
+			WHERE user_id = ${userId} AND deleted_at IS NULL
 			GROUP BY type
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "getInvestmentsSummary", message: String(e) })))
 
@@ -190,7 +206,7 @@ export const getInvestmentsSummary = (userId: UserId) =>
 				SUM(quantity * purchase_price) as total_cost,
 				COUNT(*) as count
 			FROM investments
-			WHERE user_id = ${userId}
+			WHERE user_id = ${userId} AND deleted_at IS NULL
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "getInvestmentsSummary", message: String(e) })))
 
 		const totalValue = Number(totalRow[0]?.total_value ?? 0)
@@ -255,6 +271,7 @@ export const getPortfolioHistory = (userId: UserId, days = 30) =>
 				SUM(total_value) as total_value
 			FROM investment_snapshots
 			WHERE user_id = ${userId} AND date >= ${startDate.toISOString()}
+				AND investment_id IN (SELECT id FROM investments WHERE user_id = ${userId} AND deleted_at IS NULL)
 			GROUP BY DATE(date)
 			ORDER BY snapshot_date ASC
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "getPortfolioHistory", message: String(e) })))

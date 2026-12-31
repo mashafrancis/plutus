@@ -9,6 +9,7 @@ import { processInvestmentSnapshots } from "./investment-snapshots.js";
 import { processNotificationCleanup } from "./notification-cleanup.js";
 import { processBudgetAlerts } from "./budgets.js";
 import { processReminders } from "./reminders.js";
+import { processDeletedRowPurge } from "./purge-deleted.js";
 
 type CronType =
   | "subscription-renewals"
@@ -92,7 +93,12 @@ export const dispatchCronJob = (
         case "exchange-rates":
           return runJob(processExchangeRatesRefresh);
         case "investment-snapshots":
-          return runJob(processInvestmentSnapshots);
+          return runJob(
+            Effect.all({
+              snapshots: processInvestmentSnapshots,
+              purged: processDeletedRowPurge,
+            }),
+          );
         case "notification-cleanup":
           return runJob(processNotificationCleanup);
       }

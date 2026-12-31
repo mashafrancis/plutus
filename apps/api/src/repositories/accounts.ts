@@ -10,6 +10,7 @@ import { NotFoundError, DatabaseError } from "../lib/errors.js"
 import { createActivity } from "../lib/activity.js"
 import type { CreateAccountInput, UpdateAccountInput } from "../lib/schemas.js"
 import { updateRecord } from "../lib/ownership.js"
+import { applyBalanceEffects } from "./transactions.js"
 
 const mapRow = (row: object): Account => {
 	const r = row as Record<string, unknown>
@@ -35,13 +36,13 @@ export const listAccounts = (userId: UserId, includeArchived = false, limit = 10
 		const rows = includeArchived
 			? yield* sql`
 					SELECT * FROM accounts
-					WHERE user_id = ${userId}
+					WHERE user_id = ${userId} AND deleted_at IS NULL
 					ORDER BY is_archived ASC, name ASC
 					LIMIT ${limit} OFFSET ${offset}
 				`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "listAccounts", message: String(e) })))
 			: yield* sql`
 					SELECT * FROM accounts
-					WHERE user_id = ${userId} AND is_archived = false
+					WHERE user_id = ${userId} AND is_archived = false AND deleted_at IS NULL
 					ORDER BY name ASC
 					LIMIT ${limit} OFFSET ${offset}
 				`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "listAccounts", message: String(e) })))
@@ -54,7 +55,7 @@ export const getAccount = (userId: UserId, accountId: AccountId) =>
 		const sql = yield* PgClient.PgClient
 		const rows = yield* sql`
 			SELECT * FROM accounts
-			WHERE id = ${accountId} AND user_id = ${userId}
+			WHERE id = ${accountId} AND user_id = ${userId} AND deleted_at IS NULL
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "getAccount", message: String(e) })))
 
 		if (rows.length === 0) {
@@ -116,7 +117,7 @@ export const updateAccount = (userId: UserId, accountId: AccountId, input: Updat
 		const rows = yield* sql`
 			UPDATE accounts
 			SET ${sql.update(changes)}
-			WHERE id = ${accountId} AND user_id = ${userId}
+			WHERE id = ${accountId} AND user_id = ${userId} AND deleted_at IS NULL
 			RETURNING *
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "updateAccount", message: String(e) })))
 
@@ -140,10 +141,46 @@ export const deleteAccount = (userId: UserId, accountId: AccountId) =>
 
 		const existing = yield* getAccount(userId, accountId)
 
-		yield* sql`
-			DELETE FROM accounts
-			WHERE id = ${accountId} AND user_id = ${userId}
-		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "deleteAccount", message: String(e) })))
+		const stamp = new Date().toISOString()
+		yield* sql.withTransaction(
+			Effect.gen(function* () {
+				const doomed = yield* sql`
+					UPDATE transactions
+					SET deleted_at = ${stamp}, updated_at = ${stamp}
+					WHERE user_id = ${userId} AND deleted_at IS NULL
+						AND (account_id = ${accountId} OR to_account_id = ${accountId})
+					RETURNING *
+				`
+				yield* sql`
+					UPDATE subscriptions
+					SET deleted_at = ${stamp}, updated_at = ${stamp}
+					WHERE user_id = ${userId} AND account_id = ${accountId} AND deleted_at IS NULL
+				`
+				yield* sql`
+					UPDATE quick_add_templates
+					SET deleted_at = ${stamp}, updated_at = ${stamp}
+					WHERE user_id = ${userId} AND account_id = ${accountId} AND deleted_at IS NULL
+				`
+				const deleted = yield* sql`
+					UPDATE accounts
+					SET deleted_at = ${stamp}, updated_at = ${stamp}
+					WHERE id = ${accountId} AND user_id = ${userId} AND deleted_at IS NULL
+					RETURNING id
+				`
+				if (deleted.length === 0) return
+				for (const row of doomed) {
+					const tx = row as Record<string, unknown>
+					yield* applyBalanceEffects(userId, {
+						accountId: String(tx.account_id),
+						type: tx.type as "expense" | "income" | "transfer",
+						amount: Number(tx.amount),
+						currency: String(tx.currency),
+						toAccountId: tx.to_account_id ? String(tx.to_account_id) : null,
+						direction: -1,
+					})
+				}
+			}),
+		).pipe(Effect.mapError((e) => new DatabaseError({ operation: "deleteAccount", message: String(e) })))
 
 		yield* createActivity({
 			userId,
@@ -152,6 +189,84 @@ export const deleteAccount = (userId: UserId, accountId: AccountId) =>
 			entityType: "account",
 			description: `Deleted account "${existing.name}"`,
 		})
+
+		return { success: true }
+	})
+
+export const restoreAccount = (userId: UserId, accountId: AccountId) =>
+	Effect.gen(function* () {
+		const sql = yield* PgClient.PgClient
+		const rows = yield* sql`
+			SELECT * FROM accounts
+			WHERE id = ${accountId} AND user_id = ${userId}
+		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "restoreAccount", message: String(e) })))
+		if (rows.length === 0) {
+			return yield* Effect.fail(new NotFoundError({ resource: "Account", id: accountId }))
+		}
+		const stamp = rows[0]?.deleted_at
+		if (stamp == null) return { success: true }
+
+		yield* sql
+			.withTransaction(
+				Effect.gen(function* () {
+					const restoredAccount = yield* sql`
+						UPDATE accounts SET deleted_at = NULL, updated_at = NOW()
+						WHERE id = ${accountId} AND user_id = ${userId} AND deleted_at = ${stamp}
+						RETURNING id
+					`
+					if (restoredAccount.length === 0) return
+					const restored = yield* sql`
+						UPDATE transactions SET deleted_at = NULL, updated_at = NOW()
+						WHERE user_id = ${userId} AND deleted_at = ${stamp}
+							AND (account_id = ${accountId} OR to_account_id = ${accountId})
+							AND EXISTS (
+								SELECT 1 FROM accounts
+								WHERE accounts.id = transactions.account_id AND accounts.deleted_at IS NULL
+							)
+							AND (
+								transactions.to_account_id IS NULL
+								OR EXISTS (
+									SELECT 1 FROM accounts
+									WHERE accounts.id = transactions.to_account_id AND accounts.deleted_at IS NULL
+								)
+							)
+						RETURNING *
+					`
+					yield* sql`
+						UPDATE transactions
+						SET deleted_at = other.deleted_at, updated_at = NOW()
+						FROM accounts other
+						WHERE transactions.user_id = ${userId}
+							AND transactions.deleted_at = ${stamp}
+							AND transactions.type = 'transfer'
+							AND (
+								(transactions.account_id = ${accountId} AND other.id = transactions.to_account_id)
+								OR (transactions.to_account_id = ${accountId} AND other.id = transactions.account_id)
+							)
+							AND other.deleted_at IS NOT NULL
+					`
+					yield* sql`
+						UPDATE subscriptions SET deleted_at = NULL, updated_at = NOW()
+						WHERE user_id = ${userId} AND account_id = ${accountId} AND deleted_at = ${stamp}
+					`
+					yield* sql`
+						UPDATE quick_add_templates SET deleted_at = NULL, updated_at = NOW()
+						WHERE user_id = ${userId} AND account_id = ${accountId} AND deleted_at = ${stamp}
+					`
+					for (const row of restored) {
+						const tx = row as Record<string, unknown>
+						yield* applyBalanceEffects(userId, {
+							accountId: String(tx.account_id),
+							type: tx.type as "expense" | "income" | "transfer",
+							amount: Number(tx.amount),
+							currency: String(tx.currency),
+							toAccountId: tx.to_account_id ? String(tx.to_account_id) : null,
+							direction: 1,
+						})
+					}
+				}),
+			)
+			.pipe(Effect.mapError((e) => new DatabaseError({ operation: "restoreAccount", message: String(e) })))
 
 		return { success: true }
 	})
@@ -166,7 +281,7 @@ export const getAccountsSummary = (userId: UserId) =>
 				SUM(balance) as total_balance,
 				COUNT(*) as count
 			FROM accounts
-			WHERE user_id = ${userId} AND is_archived = false
+			WHERE user_id = ${userId} AND is_archived = false AND deleted_at IS NULL
 			GROUP BY type
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "getAccountsSummary", message: String(e) })))
 
@@ -175,7 +290,7 @@ export const getAccountsSummary = (userId: UserId) =>
 				SUM(balance) as total_balance,
 				COUNT(*) as count
 			FROM accounts
-			WHERE user_id = ${userId} AND is_archived = false
+			WHERE user_id = ${userId} AND is_archived = false AND deleted_at IS NULL
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "getAccountsSummary", message: String(e) })))
 
 		return {
@@ -198,7 +313,7 @@ export const updateAccountBalance = (userId: UserId, accountId: AccountId, delta
 		const rows = yield* sql`
 			UPDATE accounts
 			SET balance = balance + ${delta}, updated_at = ${new Date().toISOString()}
-			WHERE id = ${accountId} AND user_id = ${userId}
+			WHERE id = ${accountId} AND user_id = ${userId} AND deleted_at IS NULL
 			RETURNING *
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "updateAccountBalance", message: String(e) })))
 

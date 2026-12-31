@@ -123,8 +123,10 @@ const Delete = Command.make("DeleteQuickAdd", { args: { id: Schema.String } }, (
 	Effect.promise(async () => {
 		try {
 			await quickAdd.delete(id)
+			showToast("Template deleted", { resource: "quick-add", id })
 			return Message.Deleted()
 		} catch (error) {
+			rollbackCached("quick-add")
 			return Message.SaveFailed({ error: errorMessage(error) })
 		}
 	}),
@@ -196,7 +198,19 @@ export const QuickAddPage = Html.component({
 			if (!template || !data) return $.evolve({ openMenu: null })
 			return $.evolve({ dialog: "form", editingId: id, openMenu: null, formError: null, form: formFor(template, data) })
 		},
-		OpenDelete: ($, { id }) => $.evolve({ dialog: "delete", deleteId: id, openMenu: null, formError: null }),
+		OpenDelete: ($, { id }) => {
+			if ($.model.pending) return $.model
+			const data = valueOf($.model.data as Loaded<QuickAddData>)
+			if (!data) return $.model
+			rememberChange("quick-add", data)
+			const next = { ...data, templates: data.templates.filter((item) => item.id !== id) }
+			patchCached("quick-add", (key) => key.startsWith("GET /api/quick-add"), (value) => {
+				const current = value as { templates?: QuickAddTemplate[] }
+				if (!Array.isArray(current.templates)) return value
+				return { ...current, templates: current.templates.filter((item) => item.id !== id) }
+			})
+			return $.evolve({ dialog: "none", deleteId: id, openMenu: null, pending: true, data: loaded(next) }).run(Delete.make({ id }))
+		},
 		CloseDialog: ($) => $.evolve({ dialog: "none", deleteId: null, formError: null }),
 		FieldChanged: ($, { name, value }) => {
 			const form = { ...$.model.form, [name]: value }
@@ -268,8 +282,9 @@ export const QuickAddPage = Html.component({
 			return $.evolve({
 				pending: false,
 				data: previous ? loaded(previous) : $.model.data,
-				formError: error,
-				dialog: $.model.deleteId ? $.model.dialog : "form",
+				formError: $.model.deleteId ? null : error,
+				dialog: $.model.deleteId ? "none" : "form",
+				deleteId: null,
 			})
 		},
 		ConfirmDelete: ($) => {
@@ -292,7 +307,19 @@ export const QuickAddPage = Html.component({
 		},
 		MenuChanged: ($, { id }) => $.evolve({ openMenu: id }),
 		MenuPicked: ($, { id, action }) => {
-			if (action === "delete") return $.evolve({ dialog: "delete", deleteId: id, openMenu: null, formError: null })
+			if (action === "delete") {
+				if ($.model.pending) return $.evolve({ openMenu: null })
+				const data = valueOf($.model.data as Loaded<QuickAddData>)
+				if (!data) return $.evolve({ openMenu: null })
+				rememberChange("quick-add", data)
+				const next = { ...data, templates: data.templates.filter((item) => item.id !== id) }
+				patchCached("quick-add", (key) => key.startsWith("GET /api/quick-add"), (value) => {
+					const current = value as { templates?: QuickAddTemplate[] }
+					if (!Array.isArray(current.templates)) return value
+					return { ...current, templates: current.templates.filter((item) => item.id !== id) }
+				})
+				return $.evolve({ dialog: "none", deleteId: id, openMenu: null, pending: true, data: loaded(next) }).run(Delete.make({ id }))
+			}
 			if (action === "log") {
 				const template = valueOf($.model.data as Loaded<QuickAddData>)?.templates.find((item) => item.id === id)
 				if (!template || $.model.pending) return $.evolve({ openMenu: null })
@@ -325,7 +352,6 @@ export const QuickAddPage = Html.component({
 		}
 		const full = data.templates.length >= MAX_TEMPLATES
 		const type = model.form.type === "income" ? "income" : "expense"
-		const deleteTarget = data.templates.find((template) => template.id === model.deleteId)
 
 		return Page(h, [
 			PageHeader(h, {
@@ -463,18 +489,6 @@ export const QuickAddPage = Html.component({
 								}),
 							),
 					),
-			}),
-			DialogView(h, {
-				key: "quick-add-delete",
-				open: model.dialog === "delete",
-				title: "Delete template",
-				description: deleteTarget ? `Delete "${deleteTarget.name}"? Transactions you already logged stay.` : "Delete this template?",
-				onClose: Message.CloseDialog(),
-				content: model.formError ? Alert(h, { tone: "error", message: model.formError }) : null,
-				footer: [
-					Button(h, { variant: "outline" }, ["Cancel"]).on("click", Message.CloseDialog()),
-					Button(h, { variant: "destructive", disabled: model.pending }, ["Delete"]).on("click", Message.ConfirmDelete()),
-				],
 			}),
 		])
 	},

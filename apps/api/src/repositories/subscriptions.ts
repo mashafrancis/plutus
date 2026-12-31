@@ -41,13 +41,13 @@ export const listSubscriptions = (userId: UserId, status?: Subscription["status"
 		const rows = status
 			? yield* sql`
 					SELECT * FROM subscriptions
-					WHERE user_id = ${userId} AND status = ${status}
+					WHERE user_id = ${userId} AND status = ${status} AND deleted_at IS NULL
 					ORDER BY next_renewal_date ASC
 					LIMIT ${limit} OFFSET ${offset}
 				`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "listSubscriptions", message: String(e) })))
 			: yield* sql`
 					SELECT * FROM subscriptions
-					WHERE user_id = ${userId}
+					WHERE user_id = ${userId} AND deleted_at IS NULL
 					ORDER BY status ASC, next_renewal_date ASC
 					LIMIT ${limit} OFFSET ${offset}
 				`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "listSubscriptions", message: String(e) })))
@@ -60,7 +60,7 @@ export const getSubscription = (userId: UserId, subscriptionId: SubscriptionId) 
 		const sql = yield* PgClient.PgClient
 		const rows = yield* sql`
 			SELECT * FROM subscriptions
-			WHERE id = ${subscriptionId} AND user_id = ${userId}
+			WHERE id = ${subscriptionId} AND user_id = ${userId} AND deleted_at IS NULL
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "getSubscription", message: String(e) })))
 
 		if (rows.length === 0) {
@@ -137,7 +137,7 @@ export const updateSubscription = (userId: UserId, subscriptionId: SubscriptionI
 		const rows = yield* sql`
 			UPDATE subscriptions
 			SET ${sql.update(changes)}
-			WHERE id = ${subscriptionId} AND user_id = ${userId}
+			WHERE id = ${subscriptionId} AND user_id = ${userId} AND deleted_at IS NULL
 			RETURNING *
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "updateSubscription", message: String(e) })))
 
@@ -162,8 +162,9 @@ export const deleteSubscription = (userId: UserId, subscriptionId: SubscriptionI
 		const existing = yield* getSubscription(userId, subscriptionId)
 
 		yield* sql`
-			DELETE FROM subscriptions
-			WHERE id = ${subscriptionId} AND user_id = ${userId}
+			UPDATE subscriptions
+			SET deleted_at = NOW(), updated_at = NOW()
+			WHERE id = ${subscriptionId} AND user_id = ${userId} AND deleted_at IS NULL
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "deleteSubscription", message: String(e) })))
 
 		yield* createActivity({
@@ -177,6 +178,29 @@ export const deleteSubscription = (userId: UserId, subscriptionId: SubscriptionI
 		return { success: true }
 	})
 
+export const restoreSubscription = (userId: UserId, subscriptionId: SubscriptionId) =>
+	Effect.gen(function* () {
+		const sql = yield* PgClient.PgClient
+		const rows = yield* sql`
+			UPDATE subscriptions
+			SET deleted_at = NULL, updated_at = NOW()
+			WHERE id = ${subscriptionId} AND user_id = ${userId}
+				AND EXISTS (
+					SELECT 1 FROM accounts
+					WHERE accounts.id = subscriptions.account_id AND accounts.user_id = ${userId} AND accounts.deleted_at IS NULL
+				)
+				AND EXISTS (
+					SELECT 1 FROM categories
+					WHERE categories.id = subscriptions.category_id AND categories.user_id = ${userId} AND categories.deleted_at IS NULL
+				)
+			RETURNING id
+		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "restoreSubscription", message: String(e) })))
+		if (rows.length === 0) {
+			return yield* Effect.fail(new NotFoundError({ resource: "Subscription", id: subscriptionId }))
+		}
+		return { success: true }
+	})
+
 export const getUpcomingRenewals = (userId: UserId, daysAhead = 7) =>
 	Effect.gen(function* () {
 		const sql = yield* PgClient.PgClient
@@ -187,6 +211,7 @@ export const getUpcomingRenewals = (userId: UserId, daysAhead = 7) =>
 		const rows = yield* sql`
 			SELECT * FROM subscriptions
 			WHERE user_id = ${userId}
+				AND deleted_at IS NULL
 				AND status = 'active'
 				AND frequency <> 'once'
 				AND next_renewal_date >= ${now.toISOString()}
@@ -208,7 +233,7 @@ export const getSubscriptionsSummary = (userId: UserId) =>
 				COUNT(*) as count,
 				SUM(amount) as total
 			FROM subscriptions
-			WHERE user_id = ${userId}
+			WHERE user_id = ${userId} AND deleted_at IS NULL
 			GROUP BY status, frequency
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "getSubscriptionsSummary", message: String(e) })))
 
@@ -224,7 +249,7 @@ export const getSubscriptionsSummary = (userId: UserId) =>
 				END / GREATEST(COALESCE(interval_count, 1), 1)
 			) as monthly_total
 			FROM subscriptions
-			WHERE user_id = ${userId} AND status = 'active'
+			WHERE user_id = ${userId} AND status = 'active' AND deleted_at IS NULL
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "getSubscriptionsSummary", message: String(e) })))
 
 		const yearlyRows = yield* sql`
@@ -239,7 +264,7 @@ export const getSubscriptionsSummary = (userId: UserId) =>
 				END / GREATEST(COALESCE(interval_count, 1), 1)
 			) as yearly_total
 			FROM subscriptions
-			WHERE user_id = ${userId} AND status = 'active'
+			WHERE user_id = ${userId} AND status = 'active' AND deleted_at IS NULL
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "getSubscriptionsSummary", message: String(e) })))
 
 		return {
@@ -271,6 +296,6 @@ export const advanceNextRenewalDate = (subscriptionId: SubscriptionId, frequency
 			UPDATE subscriptions
 			SET next_renewal_date = next_renewal_date + (${intervalMap[frequency]}::interval * GREATEST(COALESCE(interval_count, 1), 1)),
 				updated_at = ${new Date().toISOString()}
-			WHERE id = ${subscriptionId}
+			WHERE id = ${subscriptionId} AND deleted_at IS NULL
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "advanceNextRenewalDate", message: String(e) })))
 	})

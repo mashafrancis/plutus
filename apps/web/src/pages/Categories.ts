@@ -149,6 +149,7 @@ const Delete = Command.make(
 		Effect.promise(async () => {
 			try {
 				await categories.delete(id, reassignTo || undefined)
+				showToast("Category deleted", { resource: "categories", id })
 				return Message.Saved()
 			} catch (error) {
 				rollbackCached("categories")
@@ -225,10 +226,19 @@ export const CategoriesPage = Html.component({
 			})
 		},
 		OpenDelete: ($, { id }) => {
+			if ($.model.pending) return $.model
 			const data = valueOf($.model.data as Loaded<CategoriesData>)
-			const category = data?.categories.find((item) => item.id === id)
-			const fallback = data?.categories.find((item) => item.id !== id && item.type === category?.type)
-			return $.evolve({ dialog: "delete", deleteId: id, reassignTo: fallback?.id ?? "", openMenu: null, formError: null })
+			if (!data) return $.model
+			rememberChange("categories", data)
+			const next = { ...data, categories: data.categories.filter((item) => item.id !== id) }
+			patchCached("categories", (key) => key.startsWith("GET /api/categories"), (value) => {
+				const current = value as { categories?: Category[] }
+				if (!Array.isArray(current.categories)) return value
+				return { ...current, categories: current.categories.filter((item) => item.id !== id) }
+			})
+			return $.evolve({ dialog: "none", deleteId: id, openMenu: null, pending: true, data: loaded(next) }).run(
+				Delete.make({ id, reassignTo: "" }),
+			)
 		},
 		CloseDialog: ($) => $.evolve({ dialog: "none", formError: null, deleteId: null }),
 		FieldChanged: ($, { name, value }) => $.evolve({ form: { ...$.model.form, [name]: value } }),
@@ -286,8 +296,9 @@ export const CategoriesPage = Html.component({
 			return $.evolve({
 				pending: false,
 				data: previous ? loaded(previous) : $.model.data,
-				formError: error,
-				dialog: $.model.deleteId ? $.model.dialog : "form",
+				formError: $.model.deleteId ? null : error,
+				dialog: $.model.deleteId ? "none" : "form",
+				deleteId: null,
 			})
 		},
 		ConfirmDelete: ($) => {
@@ -309,8 +320,17 @@ export const CategoriesPage = Html.component({
 				})
 			}
 			if (action === "delete" && category && data) {
-				const fallback = data.categories.find((item) => item.id !== id && item.type === category.type)
-				return $.evolve({ dialog: "delete", deleteId: id, reassignTo: fallback?.id ?? "", openMenu: null, formError: null })
+				if ($.model.pending) return $.evolve({ openMenu: null })
+				rememberChange("categories", data)
+				const next = { ...data, categories: data.categories.filter((item) => item.id !== id) }
+				patchCached("categories", (key) => key.startsWith("GET /api/categories"), (value) => {
+					const current = value as { categories?: Category[] }
+					if (!Array.isArray(current.categories)) return value
+					return { ...current, categories: current.categories.filter((item) => item.id !== id) }
+				})
+				return $.evolve({ dialog: "none", deleteId: id, openMenu: null, pending: true, data: loaded(next) }).run(
+					Delete.make({ id, reassignTo: "" }),
+				)
 			}
 			if ((action === "up" || action === "down") && category && data) {
 				const list = sorted(data.categories, category.type).map((item) => item.id)
@@ -349,11 +369,6 @@ export const CategoriesPage = Html.component({
 		}
 		const existingNames = new Set(data.categories.filter((category) => category.type === model.tab).map((category) => category.name.toLowerCase()))
 		const suggestions = SUGGESTED[model.tab].filter((item) => !existingNames.has(item.name.toLowerCase()))
-		const deleteTarget = data.categories.find((category) => category.id === model.deleteId)
-		const reassignOptions = data.categories.filter(
-			(category) => category.id !== model.deleteId && category.type === deleteTarget?.type,
-		)
-
 		return Page(h, [
 			PageHeader(h, {
 				title: "Categories",
@@ -544,38 +559,6 @@ export const CategoriesPage = Html.component({
 								}),
 							),
 					),
-			}),
-			DialogView(h, {
-				key: "category-delete",
-				open: model.dialog === "delete",
-				title: deleteTarget ? `Delete "${deleteTarget.name}"?` : "Delete category?",
-				description: "Transactions in this category move to the category you choose.",
-				onClose: Message.CloseDialog(),
-				content: h.div.class("flex flex-col gap-3").children(
-					model.formError ? Alert(h, { tone: "error", message: model.formError }) : null,
-					reassignOptions.length > 0
-						? Field(
-								h,
-								{ label: "Move transactions to", for: "reassignTo" },
-								NativeSelect(h, {
-									name: "reassignTo",
-									value: model.reassignTo,
-									options: reassignOptions.map((category) => ({
-										value: category.id,
-										label: category.name,
-									})),
-									onChange: (value) => Message.ReassignChanged({ value }),
-								}),
-							)
-						: Alert(h, { message: "There is no other category of this type to move transactions to." }),
-				),
-				footer: [
-					Button(h, { variant: "outline" }, ["Cancel"]).on("click", Message.CloseDialog()),
-					Button(h, { variant: "destructive", disabled: model.pending }, [model.pending ? "Deleting…" : "Delete"]).on(
-						"click",
-						Message.ConfirmDelete(),
-					),
-				],
 			}),
 		])
 	},

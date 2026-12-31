@@ -139,6 +139,14 @@ const Delete = Command.make("DeleteBudget", { args: { id: Schema.String } }, ({ 
 	Effect.promise(async () => {
 		try {
 			await budgets.delete(id)
+		} catch (error) {
+			rollbackCached("budgets")
+			showToast(errorMessage(error))
+			const previous = takeChange<BudgetsData>("budgets")
+			return Message.Loaded({ result: previous ? { _tag: "Success", value: previous } : failed(errorMessage(error)) })
+		}
+		showToast("Budget deleted", { resource: "budgets", id })
+		try {
 			return Message.Loaded({ result: { _tag: "Success", value: await loadData() } })
 		} catch (error) {
 			return Message.Loaded({ result: failed(errorMessage(error)) })
@@ -265,7 +273,22 @@ export const BudgetsPage = Html.component({
 			})
 		},
 		OpenDetail: ($, { id }) => $.evolve({ dialog: "detail", detailId: id }),
-		OpenDelete: ($, { id }) => $.evolve({ dialog: "delete", deleteId: id, openMenu: null }),
+		OpenDelete: ($, { id }) => {
+			if ($.model.pending) return $.model
+			const data = valueOf($.model.data as Loaded<BudgetsData>)
+			if (!data) return $.model
+			rememberChange("budgets", data)
+			const next = { ...data, statuses: data.statuses.filter((item) => item.budget.id !== id) }
+			patchCached("budgets", (key) => key.startsWith("GET /api/budgets"), (value) => {
+				const current = value as { budgets?: Array<{ id?: string; budget?: { id: string } }> }
+				if (!Array.isArray(current.budgets)) return value
+				return {
+					...current,
+					budgets: current.budgets.filter((item) => (item.budget?.id ?? item.id) !== id),
+				}
+			})
+			return $.evolve({ dialog: "none", deleteId: null, openMenu: null, pending: true, data: loaded(next) }).run(Delete.make({ id }))
+		},
 		CloseDialog: ($) => $.evolve({ dialog: "none", formError: null, detailId: null, deleteId: null }),
 		FieldChanged: ($, { name, value }) => $.evolve({ form: { ...$.model.form, [name]: value } }),
 		ToggleAccount: ($, { id, checked }) =>
@@ -382,7 +405,22 @@ export const BudgetsPage = Html.component({
 					},
 				})
 			}
-			if (action === "delete") return $.evolve({ openMenu: null, dialog: "delete", deleteId: id })
+			if (action === "delete") {
+				if ($.model.pending) return $.evolve({ openMenu: null })
+				const data = valueOf($.model.data as Loaded<BudgetsData>)
+				if (!data) return $.evolve({ openMenu: null })
+				rememberChange("budgets", data)
+				const next = { ...data, statuses: data.statuses.filter((item) => item.budget.id !== id) }
+				patchCached("budgets", (key) => key.startsWith("GET /api/budgets"), (value) => {
+					const current = value as { budgets?: Array<{ id?: string; budget?: { id: string } }> }
+					if (!Array.isArray(current.budgets)) return value
+					return {
+						...current,
+						budgets: current.budgets.filter((item) => (item.budget?.id ?? item.id) !== id),
+					}
+				})
+				return $.evolve({ dialog: "none", deleteId: null, openMenu: null, pending: true, data: loaded(next) }).run(Delete.make({ id }))
+			}
 			if (action === "up" || action === "down") {
 				const list = valueOf($.model.data as Loaded<BudgetsData>)?.statuses ?? []
 				const categoryBudgets = list.filter((item) => item.category !== null).map((item) => item.budget.id)
@@ -800,18 +838,6 @@ export const BudgetsPage = Html.component({
 							Button(h, { variant: "outline" }, ["Edit"]).on("click", Message.OpenEdit({ id: detail.budget.id })),
 						]
 					: undefined,
-			}),
-			DialogView(h, {
-				key: "budget-delete",
-				open: model.dialog === "delete",
-				title: "Delete budget?",
-				description: "Your transactions stay as they are.",
-				onClose: Message.CloseDialog(),
-				content: null,
-				footer: [
-					Button(h, { variant: "outline" }, ["Cancel"]).on("click", Message.CloseDialog()),
-					Button(h, { variant: "destructive" }, ["Delete"]).on("click", Message.ConfirmDelete()),
-				],
 			}),
 		])
 	},

@@ -276,7 +276,7 @@ export const AccountDetailPage = Html.component({
 														),
 													),
 											]),
-											TableCell(h, {}, [category?.name ?? "Uncategorized"]),
+											TableCell(h, {}, [category?.name ?? transaction.categoryName ?? "Uncategorized"]),
 											TableCell(h, {}, [formatDate(transaction.date)]),
 											TableCell(h, { className: "text-right" }, [
 												h.span

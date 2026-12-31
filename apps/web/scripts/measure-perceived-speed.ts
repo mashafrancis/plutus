@@ -82,6 +82,7 @@ const transactions = (count: number) =>
 type MockState = {
   settings: Record<string, unknown>;
   transactions: ReturnType<typeof transactions>;
+  deleted?: ReturnType<typeof transactions>;
 };
 
 const fixtureBody = (
@@ -116,7 +117,18 @@ const fixtureBody = (
   }
   if (path.startsWith("/api/transactions/") && method === "DELETE") {
     const id = path.slice("/api/transactions/".length);
+    const removed = state.transactions.find((row) => row.id === id);
+    if (removed) state.deleted = [...(state.deleted ?? []), removed];
     state.transactions = state.transactions.filter((row) => row.id !== id);
+    return { success: true };
+  }
+  if (path.startsWith("/api/transactions/") && path.endsWith("/restore") && method === "POST") {
+    const id = path.slice("/api/transactions/".length, -"/restore".length);
+    const restored = (state.deleted ?? []).find((row) => row.id === id);
+    if (restored) {
+      state.deleted = (state.deleted ?? []).filter((row) => row.id !== id);
+      state.transactions = [restored, ...state.transactions];
+    }
     return { success: true };
   }
   if (

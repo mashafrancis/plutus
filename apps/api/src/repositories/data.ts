@@ -151,7 +151,7 @@ export const importData = (userId: UserId, input: ImportDataInput) =>
 					} else {
 						const sameName = yield* sql`
 							SELECT id FROM accounts
-							WHERE user_id = ${userId} AND lower(trim(name)) = lower(trim(${target.name}))
+							WHERE user_id = ${userId} AND deleted_at IS NULL AND lower(trim(name)) = lower(trim(${target.name}))
 							ORDER BY is_archived ASC, created_at ASC
 							LIMIT 1
 						`
@@ -176,7 +176,7 @@ export const importData = (userId: UserId, input: ImportDataInput) =>
 					}
 					const accounts = yield* sql`
 						SELECT name, type, currency, balance FROM accounts
-						WHERE id = ${accountId} AND user_id = ${userId}
+						WHERE id = ${accountId} AND user_id = ${userId} AND deleted_at IS NULL
 						FOR UPDATE
 					`
 					const account = accounts[0]
@@ -185,15 +185,16 @@ export const importData = (userId: UserId, input: ImportDataInput) =>
 					const accountName = String(account.name)
 					const accountType = String(account.type)
 					if (fundingAccountId) {
-						yield* sql`
-							SELECT id FROM accounts WHERE id = ${fundingAccountId} AND user_id = ${userId} FOR UPDATE
+						const funding = yield* sql`
+							SELECT id FROM accounts WHERE id = ${fundingAccountId} AND user_id = ${userId} AND deleted_at IS NULL FOR UPDATE
 						`
+						if (!funding[0]) return yield* Effect.fail(new NotFoundError({ resource: "Account", id: fundingAccountId }))
 					}
 
 					// Opening balance applies only to an account that has no transactions yet.
 					const countRows = yield* sql`
 						SELECT count(*)::int AS count FROM transactions
-						WHERE user_id = ${userId} AND (account_id = ${accountId} OR to_account_id = ${accountId})
+						WHERE user_id = ${userId} AND deleted_at IS NULL AND (account_id = ${accountId} OR to_account_id = ${accountId})
 					`
 					const hadTransactions = Number(countRows[0]?.count ?? 0) > 0
 					let openingBalanceApplied = false
@@ -219,7 +220,7 @@ export const importData = (userId: UserId, input: ImportDataInput) =>
 
 					// Categories: match by name and type, create the missing ones.
 					const categoryRows = yield* sql`
-						SELECT id, name, type FROM categories WHERE user_id = ${userId}
+						SELECT id, name, type FROM categories WHERE user_id = ${userId} AND deleted_at IS NULL
 					`
 					const categoryIds = new Map<string, string>()
 					for (const row of categoryRows) {
@@ -254,7 +255,7 @@ export const importData = (userId: UserId, input: ImportDataInput) =>
 					const existing = yield* sql`
 						SELECT id, date, amount, description, type, subscription_id
 						FROM transactions
-						WHERE user_id = ${userId} AND account_id = ${accountId} AND type <> 'transfer'
+						WHERE user_id = ${userId} AND deleted_at IS NULL AND account_id = ${accountId} AND type <> 'transfer'
 							AND date >= ${minDate} AND date <= ${maxDate}
 						ORDER BY created_at ASC
 					`
@@ -304,7 +305,7 @@ export const importData = (userId: UserId, input: ImportDataInput) =>
 						const transfers = yield* sql`
 							SELECT id, date, amount, account_id, to_account_id
 							FROM transactions
-							WHERE user_id = ${userId} AND type = 'transfer'
+							WHERE user_id = ${userId} AND deleted_at IS NULL AND type = 'transfer'
 								AND (
 									(account_id = ${fundingAccountId} AND to_account_id = ${accountId})
 									OR (account_id = ${accountId} AND to_account_id = ${fundingAccountId})
@@ -315,7 +316,7 @@ export const importData = (userId: UserId, input: ImportDataInput) =>
 						const fundingRows = yield* sql`
 							SELECT id, date, amount, description, type
 							FROM transactions
-							WHERE user_id = ${userId} AND account_id = ${fundingAccountId}
+							WHERE user_id = ${userId} AND deleted_at IS NULL AND account_id = ${fundingAccountId}
 								AND type IN ('income', 'expense')
 								AND date >= ${windowStart} AND date <= ${windowEnd}
 							ORDER BY date ASC
@@ -424,7 +425,7 @@ export const importData = (userId: UserId, input: ImportDataInput) =>
 
 					// Subscriptions: match by name or create, then remember which rows link to them.
 					const existingSubscriptions = yield* sql`
-						SELECT id, name FROM subscriptions WHERE user_id = ${userId}
+						SELECT id, name FROM subscriptions WHERE user_id = ${userId} AND deleted_at IS NULL
 					`
 					const subscriptionIds = new Map<string, string>()
 					for (const row of existingSubscriptions) {
@@ -581,7 +582,7 @@ export const importData = (userId: UserId, input: ImportDataInput) =>
 						}
 						const existingHolding = yield* sql`
 							SELECT id, purchase_price, quantity FROM investments
-							WHERE user_id = ${userId} AND account_id = ${accountId}
+							WHERE user_id = ${userId} AND deleted_at IS NULL AND account_id = ${accountId}
 							ORDER BY created_at ASC
 							LIMIT 1
 						`
@@ -679,7 +680,7 @@ export const exportTransactions = (userId: UserId) =>
 			FROM transactions t
 			JOIN categories c ON c.id = t.category_id
 			JOIN accounts a ON a.id = t.account_id
-			WHERE t.user_id = ${userId}
+			WHERE t.user_id = ${userId} AND t.deleted_at IS NULL
 			ORDER BY t.date DESC, t.created_at DESC
 		`.pipe(Effect.mapError(asDatabaseError("exportTransactions")))
 
