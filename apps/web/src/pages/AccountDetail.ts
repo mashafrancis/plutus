@@ -22,6 +22,7 @@ import { LinkButton } from "../kit/primitives/Button"
 import { Card, CardContent, CardHeader, CardTitle } from "../kit/primitives/Card"
 import { EmptyState, Page, PageHeader } from "../kit/primitives/EmptyState"
 import { drawingReadySubscription } from "../kit/lazy-drawing"
+import { pageScrollSubscription, visibleRange } from "../kit/virtual-list"
 import {
 	Table,
 	TableBody,
@@ -52,6 +53,10 @@ interface AccountDetailData {
 const Model = Schema.Struct({
 	data: AsyncResult.Schema({ success: Schema.Unknown, error: Schema.String }),
 	drawingEpoch: Schema.Number,
+	scrollTop: Schema.Number,
+	viewport: Schema.Number,
+	listOffset: Schema.Number,
+	rowHeight: Schema.Number,
 })
 type Model = typeof Model.Type
 
@@ -59,13 +64,19 @@ const Message = UiSchema.TaggedEnum({
 	Loaded: { result: Schema.Unknown },
 	Retry: {},
 	DrawingReady: {},
+	Scrolled: {
+		scrollTop: Schema.Number,
+		viewport: Schema.Number,
+		listOffset: Schema.Number,
+		rowHeight: Schema.Number,
+	},
 })
 type Message = typeof Message.Type
 
 const loadFor = (accountId: string) => async (): Promise<AccountDetailData> => {
 	const [accountResult, transactionResult, categoryResult, accountList] = await Promise.all([
 		accounts.get(accountId),
-		transactions.list({ accountId, limit: 500 }),
+		transactions.listAll({ accountId }),
 		categories.list(),
 		accounts.list(true),
 	])
@@ -83,9 +94,17 @@ export const AccountDetailPage = Html.component({
 	model: Model,
 	message: Message,
 }).make({
-	init: () => ({ data: loading<AccountDetailData>(), drawingEpoch: 0 }),
+	init: () => ({
+		data: loading<AccountDetailData>(),
+		drawingEpoch: 0,
+		scrollTop: 0,
+		viewport: 800,
+		listOffset: 0,
+		rowHeight: 57,
+	}),
 	update: {
 		DrawingReady: ($) => $.evolve({ drawingEpoch: $.model.drawingEpoch + 1 }),
+		Scrolled: ($, window) => $.evolve(window),
 		Loaded: ($, { result }) => $.evolve({ data: result as Loaded<AccountDetailData> }),
 		Retry: ($) =>
 			$.evolve({ data: loading<AccountDetailData>() }).run(
@@ -96,6 +115,7 @@ export const AccountDetailPage = Html.component({
 	},
 	subscriptions: ($) => [
 		drawingReadySubscription(Message.DrawingReady()),
+		pageScrollSubscription((window) => Message.Scrolled(window), "[data-virtual-row]", 57),
 		Subscription.make(
 			"account-detail-data",
 			$.props.accountId,
@@ -151,6 +171,8 @@ export const AccountDetailPage = Html.component({
 		}
 		const history = chronological.slice(-30)
 		const historyBalances = balances.slice(-30)
+		const range = visibleRange(sorted.length, model.scrollTop - model.listOffset, model.viewport, model.rowHeight)
+		const visible = sorted.slice(range.start, range.end)
 
 		return Page(h, [
 			h.a
@@ -233,7 +255,7 @@ export const AccountDetailPage = Html.component({
 				]),
 				CardContent(h, {}, [
 					sorted.length > 0
-						? Table(h, {}, [
+						? h.div.attrs({ "data-virtual-list": "" }).children(Table(h, {}, [
 								TableHeader(h, {}, [
 									TableRow(h, {}, [
 										TableHead(h, {}, ["Description"]),
@@ -245,7 +267,15 @@ export const AccountDetailPage = Html.component({
 								TableBody(
 									h,
 									{},
-									sorted.map((transaction) => {
+									[
+										range.start > 0
+											? TableRow(h, { key: "before" }, [
+													TableCell(h, { className: "p-0" }, [
+														h.div.attrs({ style: `height:${range.start * model.rowHeight}px`, "aria-hidden": "true" }),
+													]),
+												])
+											: null,
+										...visible.map((transaction) => {
 										const incoming =
 											transaction.type === "income" ||
 											(transaction.type === "transfer" && transaction.toAccountId === account.id)
@@ -255,8 +285,8 @@ export const AccountDetailPage = Html.component({
 											: undefined
 										return TableRow(h, { key: transaction.id }, [
 											TableCell(h, {}, [
-												h.div
-													.class("flex items-center gap-3")
+														h.div
+															.attrs({ class: "flex items-center gap-3", "data-virtual-row": "" })
 													.children(
 														h.div
 															.class(
@@ -295,9 +325,20 @@ export const AccountDetailPage = Html.component({
 													),
 											]),
 										])
-									}),
+										}),
+										range.end < sorted.length
+											? TableRow(h, { key: "after" }, [
+													TableCell(h, { className: "p-0" }, [
+														h.div.attrs({
+															style: `height:${(sorted.length - range.end) * model.rowHeight}px`,
+															"aria-hidden": "true",
+														}),
+													]),
+												])
+											: null,
+									],
 								),
-							])
+							]))
 						: EmptyState(h, {
 								drawing: "receipt",
 								title: "No transactions in this account yet",
