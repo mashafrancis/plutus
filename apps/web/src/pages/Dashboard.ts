@@ -239,13 +239,16 @@ const dashboardStream = (): Stream.Stream<Message> =>
           }),
         );
       };
-      const refresh = async () => {
-        invalidateQueries();
+      const reload = async () => {
         try {
           await loadParts(false);
         } catch (error) {
           Queue.offerUnsafe(queue, Message.Loaded({ result: failed<DashboardData>(errorMessage(error)) }));
         }
+      };
+      const refresh = async () => {
+        invalidateQueries();
+        await reload();
       };
       const generation = cacheGeneration();
       try {
@@ -256,7 +259,7 @@ const dashboardStream = (): Stream.Stream<Message> =>
       }
       if (cacheGeneration() !== generation) {
         yield* Effect.promise(() => awaitCacheRevalidation());
-        yield* Effect.promise(() => refresh());
+        yield* Effect.promise(() => reload());
       }
       const onDataChanged = () => {
         void refresh();

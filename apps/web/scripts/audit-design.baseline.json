@@ -1,7 +1,7 @@
 {
   "scan": {
     "padding": {
-      "totalHits": 191,
+      "totalHits": 187,
       "uniqueTokens": 39,
       "tokens": {
         "#p-0": 5,
@@ -12,10 +12,10 @@
         "#p-6": 3,
         "#p-8": 5,
         "#p-tab-inset": 1,
-        "#pb-0": 3,
+        "#pb-0": 2,
         "#pb-2": 11,
         "#pb-4": 1,
-        "#pb-[calc(3.5rem+1px+env(safe-area-inset-bottom))]": 3,
+        "#pb-[calc(3.5rem+1px+env(safe-area-inset-bottom))]": 2,
         "#pb-[env(safe-area-inset-bottom)]": 1,
         "#pb-[max(1rem,env(safe-area-inset-bottom))]": 1,
         "#pl-2": 2,
@@ -33,8 +33,8 @@
         "#px-2": 12,
         "#px-2.5": 7,
         "#px-3": 10,
-        "#px-4": 22,
-        "#px-6": 7,
+        "#px-4": 21,
+        "#px-6": 6,
         "#py-0.5": 2,
         "#py-1": 9,
         "#py-16": 1,
@@ -44,7 +44,7 @@
         "#py-4": 5,
         "#py-8": 4
       },
-      "arbitraryValues": 6
+      "arbitraryValues": 5
     },
     "margin": {
       "totalHits": 68,
@@ -102,13 +102,13 @@
     },
     "borders": {
       "borderLike": {
-        "totalHits": 110,
+        "totalHits": 107,
         "uniqueTokens": 18,
         "tokens": {
           "#border": 28,
           "#border-0": 9,
           "#border-2": 5,
-          "#border-b": 17,
+          "#border-b": 15,
           "#border-background": 2,
           "#border-border": 20,
           "#border-dashed": 1,
@@ -118,7 +118,7 @@
           "#border-destructive/50": 2,
           "#border-muted": 1,
           "#border-primary": 6,
-          "#border-r": 3,
+          "#border-r": 2,
           "#border-ring": 3,
           "#border-success/30": 1,
           "#border-t": 5,
@@ -237,8 +237,8 @@
   },
   "bundle": {
     "cssBytes": 70735,
-    "jsBytes": 3148388,
-    "jsGzipBytes": 982663,
+    "jsBytes": 3147923,
+    "jsGzipBytes": 982511,
     "fontBytes": 132104
   }
 }

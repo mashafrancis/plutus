@@ -692,28 +692,7 @@ const AppComponent = Html.component({
 		const signedIn = model.session === "signed-in"
 
 		if (model.session === "resolving") {
-			return h.div
-				.class("flex h-svh bg-muted/20")
-				.children(
-					h.div.attrs({
-						class:
-							"fixed top-0 right-0 left-0 z-40 h-[calc(3.5rem+env(safe-area-inset-top))] border-b bg-sidebar lg:hidden",
-						"aria-hidden": "true",
-					}),
-					h.aside.attrs({
-						class: "hidden w-56 shrink-0 border-r bg-sidebar lg:block",
-						"aria-hidden": "true",
-					}),
-					h.main
-						.class("flex flex-1 flex-col overflow-hidden pb-[calc(3.5rem+1px+env(safe-area-inset-bottom))] lg:pb-0")
-						.children(
-							h.header.attrs({
-								class: "flex h-14 shrink-0 items-center border-b bg-background/95 px-4 lg:px-6",
-								"aria-hidden": "true",
-							}),
-							h.div.class("flex flex-1 flex-col overflow-auto").children(PageSkeleton(h, { page: skeletonFor(route) })),
-						),
-				)
+			return h.div.class("min-h-screen bg-background")
 		}
 
 		const routeErrorView = model.routeError
@@ -728,7 +707,7 @@ const AppComponent = Html.component({
 		if (route._tag === "Home") {
 			const landing = loadedView("Home")
 			if (landing) return landing(h, { signedIn })
-			return routeErrorView ?? PageSkeleton(h, { page: "dashboard" })
+			return routeErrorView ?? h.div.class("min-h-screen bg-background")
 		}
 		if (route._tag === "SignIn") {
 			if (signedIn) {
@@ -736,7 +715,7 @@ const AppComponent = Html.component({
 			}
 			const login = loadedView("SignIn")
 			if (login) return login(h, { signedIn })
-			return routeErrorView ?? PageSkeleton(h, { page: "dashboard" })
+			return routeErrorView ?? h.div.class("min-h-screen bg-background")
 		}
 		if (!signedIn && isAuthRequired(route)) {
 			return h.div.class("flex min-h-screen items-center justify-center").children("Redirecting…")
@@ -774,10 +753,10 @@ const AppComponent = Html.component({
 															: target._tag === "ServerError"
 																? (loadedView("ServerError")?.(h, { signedIn }) ??
 																	routeErrorView ??
-																	PageSkeleton(h, { page: skeletonFor(target) }))
+																	h.div.class("min-h-screen bg-background"))
 																: (loadedView("NotFound")?.(h, { signedIn }) ??
 																	routeErrorView ??
-																	PageSkeleton(h, { page: skeletonFor(target) }))
+																	h.div.class("min-h-screen bg-background"))
 
 		const missingPage = routeErrorView ?? PageSkeleton(h, { page: skeletonFor(shown) })
 		const page = pageFor(shown) ?? missingPage
