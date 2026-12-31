@@ -447,7 +447,7 @@ export const InsightsPage = Html.component({
 			if (AsyncResult.isFailure(model.data)) {
 				return ErrorState(h, { message: "We couldn't load your insights.", onRetry: Message.Retry() })
 			}
-			return PageSkeleton(h, { cards: 3, subtitle: false })
+			return PageSkeleton(h, { page: "insights" })
 		}
 
 		const result = data.insights

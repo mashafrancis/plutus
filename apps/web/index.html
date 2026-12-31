@@ -16,8 +16,18 @@
 		<link rel="preload" as="font" type="font/woff2" crossorigin href="/src/assets/fonts/GeistSans-Variable.woff2" />
 		<link rel="preload" as="font" type="font/woff2" crossorigin href="/src/assets/fonts/GeistMono-Variable.woff2" />
 		<title>Plutus</title>
+		<style>
+			html[data-boot="plain"] .plutus-bootshell { display: none; }
+			html:not([data-boot="plain"]) .plutus-bootshell-plain { display: none; }
+		</style>
 		<script>
 			(function () {
+				try {
+					var blob = JSON.parse(localStorage.getItem("plutus:query-cache:v1") || "null");
+					if (!blob || !blob.user) document.documentElement.dataset.boot = "plain";
+				} catch (e) {
+					document.documentElement.dataset.boot = "plain";
+				}
 				try {
 					var stored = localStorage.getItem("plutus-theme") || "system";
 					var dark =
@@ -31,8 +41,23 @@
 	</head>
 	<body class="bg-background text-foreground text-sm antialiased">
 		<div id="app" class="min-h-screen">
-			<div class="plutus-bootshell flex min-h-screen items-center justify-center">
-				<div class="animate-pulse text-muted-foreground">Loading...</div>
+			<div class="plutus-bootshell-plain min-h-screen bg-background"></div>
+			<div class="plutus-bootshell flex h-svh bg-muted/20">
+				<div class="fixed top-0 right-0 left-0 h-[calc(3.5rem+env(safe-area-inset-top))] border-b bg-sidebar lg:hidden"></div>
+				<div class="hidden w-56 shrink-0 border-r bg-sidebar lg:block"></div>
+				<div class="flex flex-1 flex-col overflow-hidden pb-[calc(3.5rem+1px+env(safe-area-inset-bottom))] lg:pb-0">
+					<div class="h-14 shrink-0 border-b"></div>
+					<div class="flex flex-1 flex-col gap-6 p-4 lg:p-6">
+						<div class="h-8 w-32 animate-pulse rounded-md bg-muted"></div>
+						<div class="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+							<div class="h-28 animate-pulse rounded-xl bg-muted"></div>
+							<div class="h-28 animate-pulse rounded-xl bg-muted"></div>
+							<div class="h-28 animate-pulse rounded-xl bg-muted"></div>
+							<div class="h-28 animate-pulse rounded-xl bg-muted"></div>
+						</div>
+						<div class="h-[280px] animate-pulse rounded-xl bg-muted"></div>
+					</div>
+				</div>
 			</div>
 		</div>
 		<script type="module" src="/src/entry.ts"></script>

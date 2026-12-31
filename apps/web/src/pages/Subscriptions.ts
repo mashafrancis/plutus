@@ -418,7 +418,7 @@ export const SubscriptionsPage = Html.component({
 					onRetry: Message.Retry(),
 				})
 			}
-			return PageSkeleton(h, { cards: 3, titleWidth: "w-40" })
+			return PageSkeleton(h, { page: "subscriptions" })
 		}
 
 		const activeCount = data.subscriptions.filter((item) => item.status === "active").length

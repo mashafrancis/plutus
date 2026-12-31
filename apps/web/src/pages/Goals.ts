@@ -493,7 +493,7 @@ export const GoalsPage = Html.component({
 					onRetry: Message.Retry(),
 				})
 			}
-			return PageSkeleton(h, { cards: 1 })
+			return PageSkeleton(h, { page: "goals" })
 		}
 
 		const activeGoals = data.goals.filter((goal) => !goal.isCompleted)

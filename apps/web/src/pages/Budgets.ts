@@ -451,7 +451,7 @@ export const BudgetsPage = Html.component({
 			if (AsyncResult.isFailure(model.data)) {
 				return ErrorState(h, { message: "We couldn't load your budgets.", onRetry: Message.Retry() })
 			}
-			return PageSkeleton(h, { cards: 2 })
+			return PageSkeleton(h, { page: "budgets" })
 		}
 
 		const fmt = (value: number) => formatCurrency(value, data.currency)

@@ -232,6 +232,27 @@ const waitForHeading = async (page: Page, title: string, timeout = 30000) => {
   await headingVisible(page, title).waitFor({ state: "visible", timeout });
 };
 
+const LOADED_TEXT: Record<string, string> = {
+  "/dashboard": "128,450.55",
+  "/transactions": "Neighborhood supermarket weekly shop",
+  "/accounts": "Everyday checking with a very long account name",
+  [`/accounts/${ACCOUNT_ID}`]: "128,450.55",
+  "/insights": "December 2026",
+  "/budgets": "17,550",
+  "/categories": "Groceries",
+  "/quick-add": "No Quick Add templates yet",
+  "/subscriptions": "Cloud storage",
+  "/investments": "World equity ETF",
+  "/goals": "40,000",
+  "/settings": "Base Currency",
+};
+
+const waitForLoaded = async (page: Page, path: string, timeout = 30000) => {
+  const text = LOADED_TEXT[path];
+  if (!text) return;
+  await page.getByText(text, { exact: false }).first().waitFor({ state: "visible", timeout });
+};
+
 const bundleTable = () => {
   const assets = join(WEB_ROOT, "dist/assets");
   const files = readdirSync(assets).filter((name) => name.endsWith(".js") || name.endsWith(".css"));
@@ -294,6 +315,7 @@ const measureColdOpen = (browser: Browser) =>
       const t0 = Date.now();
       await page.goto(`${BASE}/dashboard`, { waitUntil: "domcontentloaded" });
       await waitForHeading(page, "Dashboard");
+      await waitForLoaded(page, "/dashboard");
       const readyMs = Date.now() - t0;
       const settings = log.filter((entry) => entry.path.startsWith("/api/user/settings"));
       const dash = waterfall(log, [
@@ -319,9 +341,11 @@ const measureWarmOpen = (browser: Browser) =>
   withPage(browser, { width: 390, height: 844, phone: true, txCount: TX_COUNT }, async (page) => {
     await page.goto(`${BASE}/dashboard`, { waitUntil: "domcontentloaded" });
     await waitForHeading(page, "Dashboard");
+    await waitForLoaded(page, "/dashboard");
     const t0 = Date.now();
     await page.reload({ waitUntil: "domcontentloaded" });
     await waitForHeading(page, "Dashboard");
+    await waitForLoaded(page, "/dashboard");
     return { warmOpenMs: Date.now() - t0 };
   });
 
@@ -329,18 +353,22 @@ const measureTabSwitch = (browser: Browser) =>
   withPage(browser, { width: 390, height: 844, phone: true, txCount: TX_COUNT }, async (page) => {
     await page.goto(`${BASE}/dashboard`, { waitUntil: "domcontentloaded" });
     await waitForHeading(page, "Dashboard");
+    await waitForLoaded(page, "/dashboard");
     const t0 = Date.now();
     await page.locator('nav[aria-label="Primary"] a[href="/transactions"]').click();
     const stayedOnDashboard = await headingVisible(page, "Dashboard")
       .isVisible()
       .catch(() => false);
     await waitForHeading(page, "Transactions");
+    await waitForLoaded(page, "/transactions");
     const firstSwitchMs = Date.now() - t0;
     await page.locator('nav[aria-label="Primary"] a[href="/dashboard"]').click();
     await waitForHeading(page, "Dashboard");
+    await waitForLoaded(page, "/dashboard");
     const t1 = Date.now();
     await page.locator('nav[aria-label="Primary"] a[href="/transactions"]').click();
     await waitForHeading(page, "Transactions");
+    await waitForLoaded(page, "/transactions");
     return {
       tabSwitchMs: firstSwitchMs,
       cachedTabSwitchMs: Date.now() - t1,
@@ -404,6 +432,7 @@ const measureList = (browser: Browser, txCount: number) =>
   withPage(browser, { width: 390, height: 844, phone: true, txCount }, async (page) => {
     await page.goto(`${BASE}/transactions`, { waitUntil: "domcontentloaded" });
     await waitForHeading(page, "Transactions");
+    await waitForLoaded(page, "/transactions");
     const nodes = await page.evaluate(() => document.querySelectorAll("*").length);
     const search = page.locator('input[name="search"]');
     await search.waitFor();
@@ -429,8 +458,39 @@ const measureCls = (
   withPage(browser, { width, height, phone, txCount: TX_COUNT }, async (page) => {
     await page.goto(`${BASE}${path}`, { waitUntil: "domcontentloaded" });
     await waitForHeading(page, title);
+    await waitForLoaded(page, path);
     await sleep(500);
     return { [`cls:${path}:${width}`]: await readCls(page) };
+  });
+
+const CLS_PAGES: ReadonlyArray<readonly [string, string]> = [
+  ["/dashboard", "Dashboard"],
+  ["/transactions", "Transactions"],
+  ["/accounts", "Accounts"],
+  [`/accounts/${ACCOUNT_ID}`, "Everyday checking with a very long account name"],
+  ["/insights", "Insights"],
+  ["/budgets", "Budgets"],
+  ["/categories", "Categories"],
+  ["/quick-add", "Quick Add"],
+  ["/subscriptions", "Subscriptions"],
+  ["/investments", "Investments"],
+  ["/goals", "Goals"],
+  ["/settings", "Settings"],
+];
+
+const clsScenarios = (browser: Browser): Array<[string, () => Promise<ScenarioResult>]> =>
+  CLS_PAGES.flatMap(([path, title]) => {
+    const slug = path.replaceAll("/", "-").replace(/^-/, "");
+    return [
+      [
+        `clsPhone-${slug}`,
+        () => measureCls(browser, 390, 844, true, path, title),
+      ],
+      [
+        `clsDesktop-${slug}`,
+        () => measureCls(browser, 1280, 800, false, path, title),
+      ],
+    ] as Array<[string, () => Promise<ScenarioResult>]>;
   });
 
 const main = async () => {
@@ -451,16 +511,7 @@ const main = async () => {
     ["settings", () => measureSettings(browser)],
     ["delete", () => measureDelete(browser)],
     ["list500", () => measureList(browser, 500)],
-    ["clsPhoneDashboard", () => measureCls(browser, 390, 844, true, "/dashboard", "Dashboard")],
-    ["clsDesktopDashboard", () => measureCls(browser, 1280, 800, false, "/dashboard", "Dashboard")],
-    [
-      "clsPhoneTransactions",
-      () => measureCls(browser, 390, 844, true, "/transactions", "Transactions"),
-    ],
-    [
-      "clsDesktopTransactions",
-      () => measureCls(browser, 1280, 800, false, "/transactions", "Transactions"),
-    ],
+    ...clsScenarios(browser),
   ];
   try {
     for (const [name, run] of scenarios) {

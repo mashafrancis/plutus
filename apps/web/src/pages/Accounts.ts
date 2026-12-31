@@ -271,7 +271,7 @@ export const AccountsPage = Html.component({
 					onRetry: Message.Retry(),
 				})
 			}
-			return PageSkeleton(h, { cards: 1 })
+			return PageSkeleton(h, { page: "accounts" })
 		}
 
 		const active = data.accounts.filter((account) => !account.isArchived)

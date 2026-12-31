@@ -39,7 +39,7 @@ import { Avatar } from "../kit/primitives/Controls"
 import { MenuView } from "../kit/primitives/Menu"
 import { PopoverView } from "../kit/primitives/Popover"
 import { Separator } from "../kit/primitives/Skeleton"
-import { PageSkeleton } from "../kit/composites/page-skeleton"
+import { PageSkeleton, PopoverSkeleton, type SkeletonPage } from "../kit/composites/page-skeleton"
 import { DRAWING_READY_EVENT } from "../kit/lazy-drawing"
 import { loadedPage, loadedView, loadRouteModule } from "../pages/route-modules"
 import { fetchCurrentUser, signOut, type User } from "../platform/auth"
@@ -123,6 +123,21 @@ const Message = UiSchema.TaggedEnum({
 type Message = typeof Message.Type
 
 const routeOf = (model: Model): AppRoute => model.route as AppRoute
+
+const skeletonFor = (route: AppRoute): SkeletonPage => {
+	if (route._tag === "Transactions") return "transactions"
+	if (route._tag === "Accounts") return "accounts"
+	if (route._tag === "AccountDetail") return "account"
+	if (route._tag === "Insights") return "insights"
+	if (route._tag === "Budgets") return "budgets"
+	if (route._tag === "Categories") return "categories"
+	if (route._tag === "QuickAdd") return "quick-add"
+	if (route._tag === "Subscriptions") return "subscriptions"
+	if (route._tag === "Investments") return "investments"
+	if (route._tag === "Goals") return "goals"
+	if (route._tag === "Settings") return "settings"
+	return "dashboard"
+}
 
 const routeKey = (route: AppRoute): string =>
 	route._tag === "AccountDetail" ? `AccountDetail:${route.params.accountId}` : route._tag
@@ -677,9 +692,7 @@ const AppComponent = Html.component({
 		const signedIn = model.session === "signed-in"
 
 		if (model.session === "resolving") {
-			return h.div
-				.class("flex min-h-screen items-center justify-center text-muted-foreground")
-				.children("Loading")
+			return h.div.class("min-h-screen bg-background")
 		}
 
 		const routeErrorView = model.routeError
@@ -694,7 +707,7 @@ const AppComponent = Html.component({
 		if (route._tag === "Home") {
 			const landing = loadedView("Home")
 			if (landing) return landing(h, { signedIn })
-			return routeErrorView ?? PageSkeleton(h, { subtitle: false })
+			return routeErrorView ?? h.div.class("min-h-screen bg-background")
 		}
 		if (route._tag === "SignIn") {
 			if (signedIn) {
@@ -702,7 +715,7 @@ const AppComponent = Html.component({
 			}
 			const login = loadedView("SignIn")
 			if (login) return login(h, { signedIn })
-			return routeErrorView ?? PageSkeleton(h, { subtitle: false })
+			return routeErrorView ?? h.div.class("min-h-screen bg-background")
 		}
 		if (!signedIn && isAuthRequired(route)) {
 			return h.div.class("flex min-h-screen items-center justify-center").children("Redirecting…")
@@ -740,12 +753,12 @@ const AppComponent = Html.component({
 															: target._tag === "ServerError"
 																? (loadedView("ServerError")?.(h, { signedIn }) ??
 																	routeErrorView ??
-																	PageSkeleton(h, { subtitle: false }))
+																	h.div.class("min-h-screen bg-background"))
 																: (loadedView("NotFound")?.(h, { signedIn }) ??
 																	routeErrorView ??
-																	PageSkeleton(h, { subtitle: false }))
+																	h.div.class("min-h-screen bg-background"))
 
-		const missingPage = routeErrorView ?? PageSkeleton(h, { subtitle: false })
+		const missingPage = routeErrorView ?? PageSkeleton(h, { page: skeletonFor(shown) })
 		const page = pageFor(shown) ?? missingPage
 		const pendingPage =
 			model.navPending && routeKey(route) !== routeKey(shown)
@@ -960,7 +973,7 @@ const AppComponent = Html.component({
 						signedIn
 							? h.header
 									.class(
-										"flex h-14 items-center gap-4 border-b bg-background/95 px-4 backdrop-blur-sm lg:px-6",
+										"flex h-14 shrink-0 items-center gap-4 border-b bg-background/95 px-4 backdrop-blur-sm lg:px-6",
 									)
 									.children(
 										h.div
@@ -1096,11 +1109,7 @@ const AppComponent = Html.component({
 															.class("h-[320px] overflow-y-auto")
 															.children(
 																!shell
-																	? h.div
-																			.class(
-																				"flex h-[100px] items-center justify-center text-muted-foreground text-sm",
-																			)
-																			.children("Loading…")
+																	? PopoverSkeleton(h)
 																	: shell.notifications.length === 0
 																		? h.div
 																				.class(
@@ -1210,11 +1219,7 @@ const AppComponent = Html.component({
 															.class("h-[320px] overflow-y-auto")
 															.children(
 																!shell
-																	? h.div
-																			.class(
-																				"flex h-[100px] items-center justify-center text-muted-foreground text-sm",
-																			)
-																			.children("Loading…")
+																	? PopoverSkeleton(h)
 																	: shell.activities.length === 0
 																		? h.div
 																				.class(

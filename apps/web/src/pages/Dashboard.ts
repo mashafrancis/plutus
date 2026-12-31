@@ -1,4 +1,4 @@
-import { Effect, Schema, Stream } from "effect";
+import { Effect, Queue, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -30,6 +30,7 @@ import { PieChart, PieCenter, PieSlice } from "../kit/charts/PieChart";
 import { BarXAxis, YAxis } from "../kit/charts/axes";
 import { Button } from "../kit/primitives/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "../kit/primitives/Card";
+import { Skeleton } from "../kit/primitives/Skeleton";
 import { NativeSelect } from "../kit/primitives/Controls";
 import { DialogView } from "../kit/primitives/Dialog";
 import { Alert, Page } from "../kit/primitives/EmptyState";
@@ -49,13 +50,16 @@ import {
 import {
   attempt,
   errorMessage,
+  failed,
+  loaded,
   loading,
-  loadStream,
   numberFrom,
   valueOf,
   type Loaded,
 } from "./data";
-import { showToast } from "../data/optimistic";
+import { DATA_CHANGED_EVENT, showToast } from "../data/optimistic";
+import { awaitCacheRevalidation, cacheGeneration, invalidateQueries } from "../data/query-cache";
+import { PAGE_READY_EVENT } from "./data";
 
 interface DashboardData {
   readonly summary: DashboardSummary;
@@ -74,6 +78,7 @@ const steps = ["Welcome", "Accounts", "Categories", "Transactions", "Complete"] 
 
 const Model = Schema.Struct({
   data: AsyncResult.Schema({ success: Schema.Unknown, error: Schema.String }),
+  parts: Schema.Unknown,
   onboardingOpen: Schema.Boolean,
   onboardingDismissed: Schema.Boolean,
   step: Schema.Number,
@@ -87,6 +92,7 @@ type Model = typeof Model.Type;
 
 const Message = UiSchema.TaggedEnum({
   Loaded: { result: Schema.Unknown },
+  Part: { key: Schema.String, value: Schema.Unknown },
   Retry: {},
   NextStep: {},
   PreviousStep: {},
@@ -145,6 +151,155 @@ const loadData = async (): Promise<DashboardData> => {
     templates: templateResult.templates,
   };
 };
+
+const dashboardStream = (): Stream.Stream<Message> =>
+  Stream.callback<Message>((queue) =>
+    Effect.gen(function* () {
+      const offer = (key: string, value: unknown) => {
+        Queue.offerUnsafe(queue, Message.Part({ key, value }));
+      };
+      const loadParts = async (announce: boolean) => {
+        const guessedDays = 30;
+        const settingsTask = user.settings().then((result) => {
+          offer("settings", result.settings);
+          return result.settings;
+        });
+        const summaryTask = dashboard.summary(guessedDays).then((result) => {
+          offer("summary", result.summary);
+          return result.summary;
+        });
+        const chartsTask = dashboard.charts(guessedDays).then((result) => {
+          offer("charts", result.charts);
+          return result.charts;
+        });
+        const recentTask = dashboard.recentTransactions(10).then((result) => {
+          offer("recent", result.transactions);
+          return result.transactions;
+        });
+        const accountsTask = accounts.list().then((result) => {
+          offer("accounts", result.accounts);
+          return result.accounts;
+        });
+        const categoriesTask = categories.list().then((result) => {
+          offer("categories", result.categories);
+          return result.categories;
+        });
+        const transactionsTask = transactions.list({ limit: 500 }).then((result) => {
+          offer("transactions", result.transactions);
+          return result.transactions;
+        });
+        const templatesTask = quickAdd
+          .list()
+          .catch(() => ({ templates: [] as QuickAddTemplate[] }))
+          .then((result) => {
+            offer("templates", result.templates);
+            return result.templates;
+          });
+        const settings = await settingsTask;
+        if (announce && typeof window !== "undefined") {
+          window.dispatchEvent(new Event(PAGE_READY_EVENT));
+        }
+        const days = settings.dashboardDateRange || 30;
+        const [summaryGuess, chartsGuess, recent, accountRows, categoryRows, transactionRows, templates] =
+          await Promise.all([
+            summaryTask,
+            chartsTask,
+            recentTask,
+            accountsTask,
+            categoriesTask,
+            transactionsTask,
+            templatesTask,
+          ]);
+        const [summary, charts] =
+          days === guessedDays
+            ? [summaryGuess, chartsGuess]
+            : await Promise.all([
+                dashboard.summary(days).then((result) => {
+                  offer("summary", result.summary);
+                  return result.summary;
+                }),
+                dashboard.charts(days).then((result) => {
+                  offer("charts", result.charts);
+                  return result.charts;
+                }),
+              ]);
+        Queue.offerUnsafe(
+          queue,
+          Message.Loaded({
+            result: loaded({
+              summary,
+              charts,
+              recent,
+              accounts: accountRows,
+              categories: categoryRows,
+              transactions: transactionRows,
+              settings,
+              templates,
+            }),
+          }),
+        );
+      };
+      const reload = async () => {
+        try {
+          await loadParts(false);
+        } catch (error) {
+          Queue.offerUnsafe(queue, Message.Loaded({ result: failed<DashboardData>(errorMessage(error)) }));
+        }
+      };
+      const refresh = async () => {
+        invalidateQueries();
+        await reload();
+      };
+      const generation = cacheGeneration();
+      try {
+        yield* Effect.promise(() => loadParts(true));
+      } catch (error) {
+        if (typeof window !== "undefined") window.dispatchEvent(new Event(PAGE_READY_EVENT));
+        Queue.offerUnsafe(queue, Message.Loaded({ result: failed<DashboardData>(errorMessage(error)) }));
+      }
+      if (cacheGeneration() !== generation) {
+        yield* Effect.promise(() => awaitCacheRevalidation());
+        yield* Effect.promise(() => reload());
+      }
+      const onDataChanged = () => {
+        void refresh();
+      };
+      window.addEventListener(DATA_CHANGED_EVENT, onDataChanged);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          window.removeEventListener(DATA_CHANGED_EVENT, onDataChanged);
+        }),
+      );
+      const electric = yield* Effect.promise(() => import("../data/electric").catch(() => null));
+      if (!electric?.isElectricAvailable()) return;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const stops = (
+        [
+          "accounts",
+          "transactions",
+          "categories",
+          "subscriptions",
+          "investments",
+          "goals",
+          "user_settings",
+          "quick_add_templates",
+        ] as const
+      ).map((table) =>
+        electric.startShapeSync(table, () => {
+          if (timer) clearTimeout(timer);
+          timer = setTimeout(() => {
+            void refresh();
+          }, 150);
+        }),
+      );
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          if (timer) clearTimeout(timer);
+          for (const stop of stops) stop();
+        }),
+      );
+    }),
+  );
 
 const LogQuickAdd = Command.make(
   "DashboardLogQuickAdd",
@@ -283,6 +438,16 @@ export const DashboardPage = Html.component({
 }).make({
   init: () => ({
     data: loading<DashboardData>(),
+    parts: {
+      summary: null,
+      charts: null,
+      recent: null,
+      accounts: null,
+      categories: null,
+      transactions: null,
+      settings: null,
+      templates: null,
+    },
     onboardingOpen: false,
     onboardingDismissed: false,
     step: 0,
@@ -307,6 +472,10 @@ export const DashboardPage = Html.component({
       return $.evolve({ pending: false, quickAddNotice: null });
     },
     DrawingReady: ($) => $.evolve({ drawingEpoch: $.model.drawingEpoch + 1 }),
+    Part: ($, { key, value }) =>
+      $.evolve({
+        parts: { ...($.model.parts as Record<string, unknown>), [key]: value },
+      }),
     Loaded: ($, { result }) => {
       const data = valueOf(result as Loaded<DashboardData>);
       const show =
@@ -324,7 +493,20 @@ export const DashboardPage = Html.component({
             : $.model.step,
       });
     },
-    Retry: ($) => $.evolve({ data: loading<DashboardData>() }).run(Load.make()),
+    Retry: ($) =>
+      $.evolve({
+        data: loading<DashboardData>(),
+        parts: {
+          summary: null,
+          charts: null,
+          recent: null,
+          accounts: null,
+          categories: null,
+          transactions: null,
+          settings: null,
+          templates: null,
+        },
+      }).run(Load.make()),
     NextStep: ($) => {
       const next = $.model.step + 1;
       if (next >= steps.length) {
@@ -406,41 +588,81 @@ export const DashboardPage = Html.component({
   },
   subscriptions: () => [
     drawingReadySubscription(Message.DrawingReady()),
-    Subscription.make(
-      "dashboard-data",
-      loadStream(loadData, [
-        "accounts",
-        "transactions",
-        "categories",
-        "subscriptions",
-        "investments",
-        "goals",
-        "user_settings",
-        "quick_add_templates",
-      ]).pipe(Stream.map((result) => Message.Loaded({ result }))),
-    ),
+    Subscription.make("dashboard-data", dashboardStream()),
   ],
   view: (h, model) => {
-    const data = valueOf(model.data as Loaded<DashboardData>);
-    if (!data) {
+    const loadedData = valueOf(model.data as Loaded<DashboardData>);
+    const parts = model.parts as {
+      summary: DashboardSummary | null;
+      charts: DashboardCharts | null;
+      recent: ReadonlyArray<RecentTransaction> | null;
+      accounts: ReadonlyArray<Account> | null;
+      categories: ReadonlyArray<Category> | null;
+      transactions: ReadonlyArray<Transaction> | null;
+      settings: UserSettings | null;
+      templates: ReadonlyArray<QuickAddTemplate> | null;
+    };
+    if (!loadedData && !parts.settings) {
       if (AsyncResult.isFailure(model.data)) {
         return ErrorState(h, {
           message: "We couldn't load your dashboard.",
           onRetry: Message.Retry(),
         });
       }
-      return PageSkeleton(h, { subtitle: false });
+      return h.div.class("contents").children(PageSkeleton(h, { page: "dashboard" }));
     }
 
-    const { summary, charts, settings } = data;
+    const settings = loadedData?.settings ?? parts.settings;
+    const summary = loadedData?.summary ?? parts.summary;
+    const charts = loadedData?.charts ?? parts.charts;
+    const recent = loadedData?.recent ?? parts.recent ?? [];
+    const accountRows = loadedData?.accounts ?? parts.accounts ?? [];
+    const categoryRows = loadedData?.categories ?? parts.categories ?? [];
+    const transactionRows = loadedData?.transactions ?? parts.transactions ?? [];
+    const templates = loadedData?.templates ?? parts.templates ?? [];
+    if (!settings) {
+      return h.div.class("contents").children(PageSkeleton(h, { page: "dashboard" }));
+    }
+    const data: DashboardData = {
+      summary: summary ?? {
+        netWorth: 0,
+        netWorthChange: 0,
+        netWorthChangePercent: 0,
+        totalIncome: 0,
+        totalExpenses: 0,
+        incomeChangePercent: null,
+        expenseChangePercent: null,
+        totalSavings: 0,
+        totalInvestments: 0,
+        upcomingSubscriptions: 0,
+        activeGoals: 0,
+        accountsCount: 0,
+        goalsProgress: 0,
+        investmentGainLoss: 0,
+        investmentGainLossPercent: 0,
+      },
+      charts: charts ?? { spendingByCategory: [], upcomingRenewals: [], cashflow: [], portfolioHistory: [] },
+      recent,
+      accounts: accountRows,
+      categories: categoryRows,
+      transactions: transactionRows,
+      settings,
+      templates,
+    };
     const currency = settings.baseCurrency;
     const days = settings.dashboardDateRange || 30;
-    const netChange = summary.totalIncome - summary.totalExpenses;
+    const netChange = data.summary.totalIncome - data.summary.totalExpenses;
     const priorPeriodCaption = (percent: number | null | undefined, range: number) =>
       percent === null || percent === undefined
         ? undefined
         : `${percent >= 0 ? "+" : ""}${percent.toFixed(1)}% vs previous ${range} days`;
-    const spending = charts.spendingByCategory;
+    const summaryReady = summary !== null;
+    const chartsReady = charts !== null;
+    const recentReady = loadedData !== null || parts.recent !== null;
+    const accountsReady = loadedData !== null || parts.accounts !== null;
+    const templatesReady =
+      (loadedData !== null || parts.templates !== null) && (loadedData !== null || parts.categories !== null);
+    const spending = data.charts.spendingByCategory;
     const spendingTotal = spending.reduce((sum, item) => sum + item.amount, 0);
 
     const onboardingContent = () => {
@@ -814,7 +1036,7 @@ export const DashboardPage = Html.component({
     return h.div.class("contents").children(
       DialogView(h, {
         key: "onboarding",
-        open: model.onboardingOpen,
+        open: model.onboardingOpen && loadedData !== null,
         title: "Get started",
         className:
           "p-0 md:max-w-4xl",
@@ -898,7 +1120,8 @@ export const DashboardPage = Html.component({
             h.h1.class("text-page").children("Dashboard"),
             h.p.class("shrink-0 whitespace-nowrap text-muted-foreground text-sm").children(`Last ${days} days`),
           ),
-        h.div.class("flex flex-wrap items-center gap-2").attrs({ "aria-label": "Quick Add" }).children(
+        templatesReady
+          ? h.div.class("flex flex-wrap items-center gap-2").attrs({ "aria-label": "Quick Add" }).children(
           ...data.templates.slice(0, 4).map((template) => {
             const category = data.categories.find((item) => item.id === template.categoryId);
             return h.span.key(template.id).children(
@@ -923,27 +1146,29 @@ export const DashboardPage = Html.component({
           model.quickAddNotice
             ? h.span.attrs({ role: "status", class: "text-muted-foreground text-sm" }).children(model.quickAddNotice)
             : null,
-        ),
-        h.div.class("grid gap-4 md:grid-cols-2 lg:grid-cols-4").children(
+        )
+          : h.div.class("flex min-h-11 flex-wrap items-center gap-2 lg:min-h-8").children(Skeleton(h, "h-11 w-28 lg:h-8"), Skeleton(h, "h-11 w-36 lg:h-8")),
+        summaryReady
+          ? h.div.class("grid gap-4 md:grid-cols-2 lg:grid-cols-4").children(
           StatCard(h, {
             title: "Total Balance",
             icon: Icon(h, { name: "wallet", className: "text-muted-foreground" }),
-            value: formatCurrency(summary.netWorth, currency),
-            caption: `${summary.netWorthChangePercent >= 0 ? "+" : ""}${summary.netWorthChangePercent.toFixed(1)}% vs previous ${days} days`,
+            value: formatCurrency(data.summary.netWorth, currency),
+            caption: `${data.summary.netWorthChangePercent >= 0 ? "+" : ""}${data.summary.netWorthChangePercent.toFixed(1)}% vs previous ${days} days`,
           }),
           StatCard(h, {
             title: "Income",
             icon: Icon(h, { name: "arrow-up-right", className: "text-chart-2" }),
-            value: `${signPrefix("+")}${formatCurrency(summary.totalIncome, currency)}`,
+            value: `${signPrefix("+")}${formatCurrency(data.summary.totalIncome, currency)}`,
             valueClassName: "text-chart-2",
-            caption: priorPeriodCaption(summary.incomeChangePercent, days),
+            caption: priorPeriodCaption(data.summary.incomeChangePercent, days),
           }),
           StatCard(h, {
             title: "Expenses",
             icon: Icon(h, { name: "arrow-down-right", className: "text-destructive" }),
-            value: `${signPrefix("-")}${formatCurrency(summary.totalExpenses, currency)}`,
+            value: `${signPrefix("-")}${formatCurrency(data.summary.totalExpenses, currency)}`,
             valueClassName: "text-destructive",
-            caption: priorPeriodCaption(summary.expenseChangePercent, days),
+            caption: priorPeriodCaption(data.summary.expenseChangePercent, days),
           }),
           StatCard(h, {
             title: "Net Change",
@@ -952,14 +1177,49 @@ export const DashboardPage = Html.component({
             valueClassName: netChange >= 0 ? "text-chart-2" : "text-destructive",
             caption: undefined,
           }),
-        ),
+        )
+          : h.div.class("grid gap-4 md:grid-cols-2 lg:grid-cols-4").children(
+              Card(h, {}, [
+                CardHeader(h, { className: "flex flex-row items-center justify-between pb-2" }, [
+                  CardTitle(h, {}, ["Total Balance"]),
+                  Skeleton(h, "size-4"),
+                ]),
+                CardContent(h, {}, [Skeleton(h, "h-[1.5625rem] w-32"), Skeleton(h, "mt-2 h-3 w-24")]),
+              ]),
+              Card(h, {}, [
+                CardHeader(h, { className: "flex flex-row items-center justify-between pb-2" }, [
+                  CardTitle(h, {}, ["Income"]),
+                  Skeleton(h, "size-4"),
+                ]),
+                CardContent(h, {}, [Skeleton(h, "h-[1.5625rem] w-32"), Skeleton(h, "mt-2 h-3 w-24")]),
+              ]),
+              Card(h, {}, [
+                CardHeader(h, { className: "flex flex-row items-center justify-between pb-2" }, [
+                  CardTitle(h, {}, ["Expenses"]),
+                  Skeleton(h, "size-4"),
+                ]),
+                CardContent(h, {}, [Skeleton(h, "h-[1.5625rem] w-32"), Skeleton(h, "mt-2 h-3 w-24")]),
+              ]),
+              Card(h, {}, [
+                CardHeader(h, { className: "flex flex-row items-center justify-between pb-2" }, [
+                  CardTitle(h, {}, ["Net Change"]),
+                  Skeleton(h, "size-4"),
+                ]),
+                CardContent(h, {}, [Skeleton(h, "h-[1.5625rem] w-32")]),
+              ]),
+            ),
         h.div.class("grid gap-4 lg:grid-cols-7").children(
           Card(h, { className: "lg:col-span-3" }, [
             CardHeader(h, {}, [
               CardTitle(h, {}, ["Spending by Category"]),
             ]),
             CardContent(h, {}, [
-              spending.length > 0
+              !chartsReady
+                ? h.div.class("flex flex-col gap-4").children(
+                    h.div.class("flex h-[200px] items-center justify-center").children(Skeleton(h, "size-[200px] rounded-full")),
+                    h.div.class("flex flex-col gap-2").children(Skeleton(h, "h-4 w-24"), Skeleton(h, "h-5 w-full")),
+                  )
+                : spending.length > 0
                 ? h.div.class("flex flex-col gap-4").children(
                     h.div.class("flex h-[200px] items-center justify-center").children(
                       PieChart(h, {
@@ -1022,7 +1282,14 @@ export const DashboardPage = Html.component({
             ]),
             CardContent(h, {}, [
               h.div.class("h-[300px] overflow-y-auto").children(
-                data.recent.length > 0
+                !recentReady
+                  ? h.div.class("flex flex-col gap-4").children(
+                      Skeleton(h, "h-11 w-full"),
+                      Skeleton(h, "h-11 w-full"),
+                      Skeleton(h, "h-11 w-full"),
+                      Skeleton(h, "h-11 w-full"),
+                    )
+                  : data.recent.length > 0
                   ? h.div.class("flex flex-col gap-4").children(
                       data.recent.map((transaction) =>
                         h.a
@@ -1078,7 +1345,11 @@ export const DashboardPage = Html.component({
               CardTitle(h, {}, ["Accounts"]),
             ]),
             CardContent(h, {}, [
-              data.accounts.length > 0
+              !accountsReady
+                ? h.div.class("flex flex-col gap-4").children(
+                    Skeleton(h, "h-11 w-full"),
+                  )
+                : data.accounts.length > 0
                 ? h.div.class("flex flex-col gap-4").children(
                     data.accounts.map((account) =>
                       h.a
@@ -1127,9 +1398,11 @@ export const DashboardPage = Html.component({
               CardTitle(h, {}, ["Upcoming Renewals"]),
             ]),
             CardContent(h, {}, [
-              charts.upcomingRenewals.length > 0
+              !chartsReady
+                ? Skeleton(h, "h-11 w-full")
+                : data.charts.upcomingRenewals.length > 0
                 ? h.div.class("flex flex-col gap-4").children(
-                    charts.upcomingRenewals.map((subscription) =>
+                    data.charts.upcomingRenewals.map((subscription) =>
                       h.a
                         .key(subscription.id)
                         .attrs({
@@ -1179,10 +1452,12 @@ export const DashboardPage = Html.component({
             CardTitle(h, {}, ["Cash Flow"]),
           ]),
           CardContent(h, {}, [
-            charts.cashflow.length > 0
+            !chartsReady
+              ? Skeleton(h, "h-[240px] w-full")
+              : data.charts.cashflow.length > 0
               ? BarChart(h, {
                   id: "dashboard-cashflow",
-                  data: charts.cashflow.map((period) => ({
+                  data: data.charts.cashflow.map((period) => ({
                     name: formatDate(period.period),
                     income: period.income,
                     expenses: period.expenses,

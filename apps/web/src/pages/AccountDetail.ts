@@ -121,7 +121,7 @@ export const AccountDetailPage = Html.component({
 							.children(LinkButton(h, { href: href.accounts, variant: "outline" }, ["Back to accounts"])),
 					)
 			}
-			return PageSkeleton(h, { cards: 3 })
+			return PageSkeleton(h, { page: "account" })
 		}
 
 		const { account } = data
