@@ -3,6 +3,8 @@
  * 
  * Client-side auth operations against the API.
  */
+import { clearQueryCache, setCacheUser } from "../data/query-cache"
+
 export interface User {
 	readonly id: string
 	readonly email: string
@@ -27,6 +29,7 @@ export const fetchCurrentUser = async (): Promise<User | null> => {
 		}
 
 		const data: FetchUserResult = await response.json()
+		setCacheUser(data.user?.id ?? null)
 		return data.user
 	} catch {
 		return null
@@ -42,6 +45,8 @@ export const signOut = async (): Promise<void> => {
 	} catch {
 		// Ignore errors
 	}
+	clearQueryCache()
+	setCacheUser(null)
 }
 
 export const getGoogleAuthUrl = (): string => `${API_BASE}/api/auth/google`

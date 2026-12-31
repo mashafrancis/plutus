@@ -1,6 +1,14 @@
 import { Cause, Effect, Queue, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { isElectricAvailable, startShapeSync, type SupportedTable } from "../data/electric"
+import { invalidateQueries } from "../data/query-cache"
+
+export const PAGE_READY_EVENT = "plutus:page-ready"
+
+const announcePage = (): void => {
+	if (typeof window === "undefined") return
+	window.dispatchEvent(new Event(PAGE_READY_EVENT))
+}
 
 export type Loaded<T> = AsyncResult.AsyncResult<T, string>
 
@@ -33,6 +41,7 @@ export const attempt = <T>(load: () => Promise<T>): Effect.Effect<Loaded<T>> =>
 export const loadStream = <T>(
 	load: () => Promise<T>,
 	tables: ReadonlyArray<SupportedTable> = [],
+	options: { readonly page?: boolean } = {},
 ): Stream.Stream<Loaded<T>> =>
 	Stream.callback<Loaded<T>>((queue) =>
 		Effect.gen(function* () {
@@ -42,10 +51,12 @@ export const loadStream = <T>(
 					(error: unknown) => failed<T>(errorMessage(error)),
 				)
 			const refresh = async () => {
+				invalidateQueries()
 				Queue.offerUnsafe(queue, await settle(load))
 			}
 
 			Queue.offerUnsafe(queue, yield* Effect.promise(() => settle(load)))
+			if (options.page !== false) announcePage()
 
 			if (!isElectricAvailable() || tables.length === 0) return
 
