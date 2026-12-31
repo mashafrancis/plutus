@@ -348,7 +348,7 @@ export const QuickAddPage = Html.component({
 			if (AsyncResult.isFailure(model.data)) {
 				return ErrorState(h, { message: "We couldn't load your Quick Add templates.", onRetry: Message.Retry() })
 			}
-			return PageSkeleton(h, { cards: 1 })
+			return PageSkeleton(h, { page: "quick-add" })
 		}
 		const full = data.templates.length >= MAX_TEMPLATES
 		const type = model.form.type === "income" ? "income" : "expense"

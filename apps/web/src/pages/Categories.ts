@@ -359,7 +359,7 @@ export const CategoriesPage = Html.component({
 			if (AsyncResult.isFailure(model.data)) {
 				return ErrorState(h, { message: "We couldn't load your categories.", onRetry: Message.Retry() })
 			}
-			return PageSkeleton(h, { cards: 1 })
+			return PageSkeleton(h, { page: "categories" })
 		}
 
 		const list = sorted(data.categories, model.tab)

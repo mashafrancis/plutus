@@ -17,8 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../kit/primitives/Card
 import { CheckboxView, NativeSelect } from "../kit/primitives/Controls"
 import { Alert, Page, PageHeader } from "../kit/primitives/EmptyState"
 import { Label } from "../kit/primitives/Input"
-import { Skeleton } from "../kit/primitives/Skeleton"
-import { currencies, ErrorState } from "../kit/composites/shared"
+import { currencies, ErrorState, PageSkeleton } from "../kit/composites/shared"
 import { drawingReadySubscription } from "../kit/lazy-drawing"
 import {
 	applyTheme,
@@ -580,26 +579,7 @@ export const SettingsPage = Html.component({
 					onRetry: Message.Retry(),
 				})
 			}
-			return Page(h, [
-				PageHeader(h, {
-					title: "Settings",
-				}),
-				...Array.from({ length: 4 }, (_, index) =>
-					Card(h, {}, [
-						CardHeader(h, {}, [
-							h.div
-								.class("flex items-center gap-2")
-								.children(Skeleton(h, "h-5 w-5"), Skeleton(h, "h-5 w-24")),
-							Skeleton(h, "h-4 w-64"),
-						]),
-						CardContent(h, {}, [
-							h.div
-								.class("flex items-center justify-between")
-								.children(Skeleton(h, "h-4 w-32"), Skeleton(h, "h-8 w-[200px]")),
-						]),
-					]).key(String(index)),
-				),
-			])
+			return PageSkeleton(h, { page: "settings" })
 		}
 
 		const settings = data.settings

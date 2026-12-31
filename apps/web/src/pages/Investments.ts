@@ -276,7 +276,7 @@ export const InvestmentsPage = Html.component({
 					onRetry: Message.Retry(),
 				})
 			}
-			return PageSkeleton(h, { cards: 3, titleWidth: "w-40" })
+			return PageSkeleton(h, { page: "investments" })
 		}
 
 		const currency = data.settings.baseCurrency

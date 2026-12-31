@@ -733,7 +733,7 @@ export const TransactionsPage = Html.component({
 					onRetry: Message.Retry(),
 				})
 			}
-			return PageSkeleton(h, { cards: 1, titleWidth: "w-40" })
+			return PageSkeleton(h, { page: "transactions" })
 		}
 
 		const settings = data.settings

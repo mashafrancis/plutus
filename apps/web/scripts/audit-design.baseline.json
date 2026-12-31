@@ -1,7 +1,7 @@
 {
   "scan": {
     "padding": {
-      "totalHits": 170,
+      "totalHits": 191,
       "uniqueTokens": 39,
       "tokens": {
         "#p-0": 5,
@@ -12,10 +12,10 @@
         "#p-6": 3,
         "#p-8": 5,
         "#p-tab-inset": 1,
-        "#pb-0": 1,
-        "#pb-2": 6,
+        "#pb-0": 3,
+        "#pb-2": 11,
         "#pb-4": 1,
-        "#pb-[calc(3.5rem+1px+env(safe-area-inset-bottom))]": 1,
+        "#pb-[calc(3.5rem+1px+env(safe-area-inset-bottom))]": 3,
         "#pb-[env(safe-area-inset-bottom)]": 1,
         "#pb-[max(1rem,env(safe-area-inset-bottom))]": 1,
         "#pl-2": 2,
@@ -25,7 +25,7 @@
         "#pr-2": 2,
         "#pr-8": 1,
         "#pt-3": 1,
-        "#pt-4": 9,
+        "#pt-4": 11,
         "#pt-[env(safe-area-inset-top)]": 1,
         "#px-0": 1,
         "#px-1": 1,
@@ -33,38 +33,38 @@
         "#px-2": 12,
         "#px-2.5": 7,
         "#px-3": 10,
-        "#px-4": 17,
-        "#px-6": 6,
+        "#px-4": 22,
+        "#px-6": 7,
         "#py-0.5": 2,
         "#py-1": 9,
         "#py-16": 1,
-        "#py-2": 11,
+        "#py-2": 13,
         "#py-24": 1,
-        "#py-3": 9,
+        "#py-3": 11,
         "#py-4": 5,
         "#py-8": 4
       },
-      "arbitraryValues": 4
+      "arbitraryValues": 6
     },
     "margin": {
-      "totalHits": 59,
+      "totalHits": 68,
       "uniqueTokens": 22,
       "tokens": {
         "#mb-1": 2,
         "#mb-2": 2,
-        "#mb-4": 4,
+        "#mb-4": 5,
         "#mb-6": 1,
         "#mb-8": 1,
         "#ml-3": 1,
         "#mr-2": 1,
         "#mt-0": 1,
         "#mt-0.5": 2,
-        "#mt-1": 4,
-        "#mt-2": 13,
+        "#mt-1": 6,
+        "#mt-2": 16,
         "#mt-20": 1,
-        "#mt-3": 1,
+        "#mt-3": 3,
         "#mt-32": 1,
-        "#mt-4": 12,
+        "#mt-4": 13,
         "#mt-6": 1,
         "#mt-8": 2,
         "#mt-auto": 1,
@@ -75,18 +75,18 @@
       }
     },
     "gap": {
-      "totalHits": 242,
+      "totalHits": 275,
       "uniqueTokens": 10,
       "tokens": {
         "#gap-0.5": 3,
-        "#gap-1": 28,
+        "#gap-1": 31,
         "#gap-1.5": 11,
         "#gap-16": 1,
-        "#gap-2": 75,
+        "#gap-2": 79,
         "#gap-2.5": 1,
-        "#gap-3": 38,
-        "#gap-4": 74,
-        "#gap-6": 10,
+        "#gap-3": 45,
+        "#gap-4": 92,
+        "#gap-6": 11,
         "#gap-8": 1
       }
     },
@@ -102,13 +102,13 @@
     },
     "borders": {
       "borderLike": {
-        "totalHits": 102,
+        "totalHits": 110,
         "uniqueTokens": 18,
         "tokens": {
           "#border": 28,
-          "#border-0": 8,
+          "#border-0": 9,
           "#border-2": 5,
-          "#border-b": 12,
+          "#border-b": 17,
           "#border-background": 2,
           "#border-border": 20,
           "#border-dashed": 1,
@@ -118,7 +118,7 @@
           "#border-destructive/50": 2,
           "#border-muted": 1,
           "#border-primary": 6,
-          "#border-r": 1,
+          "#border-r": 3,
           "#border-ring": 3,
           "#border-success/30": 1,
           "#border-t": 5,
@@ -132,7 +132,7 @@
       }
     },
     "radius": {
-      "totalHits": 102,
+      "totalHits": 117,
       "uniqueTokens": 10,
       "tokens": {
         "#rounded-[4px]": 2,
@@ -140,11 +140,11 @@
         "#rounded-[min(var(--radius-md),10px)]": 2,
         "#rounded-[min(var(--radius-md),12px)]": 2,
         "#rounded-b-xl": 2,
-        "#rounded-full": 43,
+        "#rounded-full": 52,
         "#rounded-lg": 22,
-        "#rounded-md": 21,
+        "#rounded-md": 22,
         "#rounded-t-xl": 2,
-        "#rounded-xl": 5
+        "#rounded-xl": 10
       },
       "arbitraryValues": 7
     },
@@ -153,16 +153,16 @@
       "fontSans": "\"Geist Sans\", \"Geist Sans Fallback\", ui-sans-serif, system-ui, sans-serif",
       "fontMono": "\"Geist Mono\", \"Geist Mono Fallback\", ui-monospace, \"SF Mono\", monospace",
       "textSizes": {
-        "totalHits": 252,
+        "totalHits": 254,
         "uniqueTokens": 8,
         "tokens": {
           "#text-body": 5,
           "#text-caption": 7,
           "#text-kpi": 17,
           "#text-lg": 2,
-          "#text-page": 8,
+          "#text-page": 9,
           "#text-sm": 142,
-          "#text-title": 19,
+          "#text-title": 20,
           "#text-xs": 52
         }
       },
@@ -236,9 +236,9 @@
     }
   },
   "bundle": {
-    "cssBytes": 70258,
-    "jsBytes": 3137055,
-    "jsGzipBytes": 980347,
+    "cssBytes": 70735,
+    "jsBytes": 3148388,
+    "jsGzipBytes": 982663,
     "fontBytes": 132104
   }
 }
