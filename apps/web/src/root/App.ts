@@ -8,6 +8,7 @@ import {
 	type Activity,
 	type Notification,
 } from "../data/client"
+import { readCachedUser } from "../data/query-cache"
 import { cn } from "../kit/cn"
 import { formatRelativeDate, initialsOf, setAmountPreferences, getAmountPreferences } from "../kit/format"
 import { Icon, type IconName } from "../kit/Icon"
@@ -34,7 +35,7 @@ import { InsightsPage } from "../pages/Insights"
 import { BudgetsPage } from "../pages/Budgets"
 import { CategoriesPage } from "../pages/Categories"
 import { QuickAddPage } from "../pages/QuickAdd"
-import { fetchCurrentUser, signOut } from "../platform/auth"
+import { fetchCurrentUser, signOut, type User } from "../platform/auth"
 import {
 	applyTheme,
 	isDarkTheme,
@@ -272,6 +273,7 @@ const AppComponent = Html.component({
 		const route = (model as Model).route as AppRoute
 		const shown = ((model as Model).shownRoute as AppRoute | undefined) ?? route
 		const signedIn = (model as Model).session === "signed-in"
+		const userKey = (model as Model).user?.id ?? ""
 		const wants = (tag: AppRoute["_tag"]) =>
 			signedIn && (route._tag === tag || shown._tag === tag)
 		const detailId =
@@ -281,35 +283,36 @@ const AppComponent = Html.component({
 					? shown.params.accountId
 					: ""
 		return {
-			dashboard: wants("Dashboard") ? Component.child(DashboardPage, { key: "dashboard" }) : null,
-			accounts: wants("Accounts") ? Component.child(AccountsPage, { key: "accounts" }) : null,
+			dashboard: wants("Dashboard") ? Component.child(DashboardPage, { key: `dashboard-${userKey}` }) : null,
+			accounts: wants("Accounts") ? Component.child(AccountsPage, { key: `accounts-${userKey}` }) : null,
 			accountDetail: wants("AccountDetail")
 				? Component.child(AccountDetailPage, {
-						key: `account-${detailId}`,
+						key: `account-${userKey}-${detailId}`,
 						props: { accountId: detailId },
 					})
 				: null,
-			transactions: wants("Transactions") ? Component.child(TransactionsPage, { key: "transactions" }) : null,
-			insights: wants("Insights") ? Component.child(InsightsPage, { key: "insights" }) : null,
-			budgets: wants("Budgets") ? Component.child(BudgetsPage, { key: "budgets" }) : null,
-			categories: wants("Categories") ? Component.child(CategoriesPage, { key: "categories" }) : null,
+			transactions: wants("Transactions") ? Component.child(TransactionsPage, { key: `transactions-${userKey}` }) : null,
+			insights: wants("Insights") ? Component.child(InsightsPage, { key: `insights-${userKey}` }) : null,
+			budgets: wants("Budgets") ? Component.child(BudgetsPage, { key: `budgets-${userKey}` }) : null,
+			categories: wants("Categories") ? Component.child(CategoriesPage, { key: `categories-${userKey}` }) : null,
 			quickAdd: wants("QuickAdd")
-				? Component.child(QuickAddPage, { key: `quick-add-${(model as Model).preferencesKey}` })
+				? Component.child(QuickAddPage, { key: `quick-add-${userKey}-${(model as Model).preferencesKey}` })
 				: null,
 			subscriptions: wants("Subscriptions")
-				? Component.child(SubscriptionsPage, { key: "subscriptions" })
+				? Component.child(SubscriptionsPage, { key: `subscriptions-${userKey}` })
 				: null,
-			investments: wants("Investments") ? Component.child(InvestmentsPage, { key: "investments" }) : null,
-			goals: wants("Goals") ? Component.child(GoalsPage, { key: "goals" }) : null,
-			settings: wants("Settings") ? Component.child(SettingsPage, { key: "settings" }) : null,
+			investments: wants("Investments") ? Component.child(InvestmentsPage, { key: `investments-${userKey}` }) : null,
+			goals: wants("Goals") ? Component.child(GoalsPage, { key: `goals-${userKey}` }) : null,
+			settings: wants("Settings") ? Component.child(SettingsPage, { key: `settings-${userKey}` }) : null,
 		}
 	},
 }).make({
-	init: ($) =>
-		$.set({
+	init: ($) => {
+		const cached = readCachedUser()
+		return $.set({
 			route: $.props.route,
-			session: "resolving",
-			user: null,
+			session: cached ? "signed-in" : "resolving",
+			user: cached as User | null,
 			mobileOpen: false,
 			userMenuOpen: false,
 			notificationsOpen: false,
@@ -321,7 +324,8 @@ const AppComponent = Html.component({
 			shownRoute: $.props.route,
 			navPending: false,
 			progressVisible: false,
-		}).run(LoadSession.make()),
+		}).run(LoadSession.make())
+	},
 	update: {
 		Navigated: ($, { route }) => {
 			const next = route as AppRoute
