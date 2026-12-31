@@ -64,8 +64,8 @@ export const loadStream = <T>(
 			}
 
 			if (tables.length === 0) return
-			const electric = yield* Effect.promise(() => import("../data/electric"))
-			if (!electric.isElectricAvailable()) return
+			const electric = yield* Effect.promise(() => import("../data/electric").catch(() => null))
+			if (!electric?.isElectricAvailable()) return
 
 			let timer: ReturnType<typeof setTimeout> | undefined
 			const stops = tables.map((table) =>

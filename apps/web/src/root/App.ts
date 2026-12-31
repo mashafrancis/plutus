@@ -63,6 +63,7 @@ const Model = Schema.Struct({
 	navPending: Schema.Boolean,
 	progressVisible: Schema.Boolean,
 	pageEpoch: Schema.Number,
+	routeError: Schema.NullOr(Schema.String),
 })
 type Model = typeof Model.Type
 
@@ -88,6 +89,8 @@ const Message = UiSchema.TaggedEnum({
 	PageReady: {},
 	ProgressShown: {},
 	RouteModuleLoaded: {},
+	RouteModuleFailed: {},
+	RetryRoute: {},
 })
 type Message = typeof Message.Type
 
@@ -98,8 +101,12 @@ const routeKey = (route: AppRoute): string =>
 
 const LoadRoute = Command.make("LoadRoute", { args: { tag: Schema.String } }, ({ tag }) =>
 	Effect.promise(async () => {
-		await loadRouteModule(tag)
-		return Message.RouteModuleLoaded()
+		try {
+			await loadRouteModule(tag)
+			return Message.RouteModuleLoaded()
+		} catch {
+			return Message.RouteModuleFailed()
+		}
 	}),
 )
 
@@ -319,6 +326,7 @@ const AppComponent = Html.component({
 			navPending: false,
 			progressVisible: false,
 			pageEpoch: 0,
+			routeError: null,
 		})
 			.run(LoadSession.make())
 			.run(LoadRoute.make({ tag: (($.props.route as AppRoute)._tag) }))
@@ -337,6 +345,7 @@ const AppComponent = Html.component({
 				userMenuOpen: false,
 				navPending: pending,
 				progressVisible: false,
+				routeError: null,
 			})
 			const withRoute = updated.run(LoadRoute.make({ tag: resolved._tag }))
 			return redirect ? withRoute.run(navigate(redirect)) : withRoute
@@ -384,7 +393,15 @@ const AppComponent = Html.component({
 				progressVisible: false,
 			}),
 		ProgressShown: ($) => ($.model.navPending ? $.evolve({ progressVisible: true }) : $.model),
-		RouteModuleLoaded: ($) => $.evolve({ pageEpoch: $.model.pageEpoch + 1 }),
+		RouteModuleLoaded: ($) => $.evolve({ pageEpoch: $.model.pageEpoch + 1, routeError: null }),
+		RouteModuleFailed: ($) =>
+			$.evolve({
+				routeError: "This screen could not be loaded.",
+				navPending: false,
+				progressVisible: false,
+			}),
+		RetryRoute: ($) =>
+			$.evolve({ routeError: null }).run(LoadRoute.make({ tag: routeOf($.model)._tag })),
 	},
 	subscriptions: ({ model }) => {
 		const route = routeOf(model)
@@ -528,16 +545,27 @@ const AppComponent = Html.component({
 				.children("Loading")
 		}
 
+		const routeErrorView = model.routeError
+			? h.div
+					.class("flex flex-col items-start gap-2 p-4 lg:p-6")
+					.children(
+						h.p.class("text-sm").children(model.routeError),
+						Button(h, { variant: "outline" }, ["Try again"]).on("click", Message.RetryRoute()),
+					)
+			: null
+
 		if (route._tag === "Home") {
 			const landing = loadedView("Home")
-			return landing ? landing(h, { signedIn }) : PageSkeleton(h, { subtitle: false })
+			if (landing) return landing(h, { signedIn })
+			return routeErrorView ?? PageSkeleton(h, { subtitle: false })
 		}
 		if (route._tag === "SignIn") {
 			if (signedIn) {
 				return h.div.class("flex min-h-screen items-center justify-center").children("Redirecting…")
 			}
 			const login = loadedView("SignIn")
-			return login ? login(h, { signedIn }) : PageSkeleton(h, { subtitle: false })
+			if (login) return login(h, { signedIn })
+			return routeErrorView ?? PageSkeleton(h, { subtitle: false })
 		}
 		if (!signedIn && isAuthRequired(route)) {
 			return h.div.class("flex min-h-screen items-center justify-center").children("Redirecting…")
@@ -573,13 +601,18 @@ const AppComponent = Html.component({
 														: target._tag === "Settings"
 															? h.children.settings()
 															: target._tag === "ServerError"
-																? (loadedView("ServerError")?.(h, { signedIn }) ?? PageSkeleton(h, { subtitle: false }))
-																: (loadedView("NotFound")?.(h, { signedIn }) ?? PageSkeleton(h, { subtitle: false }))
+																? (loadedView("ServerError")?.(h, { signedIn }) ??
+																	routeErrorView ??
+																	PageSkeleton(h, { subtitle: false }))
+																: (loadedView("NotFound")?.(h, { signedIn }) ??
+																	routeErrorView ??
+																	PageSkeleton(h, { subtitle: false }))
 
-		const page = pageFor(shown) ?? PageSkeleton(h, { subtitle: false })
+		const missingPage = routeErrorView ?? PageSkeleton(h, { subtitle: false })
+		const page = pageFor(shown) ?? missingPage
 		const pendingPage =
 			model.navPending && routeKey(route) !== routeKey(shown)
-				? h.div.attrs({ class: "hidden", "aria-hidden": "true" }).children(pageFor(route) ?? PageSkeleton(h, { subtitle: false }))
+				? h.div.attrs({ class: "hidden", "aria-hidden": "true" }).children(pageFor(route) ?? missingPage)
 				: null
 
 		const crumbs: Array<{ name: string; path: string; current: boolean }> =
@@ -1092,7 +1125,13 @@ const AppComponent = Html.component({
 											),
 									)
 							: null,
-						h.div.class("flex flex-1 flex-col overflow-auto").children(page, pendingPage),
+						h.div
+							.class("flex flex-1 flex-col overflow-auto")
+							.children(
+								model.routeError && pageFor(shown) ? routeErrorView : null,
+								page,
+								pendingPage,
+							),
 					),
 			)
 	},

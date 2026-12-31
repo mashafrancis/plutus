@@ -14,11 +14,15 @@ let loading = false
 const requestDrawing = (): void => {
 	if (drawing || loading || typeof window === "undefined") return
 	loading = true
-	void import("./isometric").then((mod) => {
-		drawing = mod.Drawing
-		loading = false
-		window.dispatchEvent(new Event(DRAWING_READY_EVENT))
-	})
+	void import("./isometric")
+		.then((mod) => {
+			drawing = mod.Drawing
+			loading = false
+			window.dispatchEvent(new Event(DRAWING_READY_EVENT))
+		})
+		.catch(() => {
+			loading = false
+		})
 }
 
 export const Drawing = <M>(
@@ -34,6 +38,7 @@ export const Drawing = <M>(
 	requestDrawing()
 	return h.div.attrs({
 		class: options.className ?? "w-28",
+		style: "aspect-ratio: 192 / 184",
 		"aria-hidden": "true",
 	})
 }

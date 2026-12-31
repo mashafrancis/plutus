@@ -1,15 +1,15 @@
 {
   "scan": {
     "padding": {
-      "totalHits": 166,
+      "totalHits": 168,
       "uniqueTokens": 39,
       "tokens": {
         "#p-0": 5,
         "#p-1": 3,
         "#p-2": 9,
         "#p-3": 8,
-        "#p-4": 8,
-        "#p-6": 2,
+        "#p-4": 9,
+        "#p-6": 3,
         "#p-8": 5,
         "#p-tab-inset": 1,
         "#pb-0": 1,
@@ -74,14 +74,14 @@
       }
     },
     "gap": {
-      "totalHits": 242,
+      "totalHits": 243,
       "uniqueTokens": 10,
       "tokens": {
         "#gap-0.5": 3,
         "#gap-1": 28,
         "#gap-1.5": 11,
         "#gap-16": 1,
-        "#gap-2": 74,
+        "#gap-2": 75,
         "#gap-2.5": 1,
         "#gap-3": 39,
         "#gap-4": 74,
@@ -152,7 +152,7 @@
       "fontSans": "\"Geist Sans\", \"Geist Sans Fallback\", ui-sans-serif, system-ui, sans-serif",
       "fontMono": "\"Geist Mono\", \"Geist Mono Fallback\", ui-monospace, \"SF Mono\", monospace",
       "textSizes": {
-        "totalHits": 250,
+        "totalHits": 251,
         "uniqueTokens": 8,
         "tokens": {
           "#text-body": 5,
@@ -160,7 +160,7 @@
           "#text-kpi": 17,
           "#text-lg": 2,
           "#text-page": 8,
-          "#text-sm": 140,
+          "#text-sm": 141,
           "#text-title": 19,
           "#text-xs": 52
         }
@@ -235,9 +235,9 @@
     }
   },
   "bundle": {
-    "cssBytes": 70084,
-    "jsBytes": 3101738,
-    "jsGzipBytes": 948581,
+    "cssBytes": 70085,
+    "jsBytes": 3119440,
+    "jsGzipBytes": 976386,
     "fontBytes": 132104
   }
 }
