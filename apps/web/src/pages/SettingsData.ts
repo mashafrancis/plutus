@@ -9,22 +9,59 @@ import type { View } from "effect/ui"
 import { Command, UiSchema } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { accounts, categories, data, type Account, type ExportTransaction, type ImportDataResult } from "../data/client"
-import { parseCsv } from "../import/csv"
-import { matchAccount } from "../import/suggest"
 import type { ImportType, StatementDraft } from "../import/types"
-import { buildPdfReport, downloadText, exportFileName, exportToCsv, filterExportPeriod, type ExportPeriod } from "../import/export"
+import type { ExportPeriod } from "../import/export"
 import { NativeSelect } from "../kit/primitives/Controls"
 import { Field } from "../kit/primitives/Input"
-import { detectSubscriptions, isFrequency } from "../import/subscriptions"
 import { Icon } from "../kit/Icon"
 import { Button } from "../kit/primitives/Button"
 import { DialogView } from "../kit/primitives/Dialog"
 import { Alert } from "../kit/primitives/EmptyState"
 import { Input, Label } from "../kit/primitives/Input"
 import { errorMessage } from "./data"
-import { importContent, importFooter, plural } from "./SettingsImport"
 
 export const FILE_INPUT_ID = "plutus-import-file"
+
+export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`
+
+type ImportUi = typeof import("./SettingsImport")
+type ImportRuntime = {
+	readonly parseCsv: typeof import("../import/csv").parseCsv
+	readonly matchAccount: typeof import("../import/suggest").matchAccount
+	readonly detectSubscriptions: typeof import("../import/subscriptions").detectSubscriptions
+	readonly isFrequency: typeof import("../import/subscriptions").isFrequency
+}
+
+let importUi: ImportUi | null = null
+let importRuntime: ImportRuntime | null = null
+
+const loadImportRuntime = async (): Promise<ImportRuntime> => {
+	if (importRuntime) return importRuntime
+	const [csv, suggest, subscriptions] = await Promise.all([
+		import("../import/csv"),
+		import("../import/suggest"),
+		import("../import/subscriptions"),
+	])
+	importRuntime = {
+		parseCsv: csv.parseCsv,
+		matchAccount: suggest.matchAccount,
+		detectSubscriptions: subscriptions.detectSubscriptions,
+		isFrequency: subscriptions.isFrequency,
+	}
+	return importRuntime
+}
+
+const LoadImportUi = Command.make("LoadImportUi", {}, () =>
+	Effect.promise(async () => {
+		try {
+			await loadImportRuntime()
+			importUi = await import("./SettingsImport")
+			return toParent(DataMessage.ImportUiReady())
+		} catch (error) {
+			return toParent(DataMessage.DataFailed({ message: errorMessage(error) }))
+		}
+	}),
+)
 
 const ImportRowSchema = Schema.Struct({
 	date: Schema.String,
@@ -116,6 +153,7 @@ export const DataModel = Schema.Struct({
 	result: Schema.NullOr(ImportResultSchema),
 	exporting: Schema.NullOr(Schema.Literals(["csv", "pdf"])),
 	exportPeriod: Schema.Literals(["all", "year", "month"]),
+	importUiReady: Schema.Boolean,
 	eraseConfirm: Schema.String,
 	erasing: Schema.Boolean,
 })
@@ -123,6 +161,7 @@ export type DataModel = typeof DataModel.Type
 
 export const DataMessage = UiSchema.TaggedEnum({
 	OpenImport: {},
+	ImportUiReady: {},
 	OpenExport: {},
 	OpenErase: {},
 	CloseDataDialog: {},
@@ -191,6 +230,7 @@ export const initialDataModel = (): DataModel => ({
 	result: null,
 	exporting: null,
 	exportPeriod: "all",
+	importUiReady: false,
 	eraseConfirm: "",
 	erasing: false,
 })
@@ -216,7 +256,7 @@ const parsedMessage = async (draft: StatementDraft, defaultAccountId: string | n
 		),
 	])
 	const { source } = draft
-	const matched = matchAccount(source, list)
+	const matched = (await loadImportRuntime()).matchAccount(source, list)
 	const fallback = list.find((account) => account.id === defaultAccountId)?.id ?? list[0]?.id ?? NEW_ACCOUNT
 	let accountId = fallback
 	if (matched) accountId = matched.id
@@ -297,7 +337,7 @@ const ReadFile = Command.make(
 				const lower = name.toLowerCase()
 				if (lower.endsWith(".csv") || file.type === "text/csv") {
 					pendingPdf = null
-					const parsed = parseCsv(await file.text())
+					const parsed = (await loadImportRuntime()).parseCsv(await file.text())
 					if (!parsed.ok) return toParent(DataMessage.DataFailed({ message: parsed.error }))
 					return await parsedMessage(parsed.draft, defaultAccountId)
 				}
@@ -417,10 +457,11 @@ const RunExport = Command.make(
 	Effect.promise(async () => {
 		try {
 			const exported = await data.export()
-			const transactions = [...filterExportPeriod(exported.transactions, period)]
+			const exportKit = await import("../import/export")
+			const transactions = [...exportKit.filterExportPeriod(exported.transactions, period)]
 			if (format === "csv") {
 				const transfers = transactions.filter((t: ExportTransaction) => t.type === "transfer").length
-				downloadText(exportFileName("csv"), exportToCsv(transactions), "text/csv;charset=utf-8")
+				exportKit.downloadText(exportKit.exportFileName("csv"), exportKit.exportToCsv(transactions), "text/csv;charset=utf-8")
 				return toParent(DataMessage.ExportFinished({ format: "csv", count: transactions.length - transfers }))
 			}
 			if (!printWindow || printWindow.closed) {
@@ -432,7 +473,7 @@ const RunExport = Command.make(
 			}
 			// Reuse the window opened during the click so pop-up blockers allow it.
 			printWindow.document.open()
-			printWindow.document.write(buildPdfReport(transactions))
+			printWindow.document.write(exportKit.buildPdfReport(transactions))
 			printWindow.document.close()
 			return toParent(DataMessage.ExportFinished({ format: "pdf", count: transactions.length }))
 		} catch (error) {
@@ -470,7 +511,12 @@ export const updateData = (
 	switch (message._tag) {
 		case "OpenImport":
 			pendingPdf = null
-			return next({ ...initialDataModel(), dialog: "import" })
+			return next(
+				{ ...initialDataModel(), dialog: "import", importUiReady: importUi !== null },
+				importUi ? [] : [LoadImportUi.make()],
+			)
+		case "ImportUiReady":
+			return next({ ...model, importUiReady: true })
 		case "OpenExport":
 			return next({ ...initialDataModel(), dialog: "export" })
 		case "OpenErase":
@@ -502,7 +548,7 @@ export const updateData = (
 				step: "preview",
 				password: "",
 				rows: message.rows,
-				subscriptions: detectSubscriptions(message.rows).map((subscription) => ({
+				subscriptions: (importRuntime?.detectSubscriptions(message.rows) ?? []).map((subscription) => ({
 					...subscription,
 					rowIndexes: [...subscription.rowIndexes],
 					include: true,
@@ -574,11 +620,11 @@ export const updateData = (
 		case "SubscriptionFrequencyChanged":
 			return next({
 				...model,
-				subscriptions: model.subscriptions.map((subscription, index) =>
-					index === message.index && isFrequency(message.value)
-						? { ...subscription, frequency: message.value }
-						: subscription,
-				),
+				subscriptions: model.subscriptions.map((subscription, index) => {
+					const frequency = message.value
+					if (index !== message.index || !importRuntime?.isFrequency(frequency)) return subscription
+					return { ...subscription, frequency }
+				}),
 			})
 		case "ConfirmImport":
 			if (!model.accountId) return next({ ...model, error: "Choose the account to import into." })
@@ -644,8 +690,11 @@ export const dataDialogs = <M>(
 		title: "Import Transactions",
 		className: "md:max-w-2xl",
 		onClose: toMessage(DataMessage.CloseDataDialog()),
-		content: h.div.class("flex flex-col gap-4").children(...importContent(h, model, toMessage)),
-		footer: importFooter(h, model, toMessage),
+		content:
+			model.importUiReady && importUi
+				? h.div.class("flex flex-col gap-4").children(...importUi.importContent(h, model, toMessage))
+				: h.div.class("h-24").children(model.error ? Alert(h, { tone: "error", message: model.error }) : null),
+		footer: model.importUiReady && importUi ? importUi.importFooter(h, model, toMessage) : undefined,
 	}),
 	DialogView(h, {
 		key: "export-data",

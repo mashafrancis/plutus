@@ -27,6 +27,7 @@ import { DialogView } from "../kit/primitives/Dialog"
 import { Alert, EmptyState, Page, PageHeader } from "../kit/primitives/EmptyState"
 import { Field, Input, Textarea } from "../kit/primitives/Input"
 import { MenuView } from "../kit/primitives/Menu"
+import { drawingReadySubscription } from "../kit/lazy-drawing"
 import {
 	DialogFooterButtons,
 	dialogFooterClass,
@@ -61,6 +62,7 @@ type Filter = "all" | "expense" | "income" | "transfer"
 
 const Model = Schema.Struct({
 	data: AsyncResult.Schema({ success: Schema.Unknown, error: Schema.String }),
+	drawingEpoch: Schema.Number,
 	filter: Schema.Literals(["all", "expense", "income", "transfer"]),
 	search: Schema.String,
 	accountFilter: Schema.String,
@@ -119,6 +121,7 @@ const Message = UiSchema.TaggedEnum({
 		categoryId: Schema.NullOr(Schema.String),
 		error: Schema.NullOr(Schema.String),
 	},
+	DrawingReady: {},
 })
 type Message = typeof Message.Type
 
@@ -416,9 +419,11 @@ export const TransactionsPage = Html.component({
 			expression: "",
 			receiptStatus: null,
 			suggestionsOpen: false,
+			drawingEpoch: 0,
 		}
 	},
 	update: {
+		DrawingReady: ($) => $.evolve({ drawingEpoch: $.model.drawingEpoch + 1 }),
 		Loaded: ($, { result }) => $.evolve({ data: result as Loaded<TransactionsData>, pending: false }),
 		Retry: ($) => $.evolve({ data: loading<TransactionsData>() }).run(Load.make()),
 		FilterChanged: ($, { filter }) =>
@@ -613,6 +618,7 @@ export const TransactionsPage = Html.component({
 		},
 	},
 	subscriptions: () => [
+		drawingReadySubscription(Message.DrawingReady()),
 		Subscription.make(
 			"transaction-shortcuts",
 			Stream.callback<Message>((queue) =>

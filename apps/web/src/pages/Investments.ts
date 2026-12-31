@@ -26,6 +26,7 @@ import { DialogView } from "../kit/primitives/Dialog"
 import { Alert, EmptyState, Page, PageHeader } from "../kit/primitives/EmptyState"
 import { Field, Input } from "../kit/primitives/Input"
 import { MenuView } from "../kit/primitives/Menu"
+import { drawingReadySubscription } from "../kit/lazy-drawing"
 import {
 	currencies,
 	DialogFooterButtons,
@@ -59,6 +60,7 @@ const investmentTypes: ReadonlyArray<{ value: InvestmentType; label: string }> =
 
 const Model = Schema.Struct({
 	data: AsyncResult.Schema({ success: Schema.Unknown, error: Schema.String }),
+	drawingEpoch: Schema.Number,
 	dialogOpen: Schema.Boolean,
 	form: Schema.Record(Schema.String, Schema.String),
 	openMenu: Schema.NullOr(Schema.String),
@@ -81,6 +83,7 @@ const Message = UiSchema.TaggedEnum({
 	AskDelete: { id: Schema.String },
 	CancelDelete: {},
 	ConfirmDelete: {},
+	DrawingReady: {},
 })
 type Message = typeof Message.Type
 
@@ -165,8 +168,10 @@ export const InvestmentsPage = Html.component({
 		deleteId: null,
 		pending: false,
 		formError: null,
+			drawingEpoch: 0,
 	}),
 	update: {
+		DrawingReady: ($) => $.evolve({ drawingEpoch: $.model.drawingEpoch + 1 }),
 		Loaded: ($, { result }) => $.evolve({ data: result as Loaded<InvestmentsData>, pending: false }),
 		Retry: ($) => $.evolve({ data: loading<InvestmentsData>() }).run(Load.make()),
 		OpenDialog: ($) => $.evolve({ dialogOpen: true, form: initialForm(), formError: null }),
@@ -193,6 +198,7 @@ export const InvestmentsPage = Html.component({
 		},
 	},
 	subscriptions: () => [
+		drawingReadySubscription(Message.DrawingReady()),
 		Subscription.make(
 			"investments-data",
 			loadStream(loadData, ["investments", "investment_snapshots"]).pipe(

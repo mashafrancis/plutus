@@ -21,6 +21,7 @@ import { Alert, EmptyState, Page, PageHeader } from "../kit/primitives/EmptyStat
 import { Field, Input } from "../kit/primitives/Input"
 import { MenuView } from "../kit/primitives/Menu"
 import { DialogFooterButtons, dialogFooterClass, ErrorState, menuTriggerClass, PageSkeleton } from "../kit/composites/shared"
+import { drawingReadySubscription } from "../kit/lazy-drawing"
 import { attempt, errorMessage, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
 
 const MAX_TEMPLATES = 4
@@ -33,6 +34,7 @@ interface QuickAddData {
 
 const Model = Schema.Struct({
 	data: AsyncResult.Schema({ success: Schema.Unknown, error: Schema.String }),
+	drawingEpoch: Schema.Number,
 	dialog: Schema.Literals(["none", "form", "delete"]),
 	editingId: Schema.NullOr(Schema.String),
 	deleteId: Schema.NullOr(Schema.String),
@@ -61,6 +63,7 @@ const Message = UiSchema.TaggedEnum({
 	Logged: { name: Schema.String },
 	MenuChanged: { id: Schema.NullOr(Schema.String) },
 	MenuPicked: { id: Schema.String, action: Schema.String },
+	DrawingReady: {},
 })
 type Message = typeof Message.Type
 
@@ -171,8 +174,10 @@ export const QuickAddPage = Html.component({
 		pending: false,
 		formError: null,
 		notice: null,
+			drawingEpoch: 0,
 	}),
 	update: {
+		DrawingReady: ($) => $.evolve({ drawingEpoch: $.model.drawingEpoch + 1 }),
 		Loaded: ($, { result }) => $.evolve({ data: result as Loaded<QuickAddData>, pending: false }),
 		Retry: ($) => $.evolve({ data: loading<QuickAddData>() }).run(Load.make()),
 		OpenCreate: ($) =>
@@ -248,6 +253,7 @@ export const QuickAddPage = Html.component({
 		},
 	},
 	subscriptions: () => [
+		drawingReadySubscription(Message.DrawingReady()),
 		Subscription.make(
 			"quick-add-data",
 			loadStream(loadData, ["quick_add_templates", "accounts", "categories"]).pipe(

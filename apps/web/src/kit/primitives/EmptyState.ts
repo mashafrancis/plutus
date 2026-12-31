@@ -2,7 +2,8 @@ import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { cn } from "../cn"
 import { Icon, type IconName } from "../Icon"
-import { Drawing, type DrawingName } from "../isometric"
+import { Drawing } from "../lazy-drawing"
+import type { DrawingName } from "../isometric"
 import type { Animated } from "../isometric/iso-figure"
 
 export interface EmptyStateOptions<M> {

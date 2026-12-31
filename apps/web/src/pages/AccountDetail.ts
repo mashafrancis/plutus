@@ -21,6 +21,7 @@ import { Badge } from "../kit/primitives/Badge"
 import { LinkButton } from "../kit/primitives/Button"
 import { Card, CardContent, CardHeader, CardTitle } from "../kit/primitives/Card"
 import { EmptyState, Page, PageHeader } from "../kit/primitives/EmptyState"
+import { drawingReadySubscription } from "../kit/lazy-drawing"
 import {
 	Table,
 	TableBody,
@@ -50,12 +51,14 @@ interface AccountDetailData {
 
 const Model = Schema.Struct({
 	data: AsyncResult.Schema({ success: Schema.Unknown, error: Schema.String }),
+	drawingEpoch: Schema.Number,
 })
 type Model = typeof Model.Type
 
 const Message = UiSchema.TaggedEnum({
 	Loaded: { result: Schema.Unknown },
 	Retry: {},
+	DrawingReady: {},
 })
 type Message = typeof Message.Type
 
@@ -80,8 +83,9 @@ export const AccountDetailPage = Html.component({
 	model: Model,
 	message: Message,
 }).make({
-	init: () => ({ data: loading<AccountDetailData>() }),
+	init: () => ({ data: loading<AccountDetailData>(), drawingEpoch: 0 }),
 	update: {
+		DrawingReady: ($) => $.evolve({ drawingEpoch: $.model.drawingEpoch + 1 }),
 		Loaded: ($, { result }) => $.evolve({ data: result as Loaded<AccountDetailData> }),
 		Retry: ($) =>
 			$.evolve({ data: loading<AccountDetailData>() }).run(
@@ -91,6 +95,7 @@ export const AccountDetailPage = Html.component({
 			),
 	},
 	subscriptions: ($) => [
+		drawingReadySubscription(Message.DrawingReady()),
 		Subscription.make(
 			"account-detail-data",
 			$.props.accountId,

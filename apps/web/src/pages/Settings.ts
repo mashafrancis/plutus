@@ -19,6 +19,7 @@ import { Alert, Page, PageHeader } from "../kit/primitives/EmptyState"
 import { Label } from "../kit/primitives/Input"
 import { Skeleton } from "../kit/primitives/Skeleton"
 import { currencies, ErrorState } from "../kit/composites/shared"
+import { drawingReadySubscription } from "../kit/lazy-drawing"
 import {
 	applyTheme,
 	readTheme,
@@ -44,6 +45,7 @@ interface SettingsData {
 
 const Model = Schema.Struct({
 	data: AsyncResult.Schema({ success: Schema.Unknown, error: Schema.String }),
+	drawingEpoch: Schema.Number,
 	theme: Schema.Literals(["light", "dark", "system"]),
 	status: Schema.NullOr(Schema.String),
 	statusTone: Schema.Literals(["success", "error"]),
@@ -67,6 +69,7 @@ const Message = UiSchema.TaggedEnum({
 	ThemeChanged: { theme: Schema.String },
 	ThemeSynced: { theme: Schema.String },
 	PreferenceChanged: { name: Schema.String, value: Schema.String },
+	DrawingReady: {},
 })
 type Message = typeof Message.Type
 
@@ -432,8 +435,10 @@ export const SettingsPage = Html.component({
 		statusTone: "success",
 		detecting: false,
 		dataTools: initialDataModel(),
+			drawingEpoch: 0,
 	}),
 	update: {
+		DrawingReady: ($) => $.evolve({ drawingEpoch: $.model.drawingEpoch + 1 }),
 		Data: ($, { message }) => {
 			const settings = valueOf($.model.data as Loaded<SettingsData>)?.settings
 			const result = updateData($.model.dataTools, message, {
@@ -509,6 +514,7 @@ export const SettingsPage = Html.component({
 		},
 	},
 	subscriptions: () => [
+		drawingReadySubscription(Message.DrawingReady()),
 		Subscription.make(
 			"settings-data",
 			loadStream(loadData, ["user_settings", "accounts"]).pipe(

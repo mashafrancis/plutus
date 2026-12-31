@@ -17,7 +17,7 @@ import { figureContent } from "../kit/figures"
 import { formatCurrency, formatDate } from "../kit/format"
 import { Icon } from "../kit/Icon"
 import { CategoryGlyph } from "../kit/category-icon"
-import { Drawing } from "../kit/isometric"
+import { Drawing, drawingReadySubscription } from "../kit/lazy-drawing"
 import { AreaChart, Area, Line } from "../kit/charts/AreaChart"
 import { BarChart, Bar } from "../kit/charts/BarChart"
 import { ChartTooltip } from "../kit/charts/ChartTooltip"
@@ -48,6 +48,7 @@ type Sheet = "none" | "categories" | "accounts" | "largest" | "recurring" | "tra
 
 const Model = Schema.Struct({
 	data: AsyncResult.Schema({ success: Schema.Unknown, error: Schema.String }),
+	drawingEpoch: Schema.Number,
 	kind: Schema.Literals(["week", "month", "quarter", "year", "custom"]),
 	anchor: Schema.String,
 	customStart: Schema.String,
@@ -72,6 +73,7 @@ const Message = UiSchema.TaggedEnum({
 	CloseSheet: {},
 	OpenBucket: { index: Schema.Number },
 	BucketLoaded: { transactions: Schema.Unknown },
+	DrawingReady: {},
 })
 type Message = typeof Message.Type
 
@@ -349,9 +351,11 @@ export const InsightsPage = Html.component({
 			sheet: "none",
 			sheetId: null,
 			bucketTransactions: null,
+			drawingEpoch: 0,
 		}
 	},
 	update: {
+		DrawingReady: ($) => $.evolve({ drawingEpoch: $.model.drawingEpoch + 1 }),
 		Loaded: ($, { result, key }) => {
 			if (key !== loadKey($.model)) return $.model
 			const data = valueOf(result as Loaded<InsightsData>)
@@ -427,6 +431,7 @@ export const InsightsPage = Html.component({
 		BucketLoaded: ($, { transactions: rows }) => $.evolve({ bucketTransactions: rows }),
 	},
 	subscriptions: ({ model }) => [
+		drawingReadySubscription(Message.DrawingReady()),
 		Subscription.make(
 			"insights-data",
 			loadKey(model),

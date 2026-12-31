@@ -13,6 +13,7 @@ import { Alert, EmptyState, Page, PageHeader } from "../kit/primitives/EmptyStat
 import { Field, Input } from "../kit/primitives/Input"
 import { MenuView } from "../kit/primitives/Menu"
 import { NativeSelect } from "../kit/primitives/Controls"
+import { drawingReadySubscription } from "../kit/lazy-drawing"
 import {
 	accountTypeIcon,
 	currencies,
@@ -36,6 +37,7 @@ type Form = Readonly<Record<string, string>>
 
 const Model = Schema.Struct({
 	data: AsyncResult.Schema({ success: Schema.Unknown, error: Schema.String }),
+	drawingEpoch: Schema.Number,
 	showArchived: Schema.Boolean,
 	dialogOpen: Schema.Boolean,
 	form: Schema.Record(Schema.String, Schema.String),
@@ -60,6 +62,7 @@ const Message = UiSchema.TaggedEnum({
 	MenuPicked: { id: Schema.String, action: Schema.String },
 	CancelDelete: {},
 	ConfirmDelete: {},
+	DrawingReady: {},
 })
 type Message = typeof Message.Type
 
@@ -149,8 +152,10 @@ export const AccountsPage = Html.component({
 		deleteId: null,
 		pending: false,
 		formError: null,
+			drawingEpoch: 0,
 	}),
 	update: {
+		DrawingReady: ($) => $.evolve({ drawingEpoch: $.model.drawingEpoch + 1 }),
 		Loaded: ($, { result }) => $.evolve({ data: result as Loaded<AccountsData> }),
 		Retry: ($) => $.evolve({ data: loading<AccountsData>() }).run(Load.make()),
 		ToggleArchived: ($) => $.evolve({ showArchived: !$.model.showArchived }),
@@ -179,6 +184,7 @@ export const AccountsPage = Html.component({
 		},
 	},
 	subscriptions: () => [
+		drawingReadySubscription(Message.DrawingReady()),
 		Subscription.make(
 			"accounts-data",
 			loadStream(loadData, ["accounts", "transactions"]).pipe(

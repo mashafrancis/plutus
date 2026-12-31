@@ -17,6 +17,7 @@ import { Field, Input } from "../kit/primitives/Input"
 import { MenuView, type MenuItemOption } from "../kit/primitives/Menu"
 import { Progress } from "../kit/primitives/Skeleton"
 import { RingChart, Ring, RingCenter } from "../kit/charts/RingChart"
+import { drawingReadySubscription } from "../kit/lazy-drawing"
 import {
 	currencies,
 	DialogFooterButtons,
@@ -37,6 +38,7 @@ type Form = Readonly<Record<string, string>>
 
 const Model = Schema.Struct({
 	data: AsyncResult.Schema({ success: Schema.Unknown, error: Schema.String }),
+	drawingEpoch: Schema.Number,
 	showCompleted: Schema.Boolean,
 	dialogOpen: Schema.Boolean,
 	editingId: Schema.NullOr(Schema.String),
@@ -71,6 +73,7 @@ const Message = UiSchema.TaggedEnum({
 	SubmitProgress: { id: Schema.String },
 	ProgressSaved: {},
 	ProgressFailed: { error: Schema.String },
+	DrawingReady: {},
 })
 type Message = typeof Message.Type
 
@@ -233,8 +236,10 @@ export const GoalsPage = Html.component({
 		pending: false,
 		formError: null,
 		progressError: null,
+			drawingEpoch: 0,
 	}),
 	update: {
+		DrawingReady: ($) => $.evolve({ drawingEpoch: $.model.drawingEpoch + 1 }),
 		Loaded: ($, { result }) => $.evolve({ data: result as Loaded<GoalsData>, pending: false }),
 		Retry: ($) => $.evolve({ data: loading<GoalsData>() }).run(Load.make()),
 		ToggleCompleted: ($) => $.evolve({ showCompleted: !$.model.showCompleted }),
@@ -328,6 +333,7 @@ export const GoalsPage = Html.component({
 		ProgressFailed: ($, { error }) => $.evolve({ pending: false, progressError: error }),
 	},
 	subscriptions: () => [
+		drawingReadySubscription(Message.DrawingReady()),
 		Subscription.make(
 			"goals-data",
 			loadStream(loadData, ["goals"]).pipe(Stream.map((result) => Message.Loaded({ result }))),

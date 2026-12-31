@@ -18,23 +18,9 @@ import { Avatar } from "../kit/primitives/Controls"
 import { MenuView } from "../kit/primitives/Menu"
 import { PopoverView } from "../kit/primitives/Popover"
 import { Separator } from "../kit/primitives/Skeleton"
-import { AccountDetailPage } from "../pages/AccountDetail"
-import { AccountsPage } from "../pages/Accounts"
-import { DashboardPage } from "../pages/Dashboard"
-import { GoalsPage } from "../pages/Goals"
-import { InvestmentsPage } from "../pages/Investments"
-import { LandingPage } from "../pages/Landing"
-import { LoginPage } from "../pages/Login"
-import { NotFoundPage } from "../pages/NotFound"
-import { ServerErrorPage } from "../pages/ServerError"
-import { Drawing } from "../kit/isometric"
-import { SettingsPage } from "../pages/Settings"
-import { SubscriptionsPage } from "../pages/Subscriptions"
-import { TransactionsPage } from "../pages/Transactions"
-import { InsightsPage } from "../pages/Insights"
-import { BudgetsPage } from "../pages/Budgets"
-import { CategoriesPage } from "../pages/Categories"
-import { QuickAddPage } from "../pages/QuickAdd"
+import { PageSkeleton } from "../kit/composites/page-skeleton"
+import { DRAWING_READY_EVENT } from "../kit/lazy-drawing"
+import { loadedPage, loadedView, loadRouteModule } from "../pages/route-modules"
 import { fetchCurrentUser, signOut, type User } from "../platform/auth"
 import {
 	applyTheme,
@@ -76,6 +62,8 @@ const Model = Schema.Struct({
 	shownRoute: Schema.Unknown,
 	navPending: Schema.Boolean,
 	progressVisible: Schema.Boolean,
+	pageEpoch: Schema.Number,
+	routeError: Schema.NullOr(Schema.String),
 })
 type Model = typeof Model.Type
 
@@ -100,6 +88,9 @@ const Message = UiSchema.TaggedEnum({
 	ShortcutNewExpense: {},
 	PageReady: {},
 	ProgressShown: {},
+	RouteModuleLoaded: {},
+	RouteModuleFailed: {},
+	RetryRoute: {},
 })
 type Message = typeof Message.Type
 
@@ -107,6 +98,17 @@ const routeOf = (model: Model): AppRoute => model.route as AppRoute
 
 const routeKey = (route: AppRoute): string =>
 	route._tag === "AccountDetail" ? `AccountDetail:${route.params.accountId}` : route._tag
+
+const LoadRoute = Command.make("LoadRoute", { args: { tag: Schema.String } }, ({ tag }) =>
+	Effect.promise(async () => {
+		try {
+			await loadRouteModule(tag)
+			return Message.RouteModuleLoaded()
+		} catch {
+			return Message.RouteModuleFailed()
+		}
+	}),
+)
 
 const LoadSession = Command.make("LoadSession", {}, () =>
 	Effect.promise(async () => Message.SessionResolved({ user: await fetchCurrentUser() })),
@@ -282,28 +284,27 @@ const AppComponent = Html.component({
 				: shown._tag === "AccountDetail"
 					? shown.params.accountId
 					: ""
+		void (model as Model).pageEpoch
+		const child = (tag: AppRoute["_tag"], key: string, props?: { accountId: string }) => {
+			const page = loadedPage(tag)
+			if (!wants(tag) || !page) return null
+			return props
+				? Component.child(page as typeof import("../pages/AccountDetail").AccountDetailPage, { key, props })
+				: Component.child(page as typeof import("../pages/Dashboard").DashboardPage, { key })
+		}
 		return {
-			dashboard: wants("Dashboard") ? Component.child(DashboardPage, { key: `dashboard-${userKey}` }) : null,
-			accounts: wants("Accounts") ? Component.child(AccountsPage, { key: `accounts-${userKey}` }) : null,
-			accountDetail: wants("AccountDetail")
-				? Component.child(AccountDetailPage, {
-						key: `account-${userKey}-${detailId}`,
-						props: { accountId: detailId },
-					})
-				: null,
-			transactions: wants("Transactions") ? Component.child(TransactionsPage, { key: `transactions-${userKey}` }) : null,
-			insights: wants("Insights") ? Component.child(InsightsPage, { key: `insights-${userKey}` }) : null,
-			budgets: wants("Budgets") ? Component.child(BudgetsPage, { key: `budgets-${userKey}` }) : null,
-			categories: wants("Categories") ? Component.child(CategoriesPage, { key: `categories-${userKey}` }) : null,
-			quickAdd: wants("QuickAdd")
-				? Component.child(QuickAddPage, { key: `quick-add-${userKey}-${(model as Model).preferencesKey}` })
-				: null,
-			subscriptions: wants("Subscriptions")
-				? Component.child(SubscriptionsPage, { key: `subscriptions-${userKey}` })
-				: null,
-			investments: wants("Investments") ? Component.child(InvestmentsPage, { key: `investments-${userKey}` }) : null,
-			goals: wants("Goals") ? Component.child(GoalsPage, { key: `goals-${userKey}` }) : null,
-			settings: wants("Settings") ? Component.child(SettingsPage, { key: `settings-${userKey}` }) : null,
+			dashboard: child("Dashboard", `dashboard-${userKey}`),
+			accounts: child("Accounts", `accounts-${userKey}`),
+			accountDetail: child("AccountDetail", `account-${userKey}-${detailId}`, { accountId: detailId }),
+			transactions: child("Transactions", `transactions-${userKey}`),
+			insights: child("Insights", `insights-${userKey}`),
+			budgets: child("Budgets", `budgets-${userKey}`),
+			categories: child("Categories", `categories-${userKey}`),
+			quickAdd: child("QuickAdd", `quick-add-${userKey}-${(model as Model).preferencesKey}`),
+			subscriptions: child("Subscriptions", `subscriptions-${userKey}`),
+			investments: child("Investments", `investments-${userKey}`),
+			goals: child("Goals", `goals-${userKey}`),
+			settings: child("Settings", `settings-${userKey}`),
 		}
 	},
 }).make({
@@ -324,7 +325,11 @@ const AppComponent = Html.component({
 			shownRoute: $.props.route,
 			navPending: false,
 			progressVisible: false,
-		}).run(LoadSession.make())
+			pageEpoch: 0,
+			routeError: null,
+		})
+			.run(LoadSession.make())
+			.run(LoadRoute.make({ tag: (($.props.route as AppRoute)._tag) }))
 	},
 	update: {
 		Navigated: ($, { route }) => {
@@ -340,8 +345,10 @@ const AppComponent = Html.component({
 				userMenuOpen: false,
 				navPending: pending,
 				progressVisible: false,
+				routeError: null,
 			})
-			return redirect ? updated.run(navigate(redirect)) : updated
+			const withRoute = updated.run(LoadRoute.make({ tag: resolved._tag }))
+			return redirect ? withRoute.run(navigate(redirect)) : withRoute
 		},
 		SessionResolved: ($, { user }) => {
 			const session = user ? "signed-in" : "signed-out"
@@ -386,6 +393,15 @@ const AppComponent = Html.component({
 				progressVisible: false,
 			}),
 		ProgressShown: ($) => ($.model.navPending ? $.evolve({ progressVisible: true }) : $.model),
+		RouteModuleLoaded: ($) => $.evolve({ pageEpoch: $.model.pageEpoch + 1, routeError: null }),
+		RouteModuleFailed: ($) =>
+			$.evolve({
+				routeError: "This screen could not be loaded.",
+				navPending: false,
+				progressVisible: false,
+			}),
+		RetryRoute: ($) =>
+			$.evolve({ routeError: null }).run(LoadRoute.make({ tag: routeOf($.model)._tag })),
 	},
 	subscriptions: ({ model }) => {
 		const route = routeOf(model)
@@ -416,9 +432,14 @@ const AppComponent = Html.component({
 				Stream.callback<Message>((queue) =>
 					Effect.gen(function* () {
 						const onReady = () => Queue.offerUnsafe(queue, Message.PageReady())
+						const onDrawing = () => Queue.offerUnsafe(queue, Message.RouteModuleLoaded())
 						window.addEventListener(PAGE_READY_EVENT, onReady)
+						window.addEventListener(DRAWING_READY_EVENT, onDrawing)
 						yield* Effect.addFinalizer(() =>
-							Effect.sync(() => window.removeEventListener(PAGE_READY_EVENT, onReady)),
+							Effect.sync(() => {
+								window.removeEventListener(PAGE_READY_EVENT, onReady)
+								window.removeEventListener(DRAWING_READY_EVENT, onDrawing)
+							}),
 						)
 					}),
 				),
@@ -520,18 +541,31 @@ const AppComponent = Html.component({
 
 		if (model.session === "resolving") {
 			return h.div
-				.class("flex min-h-screen items-center justify-center")
-				.children(
-					Drawing(h, { name: "cash-flow", animated: "loop", className: "w-28", title: "Loading" }),
-				)
+				.class("flex min-h-screen items-center justify-center text-muted-foreground")
+				.children("Loading")
 		}
 
-		if (route._tag === "Home") return LandingPage(h, { signedIn })
+		const routeErrorView = model.routeError
+			? h.div
+					.class("flex flex-col items-start gap-2 p-4 lg:p-6")
+					.children(
+						h.p.class("text-sm").children(model.routeError),
+						Button(h, { variant: "outline" }, ["Try again"]).on("click", Message.RetryRoute()),
+					)
+			: null
+
+		if (route._tag === "Home") {
+			const landing = loadedView("Home")
+			if (landing) return landing(h, { signedIn })
+			return routeErrorView ?? PageSkeleton(h, { subtitle: false })
+		}
 		if (route._tag === "SignIn") {
 			if (signedIn) {
 				return h.div.class("flex min-h-screen items-center justify-center").children("Redirecting…")
 			}
-			return LoginPage(h)
+			const login = loadedView("SignIn")
+			if (login) return login(h, { signedIn })
+			return routeErrorView ?? PageSkeleton(h, { subtitle: false })
 		}
 		if (!signedIn && isAuthRequired(route)) {
 			return h.div.class("flex min-h-screen items-center justify-center").children("Redirecting…")
@@ -567,13 +601,18 @@ const AppComponent = Html.component({
 														: target._tag === "Settings"
 															? h.children.settings()
 															: target._tag === "ServerError"
-																? ServerErrorPage(h, { signedIn })
-																: NotFoundPage(h, { signedIn })
+																? (loadedView("ServerError")?.(h, { signedIn }) ??
+																	routeErrorView ??
+																	PageSkeleton(h, { subtitle: false }))
+																: (loadedView("NotFound")?.(h, { signedIn }) ??
+																	routeErrorView ??
+																	PageSkeleton(h, { subtitle: false }))
 
-		const page = pageFor(shown)
+		const missingPage = routeErrorView ?? PageSkeleton(h, { subtitle: false })
+		const page = pageFor(shown) ?? missingPage
 		const pendingPage =
 			model.navPending && routeKey(route) !== routeKey(shown)
-				? h.div.attrs({ class: "hidden", "aria-hidden": "true" }).children(pageFor(route))
+				? h.div.attrs({ class: "hidden", "aria-hidden": "true" }).children(pageFor(route) ?? missingPage)
 				: null
 
 		const crumbs: Array<{ name: string; path: string; current: boolean }> =
@@ -914,10 +953,7 @@ const AppComponent = Html.component({
 																				.class(
 																					"flex h-[100px] flex-col items-center justify-center gap-2 text-muted-foreground text-sm",
 																				)
-																				.children(
-																					Drawing(h, { name: "rewards", animated: true, className: "w-16" }),
-																					"No notifications",
-																				)
+																				.children("No notifications")
 																		: h.div
 																				.class("flex flex-col")
 																				.children(
@@ -1089,7 +1125,13 @@ const AppComponent = Html.component({
 											),
 									)
 							: null,
-						h.div.class("flex flex-1 flex-col overflow-auto").children(page, pendingPage),
+						h.div
+							.class("flex flex-1 flex-col overflow-auto")
+							.children(
+								model.routeError && pageFor(shown) ? routeErrorView : null,
+								page,
+								pendingPage,
+							),
 					),
 			)
 	},
