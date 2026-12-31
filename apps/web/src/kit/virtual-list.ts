@@ -117,7 +117,8 @@ export const pageScrollSubscription = <M>(
 					const scroller = document.querySelector("[data-page-scroll]")
 					if (!(scroller instanceof HTMLElement)) return
 					const list = scroller.querySelector("[data-virtual-list]")
-					const row = scroller.querySelector(rowSelector)
+					const marked = scroller.querySelector(rowSelector)
+					const row = marked instanceof HTMLElement ? (marked.closest("tr") ?? marked) : null
 					const listOffset =
 						list instanceof HTMLElement
 							? list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
