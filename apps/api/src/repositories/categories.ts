@@ -9,6 +9,7 @@ import type { UserId, CategoryId, Category } from "@plutus/db/schema";
 import { NotFoundError, DatabaseError, ValidationError } from "../lib/errors.js";
 import { createActivity } from "../lib/activity.js";
 import type { CreateCategoryInput, UpdateCategoryInput } from "../lib/schemas.js";
+import { applyBalanceEffects } from "./transactions.js";
 
 const mapRow = (row: Record<string, unknown>): Category => ({
   id: row.id as CategoryId,
@@ -201,9 +202,10 @@ export const updateCategory = (
   });
 
 /**
- * Soft-deletes a category. An optional `reassignTo` moves live transactions,
- * subscriptions, and Quick Add templates first. Without a target, existing
- * rows keep the category id so undo can put the category back.
+ * Soft-deletes a category and the live rows that would break without it:
+ * transactions, subscriptions, Quick Add templates, and budgets. They share
+ * one deleted_at stamp so undo restores the same set. An optional reassignTo
+ * moves transactions, subscriptions, and templates instead of hiding them.
  */
 export const deleteCategory = (userId: UserId, categoryId: CategoryId, reassignTo?: string | null) =>
   Effect.gen(function* () {
@@ -225,17 +227,45 @@ export const deleteCategory = (userId: UserId, categoryId: CategoryId, reassignT
       }
     }
 
+    const stamp = new Date().toISOString();
+    const doomed = reassignTo
+      ? []
+      : yield* sql`
+					SELECT * FROM transactions
+					WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at IS NULL
+				`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "deleteCategory", message: String(e) })));
+
     yield* sql
       .withTransaction(
         Effect.gen(function* () {
           if (reassignTo) {
-            yield* sql`UPDATE transactions SET category_id = ${reassignTo}, updated_at = NOW() WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at IS NULL`;
-            yield* sql`UPDATE subscriptions SET category_id = ${reassignTo}, updated_at = NOW() WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at IS NULL`;
-            yield* sql`UPDATE quick_add_templates SET category_id = ${reassignTo}, updated_at = NOW() WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at IS NULL`;
+            yield* sql`UPDATE transactions SET category_id = ${reassignTo}, updated_at = ${stamp} WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at IS NULL`;
+            yield* sql`UPDATE subscriptions SET category_id = ${reassignTo}, updated_at = ${stamp} WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at IS NULL`;
+            yield* sql`UPDATE quick_add_templates SET category_id = ${reassignTo}, updated_at = ${stamp} WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at IS NULL`;
+          } else {
+            for (const row of doomed) {
+              const tx = row as Record<string, unknown>;
+              yield* sql`
+								UPDATE transactions
+								SET deleted_at = ${stamp}, updated_at = ${stamp}
+								WHERE id = ${String(tx.id)} AND user_id = ${userId} AND deleted_at IS NULL
+							`;
+              yield* applyBalanceEffects(userId, {
+                accountId: String(tx.account_id),
+                type: tx.type as "expense" | "income" | "transfer",
+                amount: Number(tx.amount),
+                currency: String(tx.currency),
+                toAccountId: tx.to_account_id ? String(tx.to_account_id) : null,
+                direction: -1,
+              });
+            }
+            yield* sql`UPDATE subscriptions SET deleted_at = ${stamp}, updated_at = ${stamp} WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at IS NULL`;
+            yield* sql`UPDATE quick_add_templates SET deleted_at = ${stamp}, updated_at = ${stamp} WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at IS NULL`;
           }
+          yield* sql`UPDATE budgets SET deleted_at = ${stamp}, updated_at = ${stamp} WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at IS NULL`;
           yield* sql`
             UPDATE categories
-            SET deleted_at = NOW(), updated_at = NOW()
+            SET deleted_at = ${stamp}, updated_at = ${stamp}
             WHERE id = ${categoryId} AND user_id = ${userId} AND deleted_at IS NULL
           `;
         }),
@@ -261,14 +291,63 @@ export const restoreCategory = (userId: UserId, categoryId: CategoryId) =>
   Effect.gen(function* () {
     const sql = yield* PgClient.PgClient;
     const rows = yield* sql`
-			UPDATE categories
-			SET deleted_at = NULL, updated_at = NOW()
-			WHERE id = ${categoryId} AND user_id = ${userId}
-			RETURNING id
+			SELECT deleted_at FROM categories WHERE id = ${categoryId} AND user_id = ${userId}
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "restoreCategory", message: String(e) })));
     if (rows.length === 0) {
       return yield* Effect.fail(new NotFoundError({ resource: "Category", id: categoryId }));
     }
+    const stamp = rows[0]?.deleted_at;
+    if (stamp == null) return { success: true };
+
+    const restored = yield* sql`
+			SELECT * FROM transactions
+			WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at = ${stamp}
+		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "restoreCategory", message: String(e) })));
+
+    yield* sql
+      .withTransaction(
+        Effect.gen(function* () {
+          yield* sql`
+						UPDATE categories SET deleted_at = NULL, updated_at = NOW()
+						WHERE id = ${categoryId} AND user_id = ${userId} AND deleted_at = ${stamp}
+					`;
+          yield* sql`
+						UPDATE transactions SET deleted_at = NULL, updated_at = NOW()
+						WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at = ${stamp}
+					`;
+          yield* sql`
+						UPDATE subscriptions SET deleted_at = NULL, updated_at = NOW()
+						WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at = ${stamp}
+					`;
+          yield* sql`
+						UPDATE quick_add_templates SET deleted_at = NULL, updated_at = NOW()
+						WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at = ${stamp}
+					`;
+          yield* sql`
+						UPDATE budgets SET deleted_at = NULL, updated_at = NOW()
+						WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at = ${stamp}
+							AND NOT EXISTS (
+								SELECT 1 FROM budgets live
+								WHERE live.user_id = ${userId}
+									AND live.deleted_at IS NULL
+									AND live.category_id IS NOT DISTINCT FROM budgets.category_id
+							)
+					`;
+          for (const row of restored) {
+            const tx = row as Record<string, unknown>;
+            yield* applyBalanceEffects(userId, {
+              accountId: String(tx.account_id),
+              type: tx.type as "expense" | "income" | "transfer",
+              amount: Number(tx.amount),
+              currency: String(tx.currency),
+              toAccountId: tx.to_account_id ? String(tx.to_account_id) : null,
+              direction: 1,
+            });
+          }
+        }),
+      )
+      .pipe(Effect.mapError((e) => new DatabaseError({ operation: "restoreCategory", message: String(e) })));
+
     return { success: true };
   });
 

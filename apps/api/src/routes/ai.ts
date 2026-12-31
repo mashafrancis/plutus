@@ -102,6 +102,7 @@ export const handleCategorize = (userId: UserId, request: Request, ai: AiBinding
 			JOIN categories c ON c.id = t.category_id AND c.user_id = t.user_id
 			WHERE t.user_id = ${userId}
 				AND t.deleted_at IS NULL
+				AND c.deleted_at IS NULL
 				AND t.type = ${type}
 				AND c.type = ${type}
 				AND (LOWER(t.description) = LOWER(${description}) OR LOWER(t.description) LIKE ${`%${description.toLowerCase()}%`})

@@ -173,20 +173,19 @@ export const deleteAccount = (userId: UserId, accountId: AccountId) =>
 					SET deleted_at = ${stamp}, updated_at = ${stamp}
 					WHERE id = ${accountId} AND user_id = ${userId} AND deleted_at IS NULL
 				`
+				for (const row of doomed) {
+					const tx = row as Record<string, unknown>
+					yield* applyBalanceEffects(userId, {
+						accountId: String(tx.account_id),
+						type: tx.type as "expense" | "income" | "transfer",
+						amount: Number(tx.amount),
+						currency: String(tx.currency),
+						toAccountId: tx.to_account_id ? String(tx.to_account_id) : null,
+						direction: -1,
+					})
+				}
 			}),
 		).pipe(Effect.mapError((e) => new DatabaseError({ operation: "deleteAccount", message: String(e) })))
-
-		for (const row of doomed) {
-			const tx = row as Record<string, unknown>
-			yield* applyBalanceEffects(userId, {
-				accountId: String(tx.account_id),
-				type: tx.type as "expense" | "income" | "transfer",
-				amount: Number(tx.amount),
-				currency: String(tx.currency),
-				toAccountId: tx.to_account_id ? String(tx.to_account_id) : null,
-				direction: -1,
-			})
-		}
 
 		yield* createActivity({
 			userId,
@@ -218,35 +217,40 @@ export const restoreAccount = (userId: UserId, accountId: AccountId) =>
 				AND (account_id = ${accountId} OR to_account_id = ${accountId})
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "restoreAccount", message: String(e) })))
 
-		yield* sql`
-			UPDATE accounts SET deleted_at = NULL, updated_at = NOW()
-			WHERE id = ${accountId} AND user_id = ${userId}
-		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "restoreAccount", message: String(e) })))
-		yield* sql`
-			UPDATE transactions SET deleted_at = NULL, updated_at = NOW()
-			WHERE user_id = ${userId} AND deleted_at = ${stamp}
-				AND (account_id = ${accountId} OR to_account_id = ${accountId})
-		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "restoreAccount", message: String(e) })))
-		yield* sql`
-			UPDATE subscriptions SET deleted_at = NULL, updated_at = NOW()
-			WHERE user_id = ${userId} AND account_id = ${accountId} AND deleted_at = ${stamp}
-		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "restoreAccount", message: String(e) })))
-		yield* sql`
-			UPDATE quick_add_templates SET deleted_at = NULL, updated_at = NOW()
-			WHERE user_id = ${userId} AND account_id = ${accountId} AND deleted_at = ${stamp}
-		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "restoreAccount", message: String(e) })))
-
-		for (const row of restored) {
-			const tx = row as Record<string, unknown>
-			yield* applyBalanceEffects(userId, {
-				accountId: String(tx.account_id),
-				type: tx.type as "expense" | "income" | "transfer",
-				amount: Number(tx.amount),
-				currency: String(tx.currency),
-				toAccountId: tx.to_account_id ? String(tx.to_account_id) : null,
-				direction: 1,
-			})
-		}
+		yield* sql
+			.withTransaction(
+				Effect.gen(function* () {
+					yield* sql`
+						UPDATE accounts SET deleted_at = NULL, updated_at = NOW()
+						WHERE id = ${accountId} AND user_id = ${userId} AND deleted_at = ${stamp}
+					`
+					yield* sql`
+						UPDATE transactions SET deleted_at = NULL, updated_at = NOW()
+						WHERE user_id = ${userId} AND deleted_at = ${stamp}
+							AND (account_id = ${accountId} OR to_account_id = ${accountId})
+					`
+					yield* sql`
+						UPDATE subscriptions SET deleted_at = NULL, updated_at = NOW()
+						WHERE user_id = ${userId} AND account_id = ${accountId} AND deleted_at = ${stamp}
+					`
+					yield* sql`
+						UPDATE quick_add_templates SET deleted_at = NULL, updated_at = NOW()
+						WHERE user_id = ${userId} AND account_id = ${accountId} AND deleted_at = ${stamp}
+					`
+					for (const row of restored) {
+						const tx = row as Record<string, unknown>
+						yield* applyBalanceEffects(userId, {
+							accountId: String(tx.account_id),
+							type: tx.type as "expense" | "income" | "transfer",
+							amount: Number(tx.amount),
+							currency: String(tx.currency),
+							toAccountId: tx.to_account_id ? String(tx.to_account_id) : null,
+							direction: 1,
+						})
+					}
+				}),
+			)
+			.pipe(Effect.mapError((e) => new DatabaseError({ operation: "restoreAccount", message: String(e) })))
 
 		return { success: true }
 	})

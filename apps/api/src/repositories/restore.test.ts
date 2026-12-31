@@ -32,6 +32,14 @@ describe("undo restore", () => {
 		expect(source).not.toMatch(/DELETE FROM transactions WHERE id/)
 	})
 
+	it("soft-deletes a category together with the rows that depend on it", () => {
+		const source = read("repositories/categories.ts")
+		expect(source).toContain("UPDATE subscriptions SET deleted_at = ${stamp}")
+		expect(source).toContain("UPDATE budgets SET deleted_at = ${stamp}")
+		expect(source).toContain("UPDATE quick_add_templates SET deleted_at = ${stamp}")
+		expect(source).toContain("applyBalanceEffects")
+	})
+
 	it("restores an account together with the rows deleted in the same cascade", () => {
 		const source = read("repositories/accounts.ts")
 		expect(source).toContain("export const restoreAccount")
