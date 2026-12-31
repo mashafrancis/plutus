@@ -27,7 +27,8 @@ import {
 	THEME_EVENT,
 	type ThemePreference,
 } from "../platform/theme"
-import { attempt, errorMessage, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
+import { attempt, errorMessage, loaded, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
+import { forgetCached, patchCached, rememberChange, rollbackCached, showToast, takeChange } from "../data/optimistic"
 import {
 	DataMessage,
 	DataModel,
@@ -403,6 +404,22 @@ const preferenceRow = (
 const asTheme = (value: string): ThemePreference =>
 	value === "light" || value === "dark" ? value : "system"
 
+let settingsSaving = false
+
+const prepareSettings = (model: Model, input: UpdateUserSettingsInput, message: string) => {
+	if (settingsSaving) return null
+	const data = valueOf(model.data as Loaded<SettingsData>)
+	if (!data) return null
+	settingsSaving = true
+	rememberChange("settings", data)
+	const next = { ...data, settings: { ...data.settings, ...input } }
+	patchCached("settings", (key) => key.startsWith("GET /api/user/settings"), (value) => {
+		const current = value as { settings?: UserSettings }
+		return current.settings ? { ...current, settings: { ...current.settings, ...input } } : value
+	})
+	return { data: loaded(next), status: message, statusTone: "success" as const }
+}
+
 const settingsCard = <M, const C extends View.Children<M, never>>(
 	h: Html.H<M>,
 	options: { icon: IconName; title: string },
@@ -470,47 +487,62 @@ export const SettingsPage = Html.component({
 		},
 		Loaded: ($, { result }) => $.evolve({ data: result as Loaded<SettingsData> }),
 		Retry: ($) => $.evolve({ data: loading<SettingsData>() }).run(Load.make()),
-		CurrencyChanged: ($, { value }) =>
-			value
-				? $.run(Save.make({ input: { baseCurrency: value }, message: "Currency updated" }))
-				: $.model,
-		AccountChanged: ($, { value }) =>
-			value
-				? $.run(Save.make({ input: { defaultAccountId: value }, message: "Default account updated" }))
-				: $.model,
-		DateRangeChanged: ($, { value }) =>
-			$.run(
-				Save.make({
-					input: { dashboardDateRange: numberFrom(value, 30) },
-					message: "Dashboard date range updated",
-				}),
-			),
-		NotificationsChanged: ($, { checked }) =>
-			$.run(
-				Save.make({
-					input: { notificationsEnabled: checked },
-					message: checked ? "Notifications enabled" : "Notifications disabled",
-				}),
-			),
-		EmailChanged: ($, { checked }) =>
-			$.run(
-				Save.make({
-					input: { emailNotifications: checked },
-					message: checked ? "Email notifications enabled" : "Email notifications disabled",
-				}),
-			),
+		CurrencyChanged: ($, { value }) => {
+			if (!value) return $.model
+			const next = prepareSettings($.model, { baseCurrency: value }, "Currency updated")
+			return next ? $.evolve(next).run(Save.make({ input: { baseCurrency: value }, message: "Currency updated" })) : $.model
+		},
+		AccountChanged: ($, { value }) => {
+			if (!value) return $.model
+			const next = prepareSettings($.model, { defaultAccountId: value }, "Default account updated")
+			return next
+				? $.evolve(next).run(Save.make({ input: { defaultAccountId: value }, message: "Default account updated" }))
+				: $.model
+		},
+		DateRangeChanged: ($, { value }) => {
+			const input = { dashboardDateRange: numberFrom(value, 30) }
+			const next = prepareSettings($.model, input, "Dashboard date range updated")
+			return next ? $.evolve(next).run(Save.make({ input, message: "Dashboard date range updated" })) : $.model
+		},
+		NotificationsChanged: ($, { checked }) => {
+			const input = { notificationsEnabled: checked }
+			const message = checked ? "Notifications enabled" : "Notifications disabled"
+			const next = prepareSettings($.model, input, message)
+			return next ? $.evolve(next).run(Save.make({ input, message })) : $.model
+		},
+		EmailChanged: ($, { checked }) => {
+			const input = { emailNotifications: checked }
+			const message = checked ? "Email notifications enabled" : "Email notifications disabled"
+			const next = prepareSettings($.model, input, message)
+			return next ? $.evolve(next).run(Save.make({ input, message })) : $.model
+		},
 		DetectCurrency: ($) => $.evolve({ detecting: true }).run(Detect.make()),
-		SettingsSaved: ($, { message }) =>
-			$.evolve({ status: message, statusTone: "success", detecting: false }).run(Load.make()),
-		SettingsFailed: ($, { message }) =>
-			$.evolve({ status: message, statusTone: "error", detecting: false }),
+		SettingsSaved: ($, { message }) => {
+			settingsSaving = false
+			forgetCached("settings")
+			takeChange("settings")
+			return $.evolve({ status: message, statusTone: "success", detecting: false }).run(Load.make())
+		},
+		SettingsFailed: ($, { message }) => {
+			settingsSaving = false
+			const previous = takeChange<SettingsData>("settings")
+			rollbackCached("settings")
+			showToast(message)
+			return $.evolve({
+				status: message,
+				statusTone: "error",
+				detecting: false,
+				data: previous ? loaded(previous) : $.model.data,
+			})
+		},
 		ThemeChanged: ($, { theme }) =>
 			$.evolve({ theme: asTheme(theme) }).run(ApplyTheme.make({ theme })),
 		ThemeSynced: ($, { theme }) => $.evolve({ theme: asTheme(theme) }),
 		PreferenceChanged: ($, { name, value }) => {
 			const change = preferenceUpdate(name, value)
 			if (!change) return $.model
-			return $.run(Save.make({ input: change.input, message: change.message }))
+			const next = prepareSettings($.model, change.input, change.message)
+			return next ? $.evolve(next).run(Save.make({ input: change.input, message: change.message })) : $.model
 		},
 	},
 	subscriptions: () => [

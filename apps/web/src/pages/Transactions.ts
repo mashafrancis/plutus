@@ -38,7 +38,8 @@ import {
 	transactionBgClass,
 	transactionTextClass,
 } from "../kit/composites/shared"
-import { attempt, errorMessage, failed, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
+import { attempt, errorMessage, failed, loaded, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
+import { forgetCached, patchCached, rememberChange, rollbackCached, showToast, takeChange } from "../data/optimistic"
 import { SHORTCUT_EVENT, takePendingShortcut } from "../platform/shortcuts"
 import {
 	evaluateExpression,
@@ -550,23 +551,76 @@ export const TransactionsPage = Html.component({
 			})
 		},
 		Submit: ($) => {
+			if ($.model.pending) return $.model
 			const settings = dataOf($.model)?.settings
 			const amount = amountOf($.model.form, settings)
 			const problem = validate($.model, amount)
 			if (problem) return $.evolve({ formError: problem })
 			const data = dataOf($.model)
+			if (!data) return $.model
 			const currency =
-				data?.accounts.find((account) => account.id === $.model.form.accountId)?.currency ?? "KES"
+				data.accounts.find((account) => account.id === $.model.form.accountId)?.currency ?? "KES"
 			const original = $.model.editingId
-				? (data?.transactions.find((item) => item.id === $.model.editingId)?.date ?? "")
+				? (data.transactions.find((item) => item.id === $.model.editingId)?.date ?? "")
 				: ""
-			return $.evolve({ pending: true, formError: null }).run(
-				Save.make({ id: $.model.editingId, form: $.model.form, currency, amount, originalDate: original }),
-			)
+			const type = $.model.form.type === "income" || $.model.form.type === "transfer" ? $.model.form.type : "expense"
+			const date =
+				original && original.slice(0, 10) === $.model.form.date
+					? original
+					: new Date(`${$.model.form.date ?? todayInput()}T12:00:00`).toISOString()
+			const row: Transaction = {
+				id: $.model.editingId ?? `optimistic-${Date.now()}`,
+				accountId: $.model.form.accountId ?? "",
+				categoryId: $.model.form.categoryId ?? "",
+				type,
+				amount,
+				currency: $.model.form.currency || currency,
+				convertedAmount: amount,
+				description: ($.model.form.description ?? "").trim(),
+				date,
+				subscriptionId: null,
+				toAccountId: type === "transfer" ? $.model.form.toAccountId || null : null,
+				notes: $.model.form.notes ? $.model.form.notes : null,
+			}
+			const next: TransactionsData = {
+				...data,
+				transactions: $.model.editingId
+					? data.transactions.map((item) => (item.id === $.model.editingId ? { ...item, ...row, id: item.id } : item))
+					: [row, ...data.transactions],
+				total: $.model.editingId ? data.total : data.total + 1,
+			}
+			rememberChange("transactions", data)
+			patchCached("transactions", (key) => key.startsWith("GET /api/transactions"), (value) => {
+				const current = value as { transactions?: Transaction[]; total?: number }
+				if (!Array.isArray(current.transactions)) return value
+				return {
+					...current,
+					transactions: $.model.editingId
+						? current.transactions.map((item) => (item.id === $.model.editingId ? { ...item, ...row, id: item.id } : item))
+						: [row, ...current.transactions],
+					total: $.model.editingId ? current.total : (current.total ?? current.transactions.length) + 1,
+				}
+			})
+			return $.evolve({
+				data: loaded(next),
+				pending: true,
+				formError: null,
+				dialog: "none",
+				editingId: null,
+				form: createForm(),
+			}).run(Save.make({ id: $.model.editingId, form: $.model.form, currency, amount, originalDate: original }))
 		},
-		Saved: ($) =>
-			$.evolve({ pending: false, dialog: "none", editingId: null, form: createForm() }).run(Load.make()),
-		SaveFailed: ($, { error }) => $.evolve({ pending: false, formError: error }),
+		Saved: ($) => {
+			forgetCached("transactions")
+			takeChange("transactions")
+			return $.evolve({ pending: false }).run(Load.make())
+		},
+		SaveFailed: ($, { error }) => {
+			const previous = takeChange<TransactionsData>("transactions")
+			rollbackCached("transactions")
+			showToast(error)
+			return $.evolve({ pending: false, data: previous ? loaded(previous) : $.model.data, formError: error })
+		},
 		MenuChanged: ($, { id }) => $.evolve({ openMenu: id }),
 		MenuPicked: ($, { id, action }) =>
 			action === "edit"

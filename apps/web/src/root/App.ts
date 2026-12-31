@@ -9,6 +9,7 @@ import {
 	type Notification,
 } from "../data/client"
 import { readCachedUser } from "../data/query-cache"
+import { TOAST_EVENT, rememberChange, rollbackCached, showToast, takeChange, forgetCached, patchCached } from "../data/optimistic"
 import { cn } from "../kit/cn"
 import { formatRelativeDate, initialsOf, setAmountPreferences, getAmountPreferences } from "../kit/format"
 import { Icon, type IconName } from "../kit/Icon"
@@ -64,6 +65,7 @@ const Model = Schema.Struct({
 	progressVisible: Schema.Boolean,
 	pageEpoch: Schema.Number,
 	routeError: Schema.NullOr(Schema.String),
+	toast: Schema.NullOr(Schema.String),
 })
 type Model = typeof Model.Type
 
@@ -91,6 +93,9 @@ const Message = UiSchema.TaggedEnum({
 	RouteModuleLoaded: {},
 	RouteModuleFailed: {},
 	RetryRoute: {},
+	ToastShown: { message: Schema.String },
+	ToastCleared: {},
+	NotificationFailed: {},
 })
 type Message = typeof Message.Type
 
@@ -143,12 +148,42 @@ const NotificationAction = Command.make(
 				if (action === "read") await notifications.markRead([id])
 				if (action === "all") await notifications.markAllRead()
 				if (action === "delete") await notifications.delete(id)
-			} catch {
-				// The list reloads and shows the current server state.
+				forgetCached("notifications")
+				takeChange("notifications")
+			} catch (error) {
+				rollbackCached("notifications")
+				showToast(error instanceof Error ? error.message : "Could not update notifications.")
+				return Message.NotificationFailed()
 			}
 			return LoadShellMessage()
 		}),
 )
+
+const loadedShell = (shell: ShellData) => AsyncResult.success<ShellData, string>(shell)
+
+const optimisticShell = (shell: ShellData, action: "read" | "all" | "delete", id: string): ShellData => {
+	rememberChange("notifications", shell)
+	const notificationsNext =
+		action === "delete"
+			? shell.notifications.filter((item) => item.id !== id)
+			: shell.notifications.map((item) =>
+					action === "all" || item.id === id ? { ...item, isRead: true } : item,
+				)
+	patchCached("notifications", (key) => key.startsWith("GET /api/notifications"), (value) => {
+		const current = value as { notifications?: Notification[] }
+		if (!Array.isArray(current.notifications)) return value
+		return {
+			...current,
+			notifications:
+				action === "delete"
+					? current.notifications.filter((item) => item.id !== id)
+					: current.notifications.map((item) =>
+							action === "all" || item.id === id ? { ...item, isRead: true } : item,
+						),
+		}
+	})
+	return { ...shell, notifications: notificationsNext }
+}
 
 const LoadShellMessage = async (): Promise<Message> => {
 	try {
@@ -327,6 +362,7 @@ const AppComponent = Html.component({
 			progressVisible: false,
 			pageEpoch: 0,
 			routeError: null,
+			toast: null,
 		})
 			.run(LoadSession.make())
 			.run(LoadRoute.make({ tag: (($.props.route as AppRoute)._tag) }))
@@ -381,9 +417,27 @@ const AppComponent = Html.component({
 			return $.model
 		},
 		ShellLoaded: ($, { result }) => $.evolve({ shell: result as Loaded<ShellData> }),
-		MarkRead: ($, { id }) => $.run(NotificationAction.make({ action: "read", id })),
-		MarkAllRead: ($) => $.run(NotificationAction.make({ action: "all", id: "" })),
-		DeleteNotification: ($, { id }) => $.run(NotificationAction.make({ action: "delete", id })),
+		MarkRead: ($, { id }) => {
+			const shell = valueOf($.model.shell as Loaded<ShellData>)
+			const next = shell ? $.evolve({ shell: loadedShell(optimisticShell(shell, "read", id)) }) : $
+			return next.run(NotificationAction.make({ action: "read", id }))
+		},
+		MarkAllRead: ($) => {
+			const shell = valueOf($.model.shell as Loaded<ShellData>)
+			const next = shell ? $.evolve({ shell: loadedShell(optimisticShell(shell, "all", "")) }) : $
+			return next.run(NotificationAction.make({ action: "all", id: "" }))
+		},
+		DeleteNotification: ($, { id }) => {
+			const shell = valueOf($.model.shell as Loaded<ShellData>)
+			const next = shell ? $.evolve({ shell: loadedShell(optimisticShell(shell, "delete", id)) }) : $
+			return next.run(NotificationAction.make({ action: "delete", id }))
+		},
+		NotificationFailed: ($) => {
+			const previous = takeChange<ShellData>("notifications")
+			return previous ? $.evolve({ shell: loadedShell(previous) }) : $.model
+		},
+		ToastShown: ($, { message }) => $.evolve({ toast: message }),
+		ToastCleared: ($) => $.evolve({ toast: null }),
 		PreferencesLoaded: ($, { key }) => $.evolve({ preferencesKey: key }),
 		ShortcutNewExpense: ($) => $.run(navigate(AppRoute.Transactions())),
 		PageReady: ($) =>
@@ -426,6 +480,30 @@ const AppComponent = Html.component({
 				),
 			),
 		]
+		list.push(
+			Subscription.make(
+				"toast",
+				Stream.callback<Message>((queue) =>
+					Effect.gen(function* () {
+						let timer: ReturnType<typeof setTimeout> | undefined
+						const onToast = (event: Event) => {
+							const message = (event as CustomEvent<string>).detail
+							if (!message) return
+							Queue.offerUnsafe(queue, Message.ToastShown({ message }))
+							if (timer) clearTimeout(timer)
+							timer = setTimeout(() => Queue.offerUnsafe(queue, Message.ToastCleared()), 4000)
+						}
+						window.addEventListener(TOAST_EVENT, onToast)
+						yield* Effect.addFinalizer(() =>
+							Effect.sync(() => {
+								if (timer) clearTimeout(timer)
+								window.removeEventListener(TOAST_EVENT, onToast)
+							}),
+						)
+					}),
+				),
+			),
+		)
 		list.push(
 			Subscription.make(
 				"page-ready",
@@ -640,6 +718,14 @@ const AppComponent = Html.component({
 							role: "progressbar",
 							"aria-label": "Loading",
 						})
+					: null,
+				model.toast
+					? h.div
+							.attrs({
+								class: "fixed right-4 bottom-20 z-50 rounded-lg border bg-background px-3 py-2 text-sm shadow-sm lg:bottom-4",
+								role: "status",
+							})
+							.children(model.toast)
 					: null,
 				signedIn
 					? [

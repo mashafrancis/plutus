@@ -55,6 +55,7 @@ import {
   valueOf,
   type Loaded,
 } from "./data";
+import { showToast } from "../data/optimistic";
 
 interface DashboardData {
   readonly summary: DashboardSummary;
@@ -102,6 +103,7 @@ const Message = UiSchema.TaggedEnum({
   OnboardingStored: {},
   LogQuickAdd: { id: Schema.String },
   QuickAddLogged: { message: Schema.String },
+  QuickAddLogFailed: { error: Schema.String },
   DrawingReady: {},
 });
 type Message = typeof Message.Type;
@@ -153,7 +155,7 @@ const LogQuickAdd = Command.make(
         await quickAdd.log(id);
         return Message.QuickAddLogged({ message: `Logged ${name}` });
       } catch (error) {
-        return Message.QuickAddLogged({ message: errorMessage(error) });
+        return Message.QuickAddLogFailed({ error: errorMessage(error) });
       }
     }),
 );
@@ -292,11 +294,18 @@ export const DashboardPage = Html.component({
   }),
   update: {
     LogQuickAdd: ($, { id }) => {
+      if ($.model.pending) return $.model;
       const template = valueOf($.model.data as Loaded<DashboardData>)?.templates.find((item) => item.id === id);
       if (!template) return $.model;
-      return $.evolve({ pending: true, quickAddNotice: null }).run(LogQuickAdd.make({ id, name: template.name }));
+      return $.evolve({ pending: true, quickAddNotice: `Logged ${template.name}` }).run(
+        LogQuickAdd.make({ id, name: template.name }),
+      );
     },
     QuickAddLogged: ($, { message }) => $.evolve({ pending: false, quickAddNotice: message }),
+    QuickAddLogFailed: ($, { error }) => {
+      showToast(error);
+      return $.evolve({ pending: false, quickAddNotice: null });
+    },
     DrawingReady: ($) => $.evolve({ drawingEpoch: $.model.drawingEpoch + 1 }),
     Loaded: ($, { result }) => {
       const data = valueOf(result as Loaded<DashboardData>);

@@ -25,7 +25,8 @@ import {
 	SectionTitle,
 	StatCard,
 } from "../kit/composites/shared"
-import { attempt, errorMessage, failed, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
+import { attempt, errorMessage, loaded, loading, loadStream, numberFrom, valueOf, type Loaded } from "./data"
+import { forgetCached, patchCached, rememberChange, rollbackCached, showToast, takeChange } from "../data/optimistic"
 
 interface AccountsData {
 	readonly accounts: ReadonlyArray<Account>
@@ -120,7 +121,7 @@ const Mutate = Command.make(
 			try {
 				if (action === "delete") await accounts.delete(id)
 				else await accounts.update(id, { isArchived: action === "archive" })
-				return Message.Loaded({ result: await loadData().then((data) => ({ _tag: "Success", value: data })).catch((error: unknown) => failed(errorMessage(error))) })
+				return Message.Saved()
 			} catch (error) {
 				return Message.SaveFailed({ error: errorMessage(error) })
 			}
@@ -163,18 +164,65 @@ export const AccountsPage = Html.component({
 		CloseDialog: ($) => $.evolve({ dialogOpen: false, formError: null }),
 		FieldChanged: ($, { name, value }) => $.evolve({ form: { ...$.model.form, [name]: value } }),
 		Submit: ($) => {
+			if ($.model.pending) return $.model
 			if (!($.model.form.name ?? "").trim()) {
 				return $.evolve({ formError: "Account name is required" })
 			}
-			return $.evolve({ pending: true, formError: null }).run(Save.make({ form: $.model.form }))
+			const data = dataOf($.model)
+			if (!data) return $.model
+			const type = (["checking", "savings", "credit", "cash", "investment"] as const).find((value) => value === $.model.form.type) ?? "checking"
+			const account: Account = {
+				id: `optimistic-${Date.now()}`,
+				name: ($.model.form.name ?? "").trim(),
+				type,
+				currency: $.model.form.currency ?? "KES",
+				balance: numberFrom($.model.form.balance ?? "0"),
+				isArchived: false,
+				icon: null,
+				color: null,
+			}
+			rememberChange("accounts", data)
+			const next = { ...data, accounts: [...data.accounts, account], totalBalance: data.totalBalance + account.balance }
+			patchCached("accounts", (key) => key.startsWith("GET /api/accounts"), (value) => {
+				const current = value as { accounts?: Account[] }
+				return Array.isArray(current.accounts) ? { ...current, accounts: [...current.accounts, account] } : value
+			})
+			return $.evolve({ data: loaded(next), pending: true, formError: null, dialogOpen: false, form: initialForm }).run(
+				Save.make({ form: $.model.form }),
+			)
 		},
-		Saved: ($) =>
-			$.evolve({ pending: false, dialogOpen: false, form: initialForm }).run(Load.make()),
-		SaveFailed: ($, { error }) => $.evolve({ pending: false, formError: error }),
+		Saved: ($) => {
+			forgetCached("accounts")
+			takeChange("accounts")
+			return $.evolve({ pending: false }).run(Load.make())
+		},
+		SaveFailed: ($, { error }) => {
+			const previous = takeChange<AccountsData>("accounts")
+			rollbackCached("accounts")
+			showToast(error)
+			return $.evolve({ pending: false, data: previous ? loaded(previous) : $.model.data, formError: error })
+		},
 		MenuChanged: ($, { id }) => $.evolve({ openMenu: id }),
 		MenuPicked: ($, { id, action }) => {
 			if (action === "delete") return $.evolve({ deleteId: id, openMenu: null })
-			return $.evolve({ openMenu: null }).run(Mutate.make({ id, action }))
+			if ($.model.pending) return $.evolve({ openMenu: null })
+			const data = dataOf($.model)
+			if (!data) return $.evolve({ openMenu: null }).run(Mutate.make({ id, action }))
+			rememberChange("accounts", data)
+			const archived = action === "archive"
+			const next = {
+				...data,
+				accounts: data.accounts.map((account) => (account.id === id ? { ...account, isArchived: archived } : account)),
+			}
+			patchCached("accounts", (key) => key.startsWith("GET /api/accounts"), (value) => {
+				const current = value as { accounts?: Account[] }
+				if (!Array.isArray(current.accounts)) return value
+				return {
+					...current,
+					accounts: current.accounts.map((account) => (account.id === id ? { ...account, isArchived: archived } : account)),
+				}
+			})
+			return $.evolve({ openMenu: null, pending: true, data: loaded(next) }).run(Mutate.make({ id, action }))
 		},
 		CancelDelete: ($) => $.evolve({ deleteId: null }),
 		ConfirmDelete: ($) => {

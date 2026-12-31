@@ -236,6 +236,18 @@ export const clearQueryCache = (): void => {
   wipePersist();
 };
 
+export const queryKeys = (): ReadonlyArray<string> => {
+  const scope = `${userId ?? "anon"}:`;
+  return [...entries.keys()].filter((key) => key.startsWith(scope)).map((key) => key.slice(scope.length));
+};
+
+export const dropQuery = (key: string): void => {
+  const full = namespaced(key);
+  entries.delete(full);
+  fresh.delete(full);
+  schedulePersist();
+};
+
 export const queryCacheSize = (): number => entries.size;
 
 export const flushQueryCache = (): void => {
