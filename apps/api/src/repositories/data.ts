@@ -185,9 +185,10 @@ export const importData = (userId: UserId, input: ImportDataInput) =>
 					const accountName = String(account.name)
 					const accountType = String(account.type)
 					if (fundingAccountId) {
-						yield* sql`
+						const funding = yield* sql`
 							SELECT id FROM accounts WHERE id = ${fundingAccountId} AND user_id = ${userId} AND deleted_at IS NULL FOR UPDATE
 						`
+						if (!funding[0]) return yield* Effect.fail(new NotFoundError({ resource: "Account", id: fundingAccountId }))
 					}
 
 					// Opening balance applies only to an account that has no transactions yet.

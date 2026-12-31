@@ -228,12 +228,6 @@ export const deleteCategory = (userId: UserId, categoryId: CategoryId, reassignT
     }
 
     const stamp = new Date().toISOString();
-    const doomed = reassignTo
-      ? []
-      : yield* sql`
-					SELECT * FROM transactions
-					WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at IS NULL
-				`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "deleteCategory", message: String(e) })));
 
     yield* sql
       .withTransaction(
@@ -243,13 +237,23 @@ export const deleteCategory = (userId: UserId, categoryId: CategoryId, reassignT
             yield* sql`UPDATE subscriptions SET category_id = ${reassignTo}, updated_at = ${stamp} WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at IS NULL`;
             yield* sql`UPDATE quick_add_templates SET category_id = ${reassignTo}, updated_at = ${stamp} WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at IS NULL`;
           } else {
+            const doomed = yield* sql`
+							UPDATE transactions
+							SET deleted_at = ${stamp}, updated_at = ${stamp}
+							WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at IS NULL
+							RETURNING *
+						`;
+            yield* sql`UPDATE subscriptions SET deleted_at = ${stamp}, updated_at = ${stamp} WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at IS NULL`;
+            yield* sql`UPDATE quick_add_templates SET deleted_at = ${stamp}, updated_at = ${stamp} WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at IS NULL`;
+            const deleted = yield* sql`
+							UPDATE categories
+							SET deleted_at = ${stamp}, updated_at = ${stamp}
+							WHERE id = ${categoryId} AND user_id = ${userId} AND deleted_at IS NULL
+							RETURNING id
+						`;
+            if (deleted.length === 0) return;
             for (const row of doomed) {
               const tx = row as Record<string, unknown>;
-              yield* sql`
-								UPDATE transactions
-								SET deleted_at = ${stamp}, updated_at = ${stamp}
-								WHERE id = ${String(tx.id)} AND user_id = ${userId} AND deleted_at IS NULL
-							`;
               yield* applyBalanceEffects(userId, {
                 accountId: String(tx.account_id),
                 type: tx.type as "expense" | "income" | "transfer",
@@ -259,15 +263,15 @@ export const deleteCategory = (userId: UserId, categoryId: CategoryId, reassignT
                 direction: -1,
               });
             }
-            yield* sql`UPDATE subscriptions SET deleted_at = ${stamp}, updated_at = ${stamp} WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at IS NULL`;
-            yield* sql`UPDATE quick_add_templates SET deleted_at = ${stamp}, updated_at = ${stamp} WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at IS NULL`;
           }
           yield* sql`UPDATE budgets SET deleted_at = ${stamp}, updated_at = ${stamp} WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at IS NULL`;
-          yield* sql`
-            UPDATE categories
-            SET deleted_at = ${stamp}, updated_at = ${stamp}
-            WHERE id = ${categoryId} AND user_id = ${userId} AND deleted_at IS NULL
-          `;
+          if (reassignTo) {
+            yield* sql`
+              UPDATE categories
+              SET deleted_at = ${stamp}, updated_at = ${stamp}
+              WHERE id = ${categoryId} AND user_id = ${userId} AND deleted_at IS NULL
+            `;
+          }
         }),
       )
       .pipe(
@@ -299,21 +303,40 @@ export const restoreCategory = (userId: UserId, categoryId: CategoryId) =>
     const stamp = rows[0]?.deleted_at;
     if (stamp == null) return { success: true };
 
-    const restored = yield* sql`
-			SELECT * FROM transactions
-			WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at = ${stamp}
-		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "restoreCategory", message: String(e) })));
-
     yield* sql
       .withTransaction(
         Effect.gen(function* () {
-          yield* sql`
+          const restoredCategory = yield* sql`
 						UPDATE categories SET deleted_at = NULL, updated_at = NOW()
 						WHERE id = ${categoryId} AND user_id = ${userId} AND deleted_at = ${stamp}
+						RETURNING id
 					`;
-          yield* sql`
+          if (restoredCategory.length === 0) return;
+          const restored = yield* sql`
 						UPDATE transactions SET deleted_at = NULL, updated_at = NOW()
 						WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at = ${stamp}
+							AND EXISTS (
+								SELECT 1 FROM accounts
+								WHERE accounts.id = transactions.account_id AND accounts.deleted_at IS NULL
+							)
+							AND (
+								transactions.to_account_id IS NULL
+								OR EXISTS (
+									SELECT 1 FROM accounts
+									WHERE accounts.id = transactions.to_account_id AND accounts.deleted_at IS NULL
+								)
+							)
+						RETURNING *
+					`;
+          yield* sql`
+						UPDATE transactions
+						SET deleted_at = accounts.deleted_at, updated_at = NOW()
+						FROM accounts
+						WHERE transactions.user_id = ${userId}
+							AND transactions.category_id = ${categoryId}
+							AND transactions.deleted_at = ${stamp}
+							AND accounts.id = transactions.account_id
+							AND accounts.deleted_at IS NOT NULL
 					`;
           yield* sql`
 						UPDATE subscriptions SET deleted_at = NULL, updated_at = NOW()

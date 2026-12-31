@@ -274,6 +274,7 @@ export const restoreBudget = (userId: UserId, id: string) =>
 		if (rows.length === 0) return yield* Effect.fail(new NotFoundError({ resource: "Budget", id }))
 		const budget = mapRow(rows[0] as Record<string, unknown>)
 		if (rows[0] && (rows[0] as { deleted_at?: unknown }).deleted_at == null) return { success: true }
+		if (budget.categoryId) yield* requireOwned(userId, "categories", budget.categoryId)
 		yield* checkDuplicate(userId, budget.categoryId, id)
 		yield* sql`
 			UPDATE budgets SET deleted_at = NULL, updated_at = NOW()

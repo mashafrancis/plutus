@@ -145,10 +145,12 @@ export const restoreTemplate = (userId: UserId, id: string) =>
 		if (!isUuid(id)) return yield* Effect.fail(new NotFoundError({ resource: "Quick Add template", id }))
 		const sql = yield* PgClient.PgClient
 		const rows = yield* sql`
-			SELECT id, deleted_at FROM quick_add_templates WHERE id = ${id} AND user_id = ${userId}
+			SELECT id, deleted_at, account_id, category_id FROM quick_add_templates WHERE id = ${id} AND user_id = ${userId}
 		`.pipe(Effect.mapError(dbError("restoreTemplate")))
 		if (rows.length === 0) return yield* Effect.fail(new NotFoundError({ resource: "Quick Add template", id }))
 		if (rows[0]?.deleted_at == null) return { success: true }
+		yield* requireOwned(userId, "accounts", String(rows[0]?.account_id))
+		yield* requireOwned(userId, "categories", String(rows[0]?.category_id))
 		const count = yield* sql`
 			SELECT COUNT(*) AS total FROM quick_add_templates WHERE user_id = ${userId} AND deleted_at IS NULL
 		`.pipe(Effect.mapError(dbError("restoreTemplate")))

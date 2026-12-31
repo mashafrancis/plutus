@@ -232,14 +232,17 @@ const Delete = Command.make("DeleteTransaction", { args: { id: Schema.String } }
 	Effect.promise(async () => {
 		try {
 			await transactions.delete(id)
-			showToast("Transaction deleted", { resource: "transactions", id })
-			const data = await loadData()
-			return Message.Loaded({ result: { _tag: "Success", value: data } })
 		} catch (error) {
 			rollbackCached("transactions")
 			showToast(errorMessage(error))
 			const previous = takeChange<TransactionsData>("transactions")
 			return Message.Loaded({ result: previous ? { _tag: "Success", value: previous } : failed(errorMessage(error)) })
+		}
+		showToast("Transaction deleted", { resource: "transactions", id })
+		try {
+			return Message.Loaded({ result: { _tag: "Success", value: await loadData() } })
+		} catch (error) {
+			return Message.Loaded({ result: failed(errorMessage(error)) })
 		}
 	}),
 )

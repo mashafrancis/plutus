@@ -95,9 +95,9 @@ export const processSubscriptionRenewals = Effect.gen(function* () {
 			const accountAmount = yield* convertAmount(sub.amount, sub.currency, accountCurrency)
 			const convertedAmount = yield* convertAmount(sub.amount, sub.currency, baseCurrency)
 
-			yield* sql.withTransaction(
+			const inserted = yield* sql.withTransaction(
 				Effect.gen(function* () {
-					yield* sql`
+					const rows = yield* sql`
 						INSERT INTO transactions (
 							id, user_id, account_id, category_id, type, amount, currency,
 							converted_amount, description, date, subscription_id, created_at, updated_at
@@ -111,15 +111,21 @@ export const processSubscriptionRenewals = Effect.gen(function* () {
 						AND EXISTS (
 							SELECT 1 FROM categories WHERE id = ${sub.categoryId} AND user_id = ${sub.userId} AND deleted_at IS NULL
 						)
+						RETURNING id
 					`
+
+					if (rows.length === 0) return false
 
 					yield* sql`
 						UPDATE accounts
 						SET balance = balance - ${accountAmount}, updated_at = ${txNow}
 						WHERE id = ${sub.accountId} AND user_id = ${sub.userId} AND deleted_at IS NULL
 					`
+					return true
 				}),
 			).pipe(Effect.mapError((e) => new Error(`Failed to record renewal transaction: ${String(e)}`)))
+
+			if (!inserted) continue
 
 			transactionsCreated++
 

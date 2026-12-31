@@ -116,6 +116,7 @@ const Message = UiSchema.TaggedEnum({
 	RetryRoute: {},
 	ToastShown: { message: Schema.String, undo: Schema.NullOr(Schema.Struct({ resource: Schema.String, id: Schema.String })) },
 	ToastCleared: {},
+	RestoreFinished: {},
 	UndoDelete: {},
 	NotificationFailed: {},
 })
@@ -200,10 +201,10 @@ const RestoreDeleted = Command.make(
 			try {
 				await restoreByResource(resource, id)
 				announceDataChanged()
-				return Message.ToastCleared()
+				return Message.RestoreFinished()
 			} catch (error) {
 				showToast(error instanceof Error ? error.message : "Could not undo that delete.")
-				return Message.ToastCleared()
+				return Message.RestoreFinished()
 			}
 		}),
 )
@@ -488,6 +489,7 @@ const AppComponent = Html.component({
 		},
 		ToastShown: ($, { message, undo }) => $.evolve({ toast: message, toastUndo: undo }),
 		ToastCleared: ($) => $.evolve({ toast: null, toastUndo: null }),
+		RestoreFinished: ($) => $.model,
 		UndoDelete: ($) => {
 			const undo = $.model.toastUndo
 			if (!undo) return $.evolve({ toast: null, toastUndo: null })

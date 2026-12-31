@@ -142,22 +142,15 @@ export const deleteAccount = (userId: UserId, accountId: AccountId) =>
 		const existing = yield* getAccount(userId, accountId)
 
 		const stamp = new Date().toISOString()
-		const doomed = yield* sql`
-			SELECT * FROM transactions
-			WHERE user_id = ${userId} AND deleted_at IS NULL
-				AND (account_id = ${accountId} OR to_account_id = ${accountId})
-		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "deleteAccount", message: String(e) })))
-
 		yield* sql.withTransaction(
 			Effect.gen(function* () {
-				for (const row of doomed) {
-					const tx = row as Record<string, unknown>
-					yield* sql`
-						UPDATE transactions
-						SET deleted_at = ${stamp}, updated_at = ${stamp}
-						WHERE id = ${String(tx.id)} AND user_id = ${userId} AND deleted_at IS NULL
-					`
-				}
+				const doomed = yield* sql`
+					UPDATE transactions
+					SET deleted_at = ${stamp}, updated_at = ${stamp}
+					WHERE user_id = ${userId} AND deleted_at IS NULL
+						AND (account_id = ${accountId} OR to_account_id = ${accountId})
+					RETURNING *
+				`
 				yield* sql`
 					UPDATE subscriptions
 					SET deleted_at = ${stamp}, updated_at = ${stamp}
@@ -168,11 +161,13 @@ export const deleteAccount = (userId: UserId, accountId: AccountId) =>
 					SET deleted_at = ${stamp}, updated_at = ${stamp}
 					WHERE user_id = ${userId} AND account_id = ${accountId} AND deleted_at IS NULL
 				`
-				yield* sql`
+				const deleted = yield* sql`
 					UPDATE accounts
 					SET deleted_at = ${stamp}, updated_at = ${stamp}
 					WHERE id = ${accountId} AND user_id = ${userId} AND deleted_at IS NULL
+					RETURNING id
 				`
+				if (deleted.length === 0) return
 				for (const row of doomed) {
 					const tx = row as Record<string, unknown>
 					yield* applyBalanceEffects(userId, {
@@ -211,23 +206,44 @@ export const restoreAccount = (userId: UserId, accountId: AccountId) =>
 		const stamp = rows[0]?.deleted_at
 		if (stamp == null) return { success: true }
 
-		const restored = yield* sql`
-			SELECT * FROM transactions
-			WHERE user_id = ${userId} AND deleted_at = ${stamp}
-				AND (account_id = ${accountId} OR to_account_id = ${accountId})
-		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "restoreAccount", message: String(e) })))
-
 		yield* sql
 			.withTransaction(
 				Effect.gen(function* () {
-					yield* sql`
+					const restoredAccount = yield* sql`
 						UPDATE accounts SET deleted_at = NULL, updated_at = NOW()
 						WHERE id = ${accountId} AND user_id = ${userId} AND deleted_at = ${stamp}
+						RETURNING id
 					`
-					yield* sql`
+					if (restoredAccount.length === 0) return
+					const restored = yield* sql`
 						UPDATE transactions SET deleted_at = NULL, updated_at = NOW()
 						WHERE user_id = ${userId} AND deleted_at = ${stamp}
 							AND (account_id = ${accountId} OR to_account_id = ${accountId})
+							AND EXISTS (
+								SELECT 1 FROM accounts
+								WHERE accounts.id = transactions.account_id AND accounts.deleted_at IS NULL
+							)
+							AND (
+								transactions.to_account_id IS NULL
+								OR EXISTS (
+									SELECT 1 FROM accounts
+									WHERE accounts.id = transactions.to_account_id AND accounts.deleted_at IS NULL
+								)
+							)
+						RETURNING *
+					`
+					yield* sql`
+						UPDATE transactions
+						SET deleted_at = other.deleted_at, updated_at = NOW()
+						FROM accounts other
+						WHERE transactions.user_id = ${userId}
+							AND transactions.deleted_at = ${stamp}
+							AND transactions.type = 'transfer'
+							AND (
+								(transactions.account_id = ${accountId} AND other.id = transactions.to_account_id)
+								OR (transactions.to_account_id = ${accountId} AND other.id = transactions.account_id)
+							)
+							AND other.deleted_at IS NOT NULL
 					`
 					yield* sql`
 						UPDATE subscriptions SET deleted_at = NULL, updated_at = NOW()

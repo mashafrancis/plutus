@@ -408,13 +408,25 @@ export const restoreTransaction = (userId: UserId, transactionId: TransactionId)
 			return { success: true }
 		}
 
+		const liveAccounts = yield* sql`
+			SELECT id FROM accounts
+			WHERE user_id = ${userId} AND deleted_at IS NULL
+				AND id IN (${existing.accountId}, ${existing.toAccountId ?? existing.accountId})
+		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "restoreTransaction", message: String(e) })))
+		const needed = existing.toAccountId && existing.toAccountId !== existing.accountId ? 2 : 1
+		if (liveAccounts.length < needed) {
+			return yield* Effect.fail(new NotFoundError({ resource: "Account", id: existing.accountId }))
+		}
+
 		yield* sql.withTransaction(
 			Effect.gen(function* () {
-				yield* sql`
+				const restored = yield* sql`
 					UPDATE transactions
 					SET deleted_at = NULL, updated_at = NOW()
 					WHERE id = ${transactionId} AND user_id = ${userId} AND deleted_at IS NOT NULL
+					RETURNING id
 				`
+				if (restored.length === 0) return
 				yield* applyBalanceEffects(userId, {
 					accountId: existing.accountId,
 					type: existing.type,

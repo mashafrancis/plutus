@@ -185,6 +185,14 @@ export const restoreSubscription = (userId: UserId, subscriptionId: Subscription
 			UPDATE subscriptions
 			SET deleted_at = NULL, updated_at = NOW()
 			WHERE id = ${subscriptionId} AND user_id = ${userId}
+				AND EXISTS (
+					SELECT 1 FROM accounts
+					WHERE accounts.id = subscriptions.account_id AND accounts.user_id = ${userId} AND accounts.deleted_at IS NULL
+				)
+				AND EXISTS (
+					SELECT 1 FROM categories
+					WHERE categories.id = subscriptions.category_id AND categories.user_id = ${userId} AND categories.deleted_at IS NULL
+				)
 			RETURNING id
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "restoreSubscription", message: String(e) })))
 		if (rows.length === 0) {

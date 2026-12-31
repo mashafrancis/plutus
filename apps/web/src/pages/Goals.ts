@@ -138,13 +138,15 @@ const Mutate = Command.make("MutateGoal", { args: { id: Schema.String, action: S
 			if (action === "delete") {
 				await goals.delete(id)
 				showToast("Goal deleted", { resource: "goals", id })
+				try {
+					return Message.Loaded({ result: { _tag: "Success", value: await loadData() } })
+				} catch (error) {
+					return Message.Loaded({ result: failed(errorMessage(error)) })
+				}
 			}
 			else if (action === "complete") await goals.update(id, { isCompleted: true })
 			else if (action === "pause") await goals.update(id, { paused: true })
 			else if (action === "resume") await goals.update(id, { paused: false })
-			if (action === "delete") {
-				return Message.Loaded({ result: { _tag: "Success", value: await loadData() } })
-			}
 			return Message.Saved()
 		} catch (error) {
 			if (action === "delete") {
