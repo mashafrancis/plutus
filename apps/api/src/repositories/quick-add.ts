@@ -47,7 +47,7 @@ export const listTemplates = (userId: UserId) =>
 		const sql = yield* PgClient.PgClient
 		const rows = yield* sql`
 			SELECT * FROM quick_add_templates
-			WHERE user_id = ${userId}
+			WHERE user_id = ${userId} AND deleted_at IS NULL
 			ORDER BY sort_order, created_at
 		`.pipe(Effect.mapError(dbError("listTemplates")))
 		return rows.map(mapRow)
@@ -58,7 +58,7 @@ const getTemplate = (userId: UserId, id: string) =>
 		if (!isUuid(id)) return yield* Effect.fail(new NotFoundError({ resource: "Quick Add template", id }))
 		const sql = yield* PgClient.PgClient
 		const rows = yield* sql`
-			SELECT * FROM quick_add_templates WHERE id = ${id} AND user_id = ${userId}
+			SELECT * FROM quick_add_templates WHERE id = ${id} AND user_id = ${userId} AND deleted_at IS NULL
 		`.pipe(Effect.mapError(dbError("getTemplate")))
 		if (rows.length === 0) return yield* Effect.fail(new NotFoundError({ resource: "Quick Add template", id }))
 		return mapRow(rows[0] as Record<string, unknown>)
@@ -84,7 +84,7 @@ export const createTemplate = (userId: UserId, input: QuickAddInput) =>
 			.withTransaction(
 				Effect.gen(function* () {
 					yield* sql`SELECT pg_advisory_xact_lock(hashtext(${`quick-add:${userId}`}))`
-					const count = yield* sql`SELECT COUNT(*) AS total FROM quick_add_templates WHERE user_id = ${userId}`
+					const count = yield* sql`SELECT COUNT(*) AS total FROM quick_add_templates WHERE user_id = ${userId} AND deleted_at IS NULL`
 					if (Number(count[0]?.total ?? 0) >= MAX_TEMPLATES) {
 						return yield* Effect.fail(
 							new ValidationError({ field: "templates", message: `You can save up to ${MAX_TEMPLATES} Quick Add templates` }),
@@ -123,7 +123,7 @@ export const updateTemplate = (userId: UserId, id: string, input: Partial<QuickA
 				currency = ${input.currency ?? existing.currency},
 				note = ${input.note === undefined ? existing.note : input.note},
 				sort_order = ${input.sortOrder ?? existing.sortOrder}
-			WHERE id = ${id} AND user_id = ${userId}
+			WHERE id = ${id} AND user_id = ${userId} AND deleted_at IS NULL
 			RETURNING *
 		`.pipe(Effect.mapError(dbError("updateTemplate")))
 		return mapRow(rows[0] as Record<string, unknown>)
@@ -133,9 +133,34 @@ export const deleteTemplate = (userId: UserId, id: string) =>
 	Effect.gen(function* () {
 		yield* getTemplate(userId, id)
 		const sql = yield* PgClient.PgClient
-		yield* sql`DELETE FROM quick_add_templates WHERE id = ${id} AND user_id = ${userId}`.pipe(
-			Effect.mapError(dbError("deleteTemplate")),
-		)
+		yield* sql`
+			UPDATE quick_add_templates SET deleted_at = NOW(), updated_at = NOW()
+			WHERE id = ${id} AND user_id = ${userId} AND deleted_at IS NULL
+		`.pipe(Effect.mapError(dbError("deleteTemplate")))
+		return { success: true }
+	})
+
+export const restoreTemplate = (userId: UserId, id: string) =>
+	Effect.gen(function* () {
+		if (!isUuid(id)) return yield* Effect.fail(new NotFoundError({ resource: "Quick Add template", id }))
+		const sql = yield* PgClient.PgClient
+		const rows = yield* sql`
+			SELECT id, deleted_at FROM quick_add_templates WHERE id = ${id} AND user_id = ${userId}
+		`.pipe(Effect.mapError(dbError("restoreTemplate")))
+		if (rows.length === 0) return yield* Effect.fail(new NotFoundError({ resource: "Quick Add template", id }))
+		if (rows[0]?.deleted_at == null) return { success: true }
+		const count = yield* sql`
+			SELECT COUNT(*) AS total FROM quick_add_templates WHERE user_id = ${userId} AND deleted_at IS NULL
+		`.pipe(Effect.mapError(dbError("restoreTemplate")))
+		if (Number(count[0]?.total ?? 0) >= MAX_TEMPLATES) {
+			return yield* Effect.fail(
+				new ValidationError({ field: "templates", message: `You can save up to ${MAX_TEMPLATES} Quick Add templates` }),
+			)
+		}
+		yield* sql`
+			UPDATE quick_add_templates SET deleted_at = NULL, updated_at = NOW()
+			WHERE id = ${id} AND user_id = ${userId}
+		`.pipe(Effect.mapError(dbError("restoreTemplate")))
 		return { success: true }
 	})
 

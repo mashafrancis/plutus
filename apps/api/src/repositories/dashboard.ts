@@ -112,7 +112,7 @@ export const getRecentTransactions = (userId: UserId, limit = 10) =>
 			FROM transactions t
 			JOIN categories c ON t.category_id = c.id AND c.user_id = t.user_id
 			JOIN accounts a ON t.account_id = a.id AND a.user_id = t.user_id
-			WHERE t.user_id = ${userId}
+			WHERE t.user_id = ${userId} AND t.deleted_at IS NULL
 			ORDER BY t.date DESC, t.created_at DESC
 			LIMIT ${limit}
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "getRecentTransactions", message: String(e) })))

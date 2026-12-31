@@ -79,6 +79,7 @@ const checkDuplicate = (userId: UserId, categoryId: string | null, exceptId?: st
 		const rows = yield* sql`
 			SELECT id FROM budgets
 			WHERE user_id = ${userId}
+				AND deleted_at IS NULL
 				AND category_id IS NOT DISTINCT FROM ${categoryId}::uuid
 				AND (${exceptId ?? null}::uuid IS NULL OR id <> ${exceptId ?? null}::uuid)
 			LIMIT 1
@@ -98,7 +99,7 @@ export const listBudgets = (userId: UserId) =>
 		const sql = yield* PgClient.PgClient
 		const rows = yield* sql`
 			SELECT * FROM budgets
-			WHERE user_id = ${userId}
+			WHERE user_id = ${userId} AND deleted_at IS NULL
 			ORDER BY category_id IS NOT NULL, sort_order, created_at
 		`.pipe(Effect.mapError(dbError("listBudgets")))
 		return rows.map(mapRow)
@@ -109,7 +110,7 @@ export const getBudget = (userId: UserId, id: string) =>
 		if (!isUuid(id)) return yield* Effect.fail(new NotFoundError({ resource: "Budget", id }))
 		const sql = yield* PgClient.PgClient
 		const rows = yield* sql`
-			SELECT * FROM budgets WHERE id = ${id} AND user_id = ${userId}
+			SELECT * FROM budgets WHERE id = ${id} AND user_id = ${userId} AND deleted_at IS NULL
 		`.pipe(Effect.mapError(dbError("getBudget")))
 		if (rows.length === 0) return yield* Effect.fail(new NotFoundError({ resource: "Budget", id }))
 		return mapRow(rows[0] as Record<string, unknown>)
@@ -158,6 +159,7 @@ const expensesFor = (
 			SELECT date, converted_amount
 			FROM transactions
 			WHERE user_id = ${userId}
+				AND deleted_at IS NULL
 				AND type = 'expense'
 				AND (${budget.categoryId}::uuid IS NULL OR category_id = ${budget.categoryId}::uuid)
 				AND (${accounts}::uuid[] IS NULL OR account_id = ANY(${accounts}::uuid[]))
@@ -245,7 +247,7 @@ export const updateBudget = (userId: UserId, id: string, input: UpdateBudgetInpu
 				rollover_balance = ${rolloverBalance},
 				rollover_anchor = ${rolloverAnchor},
 				sort_order = ${input.sortOrder ?? existing.sortOrder}
-			WHERE id = ${id} AND user_id = ${userId}
+			WHERE id = ${id} AND user_id = ${userId} AND deleted_at IS NULL
 			RETURNING *
 		`.pipe(Effect.mapError(dbError("updateBudget")))
 		return mapRow(rows[0] as Record<string, unknown>)
@@ -255,9 +257,28 @@ export const deleteBudget = (userId: UserId, id: string) =>
 	Effect.gen(function* () {
 		yield* getBudget(userId, id)
 		const sql = yield* PgClient.PgClient
-		yield* sql`DELETE FROM budgets WHERE id = ${id} AND user_id = ${userId}`.pipe(
-			Effect.mapError(dbError("deleteBudget")),
-		)
+		yield* sql`
+			UPDATE budgets SET deleted_at = NOW(), updated_at = NOW()
+			WHERE id = ${id} AND user_id = ${userId} AND deleted_at IS NULL
+		`.pipe(Effect.mapError(dbError("deleteBudget")))
+		return { success: true }
+	})
+
+export const restoreBudget = (userId: UserId, id: string) =>
+	Effect.gen(function* () {
+		if (!isUuid(id)) return yield* Effect.fail(new NotFoundError({ resource: "Budget", id }))
+		const sql = yield* PgClient.PgClient
+		const rows = yield* sql`
+			SELECT * FROM budgets WHERE id = ${id} AND user_id = ${userId}
+		`.pipe(Effect.mapError(dbError("restoreBudget")))
+		if (rows.length === 0) return yield* Effect.fail(new NotFoundError({ resource: "Budget", id }))
+		const budget = mapRow(rows[0] as Record<string, unknown>)
+		if (rows[0] && (rows[0] as { deleted_at?: unknown }).deleted_at == null) return { success: true }
+		yield* checkDuplicate(userId, budget.categoryId, id)
+		yield* sql`
+			UPDATE budgets SET deleted_at = NULL, updated_at = NOW()
+			WHERE id = ${id} AND user_id = ${userId}
+		`.pipe(Effect.mapError(dbError("restoreBudget")))
 		return { success: true }
 	})
 
@@ -269,7 +290,7 @@ export const reorderBudgets = (userId: UserId, ids: ReadonlyArray<string>) =>
 				Effect.gen(function* () {
 					for (const [index, id] of ids.entries()) {
 						if (!isUuid(id)) continue
-						yield* sql`UPDATE budgets SET sort_order = ${index} WHERE id = ${id} AND user_id = ${userId}`
+						yield* sql`UPDATE budgets SET sort_order = ${index} WHERE id = ${id} AND user_id = ${userId} AND deleted_at IS NULL`
 					}
 				}),
 			)
@@ -312,7 +333,7 @@ export const getBudgetStatuses = (
 		const [budgets, settings, categories] = yield* Effect.all([
 			listBudgets(userId),
 			getUserSettings(userId),
-			sql`SELECT id, name, icon, color FROM categories WHERE user_id = ${userId}`.pipe(
+			sql`SELECT id, name, icon, color FROM categories WHERE user_id = ${userId} AND deleted_at IS NULL`.pipe(
 				Effect.mapError(dbError("budgetCategories")),
 			),
 		])

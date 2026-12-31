@@ -71,6 +71,14 @@ export const handleDeleteGoal = (userId: UserId, goalId: string) =>
 		})
 	})
 
+export const handleRestoreGoal = (userId: UserId, goalId: string) =>
+	Effect.gen(function* () {
+		yield* Repo.restoreGoal(userId, goalId as GoalId)
+		return new Response(JSON.stringify({ success: true }), {
+			headers: { "Content-Type": "application/json" },
+		})
+	})
+
 export const handleGetGoalsSummary = (userId: UserId) =>
 	Effect.gen(function* () {
 		const summary = yield* Repo.getGoalsSummary(userId)

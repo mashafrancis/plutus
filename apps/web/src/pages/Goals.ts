@@ -135,7 +135,10 @@ const Create = Command.make(
 const Mutate = Command.make("MutateGoal", { args: { id: Schema.String, action: Schema.String } }, ({ id, action }) =>
 	Effect.promise(async () => {
 		try {
-			if (action === "delete") await goals.delete(id)
+			if (action === "delete") {
+				await goals.delete(id)
+				showToast("Goal deleted", { resource: "goals", id })
+			}
 			else if (action === "complete") await goals.update(id, { isCompleted: true })
 			else if (action === "pause") await goals.update(id, { paused: true })
 			else if (action === "resume") await goals.update(id, { paused: false })
@@ -144,7 +147,12 @@ const Mutate = Command.make("MutateGoal", { args: { id: Schema.String, action: S
 			}
 			return Message.Saved()
 		} catch (error) {
-			if (action === "delete") return Message.Loaded({ result: failed(errorMessage(error)) })
+			if (action === "delete") {
+				rollbackCached("goals")
+				showToast(errorMessage(error))
+				const previous = takeChange<GoalsData>("goals")
+				return Message.Loaded({ result: previous ? { _tag: "Success", value: previous } : failed(errorMessage(error)) })
+			}
 			rollbackCached("goals")
 			return Message.SaveFailed({ error: errorMessage(error) })
 		}
@@ -351,7 +359,19 @@ export const GoalsPage = Html.component({
 			if (action === "progress") {
 				return $.evolve({ openMenu: null, progressId: id, progressAmount: "", progressError: null })
 			}
-			if (action === "delete") return $.evolve({ openMenu: null, deleteId: id })
+			if (action === "delete") {
+				if ($.model.pending) return $.evolve({ openMenu: null })
+				const data = valueOf($.model.data as Loaded<GoalsData>)
+				if (!data) return $.evolve({ openMenu: null })
+				rememberChange("goals", data)
+				const next = { ...data, goals: data.goals.filter((goal) => goal.id !== id) }
+				patchCached("goals", (key) => key.startsWith("GET /api/goals"), (value) => {
+					const current = value as { goals?: Goal[] }
+					if (!Array.isArray(current.goals)) return value
+					return { ...current, goals: current.goals.filter((goal) => goal.id !== id) }
+				})
+				return $.evolve({ openMenu: null, pending: true, data: loaded(next) }).run(Mutate.make({ id, action: "delete" }))
+			}
 			if (action === "edit") {
 				const goal = valueOf($.model.data as Loaded<GoalsData>)?.goals.find((item) => item.id === id)
 				if (!goal) return $.evolve({ openMenu: null })
@@ -629,7 +649,6 @@ export const GoalsPage = Html.component({
 			]).key(goal.id)
 		}
 
-		const deleteTarget = data.goals.find((goal) => goal.id === model.deleteId)
 
 		return Page(h, [
 			PageHeader(h, {
@@ -810,18 +829,6 @@ export const GoalsPage = Html.component({
 								}),
 							),
 					),
-			}),
-			DialogView(h, {
-				key: "delete-goal",
-				open: model.deleteId !== null,
-				title: "Delete goal",
-				description: deleteTarget ? `Delete "${deleteTarget.name}"? This cannot be undone.` : "Delete this goal?",
-				onClose: Message.CancelDelete(),
-				content: null,
-				footer: [
-					Button(h, { variant: "outline" }, ["Cancel"]).on("click", Message.CancelDelete()),
-					Button(h, { variant: "destructive" }, ["Delete"]).on("click", Message.ConfirmDelete()),
-				],
 			}),
 		])
 	},

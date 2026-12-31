@@ -64,6 +64,7 @@ export const processSubscriptionRenewals = Effect.gen(function* () {
 	const dueSubscriptions = yield* sql`
 		SELECT * FROM subscriptions
 		WHERE status = 'active'
+			AND deleted_at IS NULL
 			AND next_renewal_date <= ${now.toISOString()}
 	`.pipe(Effect.mapError((e) => new Error(`Failed to fetch due subscriptions: ${String(e)}`)))
 
@@ -78,12 +79,12 @@ export const processSubscriptionRenewals = Effect.gen(function* () {
 			SELECT a.currency AS account_currency, s.base_currency
 			FROM accounts a
 			LEFT JOIN user_settings s ON s.user_id = a.user_id
-			WHERE a.id = ${sub.accountId} AND a.user_id = ${sub.userId}
+			WHERE a.id = ${sub.accountId} AND a.user_id = ${sub.userId} AND a.deleted_at IS NULL
 		`.pipe(Effect.mapError((e) => new Error(`Failed to load renewal account: ${String(e)}`)))
 		const ownedAccount = ownedAccounts[0]
 
 		const ownedCategories = yield* sql`
-			SELECT id FROM categories WHERE id = ${sub.categoryId} AND user_id = ${sub.userId}
+			SELECT id FROM categories WHERE id = ${sub.categoryId} AND user_id = ${sub.userId} AND deleted_at IS NULL
 		`.pipe(Effect.mapError((e) => new Error(`Failed to load renewal category: ${String(e)}`)))
 
 		if (sub.autoRenew && ownedAccount && ownedCategories.length > 0) {
@@ -105,17 +106,17 @@ export const processSubscriptionRenewals = Effect.gen(function* () {
 							${txId}, ${sub.userId}, ${sub.accountId}, ${sub.categoryId}, 'expense', ${sub.amount}, ${sub.currency},
 							${convertedAmount}, ${sub.frequency === "once" ? `${sub.name} one-time payment` : `${sub.name} subscription renewal`}, ${txNow}, ${sub.id}, ${txNow}, ${txNow}
 						WHERE EXISTS (
-							SELECT 1 FROM accounts WHERE id = ${sub.accountId} AND user_id = ${sub.userId}
+							SELECT 1 FROM accounts WHERE id = ${sub.accountId} AND user_id = ${sub.userId} AND deleted_at IS NULL
 						)
 						AND EXISTS (
-							SELECT 1 FROM categories WHERE id = ${sub.categoryId} AND user_id = ${sub.userId}
+							SELECT 1 FROM categories WHERE id = ${sub.categoryId} AND user_id = ${sub.userId} AND deleted_at IS NULL
 						)
 					`
 
 					yield* sql`
 						UPDATE accounts
 						SET balance = balance - ${accountAmount}, updated_at = ${txNow}
-						WHERE id = ${sub.accountId} AND user_id = ${sub.userId}
+						WHERE id = ${sub.accountId} AND user_id = ${sub.userId} AND deleted_at IS NULL
 					`
 				}),
 			).pipe(Effect.mapError((e) => new Error(`Failed to record renewal transaction: ${String(e)}`)))
@@ -137,7 +138,7 @@ export const processSubscriptionRenewals = Effect.gen(function* () {
 				UPDATE subscriptions
 				SET status = 'cancelled',
 					updated_at = ${new Date().toISOString()}
-				WHERE id = ${sub.id} AND user_id = ${sub.userId}
+				WHERE id = ${sub.id} AND user_id = ${sub.userId} AND deleted_at IS NULL
 			`.pipe(Effect.mapError((e) => new Error(`Failed to end one-time subscription: ${String(e)}`)))
 		} else {
 			const interval = getFrequencyInterval(sub.frequency, sub.intervalCount)
@@ -145,7 +146,7 @@ export const processSubscriptionRenewals = Effect.gen(function* () {
 				UPDATE subscriptions
 				SET next_renewal_date = next_renewal_date + ${interval}::interval,
 					updated_at = ${new Date().toISOString()}
-				WHERE id = ${sub.id} AND user_id = ${sub.userId}
+				WHERE id = ${sub.id} AND user_id = ${sub.userId} AND deleted_at IS NULL
 			`.pipe(Effect.mapError((e) => new Error(`Failed to advance renewal date: ${String(e)}`)))
 		}
 
@@ -170,6 +171,7 @@ export const processSubscriptionRenewals = Effect.gen(function* () {
 	const upcomingSubscriptions = yield* sql`
 		SELECT * FROM subscriptions
 		WHERE status = 'active'
+			AND deleted_at IS NULL
 			AND frequency <> 'once'
 			AND next_renewal_date > ${now.toISOString()}
 			AND next_renewal_date <= ${upcomingNotifyDate.toISOString()}

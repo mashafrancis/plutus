@@ -189,7 +189,10 @@ const Mutate = Command.make(
 	({ id, action }) =>
 		Effect.promise(async () => {
 			try {
-				if (action === "delete") await subscriptions.delete(id)
+				if (action === "delete") {
+					await subscriptions.delete(id)
+					showToast("Subscription deleted", { resource: "subscriptions", id })
+				}
 				else if (action === "active" || action === "paused" || action === "cancelled") {
 					await subscriptions.update(id, { status: action })
 					return Message.Saved()
@@ -377,7 +380,19 @@ export const SubscriptionsPage = Html.component({
 			})
 			return $.evolve({ openMenu: null, pending: true, data: loaded(next) }).run(Mutate.make({ id, action: status }))
 		},
-		AskDelete: ($, { id }) => $.evolve({ openMenu: null, deleteId: id }),
+		AskDelete: ($, { id }) => {
+			if ($.model.pending) return $.evolve({ openMenu: null })
+			const data = valueOf($.model.data as Loaded<SubscriptionsData>)
+			if (!data) return $.evolve({ openMenu: null })
+			rememberChange("subscriptions", data)
+			const next = { ...data, subscriptions: data.subscriptions.filter((item) => item.id !== id) }
+			patchCached("subscriptions", (key) => key.startsWith("GET /api/subscriptions"), (value) => {
+				const current = value as { subscriptions?: SubscriptionItem[] }
+				if (!Array.isArray(current.subscriptions)) return value
+				return { ...current, subscriptions: current.subscriptions.filter((item) => item.id !== id) }
+			})
+			return $.evolve({ openMenu: null, deleteId: null, pending: true, data: loaded(next) }).run(Mutate.make({ id, action: "delete" }))
+		},
 		CancelDelete: ($) => $.evolve({ deleteId: null }),
 		ConfirmDelete: ($) => {
 			const id = $.model.deleteId
@@ -414,7 +429,6 @@ export const SubscriptionsPage = Html.component({
 				"click",
 				Message.OpenDialog(),
 			)
-		const deleteTarget = data.subscriptions.find((item) => item.id === model.deleteId)
 		const suggestions = suggestionsFor(model.form, data)
 		const listOpen = model.dialogOpen && model.suggestOpen && suggestions.length > 0
 		const accountCurrency =
@@ -656,18 +670,6 @@ export const SubscriptionsPage = Html.component({
 								}),
 							),
 					),
-			}),
-			DialogView(h, {
-				key: "delete-subscription",
-				open: model.deleteId !== null,
-				title: "Delete subscription",
-				description: deleteTarget ? `Delete "${deleteTarget.name}"? This cannot be undone.` : "Delete this subscription?",
-				onClose: Message.CancelDelete(),
-				content: null,
-				footer: [
-					Button(h, { variant: "outline" }, ["Cancel"]).on("click", Message.CancelDelete()),
-					Button(h, { variant: "destructive" }, ["Delete"]).on("click", Message.ConfirmDelete()),
-				],
 			}),
 		])
 	},

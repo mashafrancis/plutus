@@ -93,6 +93,9 @@ export const handleUpdateBudget = (userId: UserId, id: string, request: Request)
 export const handleDeleteBudget = (userId: UserId, id: string) =>
 	Repo.deleteBudget(userId, id).pipe(Effect.map((result) => json(result)))
 
+export const handleRestoreBudget = (userId: UserId, id: string) =>
+	Repo.restoreBudget(userId, id).pipe(Effect.map((result) => json(result)))
+
 export const handleReorderBudgets = (userId: UserId, request: Request) =>
 	Effect.gen(function* () {
 		const input = yield* parseBody(request, OrderInput)

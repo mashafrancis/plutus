@@ -13,6 +13,7 @@ import * as HttpHeaders from "effect/http/Headers"
 import * as HttpTraceContext from "effect/http/HttpTraceContext"
 import * as MapleCloudflareSDK from "@maple-dev/effect-sdk/cloudflare"
 import { createWorkerTelemetry } from "../../api/src/lib/worker-otlp"
+import { enforceUserScope } from "./scope"
 
 const telemetry = MapleCloudflareSDK.make({
 	serviceName: "plutus-electric-sync",
@@ -106,21 +107,6 @@ function hasBalancedParentheses(expression: string): boolean {
 	return depth === 0 && quote === null
 }
 
-function enforceUserScope(url: URL, userId: string): URL {
-	const enforcedUrl = new URL(url.toString())
-	const userIdCondition = `"user_id" = '${userId}'`
-	const existingWhere = enforcedUrl.searchParams.get("where")
-
-	// The tenant predicate always wraps the client predicate. A client clause
-	// that mentions user_id still stays inside its own parentheses.
-	enforcedUrl.searchParams.set(
-		"where",
-		existingWhere ? `(${existingWhere}) AND (${userIdCondition})` : userIdCondition,
-	)
-
-	return enforcedUrl
-}
-
 function corsHeaders(request: Request, env: Env): Record<string, string> {
 	const origin = request.headers.get("Origin")
 	const allowed = env.APP_ORIGIN?.trim()
@@ -211,7 +197,7 @@ async function handleShapeRequest(
 	targetUrl.searchParams.set("replica", "full")
 
 	if (isUserScoped) {
-		targetUrl = enforceUserScope(targetUrl, user.id)
+		targetUrl = enforceUserScope(targetUrl, user.id, table)
 	}
 
 	const proxyRequest = new Request(targetUrl.toString(), {

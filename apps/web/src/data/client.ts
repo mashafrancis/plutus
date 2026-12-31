@@ -95,6 +95,7 @@ export const categories = {
 		api<{ category: Category }>(`/categories/${id}`, { method: "PUT", body: input }),
 	delete: (id: string, reassignTo?: string) =>
 		api<{ success: boolean }>(`/categories/${id}`, { method: "DELETE", params: { reassignTo } }),
+	restore: (id: string) => api<{ success: boolean }>(`/categories/${id}/restore`, { method: "POST" }),
 	reorder: (ids: string[]) =>
 		api<{ categories: Category[] }>("/categories/order", { method: "PUT", body: { ids } }),
 }
@@ -108,6 +109,7 @@ export const accounts = {
 	update: (id: string, input: UpdateAccountInput) =>
 		api<{ account: Account }>(`/accounts/${id}`, { method: "PUT", body: input }),
 	delete: (id: string) => api<{ success: boolean }>(`/accounts/${id}`, { method: "DELETE" }),
+	restore: (id: string) => api<{ success: boolean }>(`/accounts/${id}/restore`, { method: "POST" }),
 	summary: () => api<{ summary: AccountsSummary }>("/accounts/summary"),
 }
 
@@ -120,6 +122,7 @@ export const transactions = {
 	update: (id: string, input: UpdateTransactionInput) =>
 		api<{ transaction: Transaction }>(`/transactions/${id}`, { method: "PUT", body: input }),
 	delete: (id: string) => api<{ success: boolean }>(`/transactions/${id}`, { method: "DELETE" }),
+	restore: (id: string) => api<{ success: boolean }>(`/transactions/${id}/restore`, { method: "POST" }),
 	summary: (startDate?: string, endDate?: string) =>
 		api<{ summary: TransactionsSummary }>("/transactions/summary", { params: { startDate, endDate } }),
 	spending: (startDate?: string, endDate?: string) =>
@@ -137,6 +140,7 @@ export const subscriptions = {
 	update: (id: string, input: UpdateSubscriptionInput) =>
 		api<{ subscription: Subscription }>(`/subscriptions/${id}`, { method: "PUT", body: input }),
 	delete: (id: string) => api<{ success: boolean }>(`/subscriptions/${id}`, { method: "DELETE" }),
+	restore: (id: string) => api<{ success: boolean }>(`/subscriptions/${id}/restore`, { method: "POST" }),
 	upcoming: (days?: number) => api<{ renewals: Subscription[] }>("/subscriptions/upcoming", { params: { days } }),
 	summary: () => api<{ summary: SubscriptionsSummary }>("/subscriptions/summary"),
 }
@@ -149,6 +153,7 @@ export const investments = {
 	update: (id: string, input: UpdateInvestmentInput) =>
 		api<{ investment: Investment }>(`/investments/${id}`, { method: "PUT", body: input }),
 	delete: (id: string) => api<{ success: boolean }>(`/investments/${id}`, { method: "DELETE" }),
+	restore: (id: string) => api<{ success: boolean }>(`/investments/${id}/restore`, { method: "POST" }),
 	summary: () => api<{ summary: InvestmentsSummary }>("/investments/summary"),
 	history: (days?: number) => api<{ history: PortfolioHistoryPoint[] }>("/investments/history", { params: { days } }),
 	snapshots: (id: string, limit?: number) =>
@@ -166,6 +171,7 @@ export const goals = {
 	contribute: (id: string, amount: number) =>
 		api<{ goal: Goal }>(`/goals/${id}/contribute`, { method: "POST", body: { amount } }),
 	delete: (id: string) => api<{ success: boolean }>(`/goals/${id}`, { method: "DELETE" }),
+	restore: (id: string) => api<{ success: boolean }>(`/goals/${id}/restore`, { method: "POST" }),
 	summary: () => api<{ summary: GoalsSummary }>("/goals/summary"),
 }
 
@@ -464,6 +470,7 @@ export const budgets = {
 			body: input,
 		}),
 	delete: (id: string) => api<{ success: boolean }>(`/budgets/${id}`, { method: "DELETE" }),
+	restore: (id: string) => api<{ success: boolean }>(`/budgets/${id}/restore`, { method: "POST" }),
 	reorder: (ids: string[]) => api<{ budgets: Budget[] }>("/budgets/order", { method: "PUT", body: { ids } }),
 }
 
@@ -497,6 +504,7 @@ export const quickAdd = {
 	update: (id: string, input: QuickAddInput) =>
 		api<{ template: QuickAddTemplate }>(`/quick-add/${id}`, { method: "PUT", body: input }),
 	delete: (id: string) => api<{ success: boolean }>(`/quick-add/${id}`, { method: "DELETE" }),
+	restore: (id: string) => api<{ success: boolean }>(`/quick-add/${id}/restore`, { method: "POST" }),
 	log: (id: string) => api<{ transaction: Transaction }>(`/quick-add/${id}/log`, { method: "POST" }),
 }
 
@@ -597,6 +605,7 @@ export interface Transaction {
 	subscriptionId: string | null
 	toAccountId: string | null
 	notes: string | null
+	categoryName?: string
 }
 
 export interface TransactionFilters {

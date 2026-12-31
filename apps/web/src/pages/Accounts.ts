@@ -120,7 +120,10 @@ const Mutate = Command.make(
 	({ id, action }) =>
 		Effect.promise(async () => {
 			try {
-				if (action === "delete") await accounts.delete(id)
+				if (action === "delete") {
+					await accounts.delete(id)
+					showToast("Account deleted", { resource: "accounts", id })
+				}
 				else await accounts.update(id, { isArchived: action === "archive" })
 				return Message.Saved()
 			} catch (error) {
@@ -211,7 +214,19 @@ export const AccountsPage = Html.component({
 		},
 		MenuChanged: ($, { id }) => $.evolve({ openMenu: id }),
 		MenuPicked: ($, { id, action }) => {
-			if (action === "delete") return $.evolve({ deleteId: id, openMenu: null })
+			if (action === "delete") {
+				if ($.model.pending) return $.evolve({ openMenu: null })
+				const data = dataOf($.model)
+				if (!data) return $.evolve({ openMenu: null })
+				rememberChange("accounts", data)
+				const next = { ...data, accounts: data.accounts.filter((account) => account.id !== id) }
+				patchCached("accounts", (key) => key.startsWith("GET /api/accounts"), (value) => {
+					const current = value as { accounts?: Account[] }
+					if (!Array.isArray(current.accounts)) return value
+					return { ...current, accounts: current.accounts.filter((account) => account.id !== id) }
+				})
+				return $.evolve({ openMenu: null, pending: true, data: loaded(next) }).run(Mutate.make({ id, action: "delete" }))
+			}
 			if ($.model.pending) return $.evolve({ openMenu: null })
 			const data = dataOf($.model)
 			if (!data) return $.evolve({ openMenu: null }).run(Mutate.make({ id, action }))
@@ -301,7 +316,6 @@ export const AccountsPage = Html.component({
 				]),
 			]).key(account.id)
 
-		const deleteTarget = data.accounts.find((account) => account.id === model.deleteId)
 
 		return Page(h, [
 			PageHeader(h, {
@@ -388,20 +402,6 @@ export const AccountsPage = Html.component({
 								}),
 							),
 					),
-			}),
-			DialogView(h, {
-				key: "delete-account",
-				open: model.deleteId !== null,
-				title: "Delete account",
-				description: deleteTarget
-					? `Delete "${deleteTarget.name}" and its transactions? This cannot be undone.`
-					: "Delete this account?",
-				onClose: Message.CancelDelete(),
-				content: null,
-				footer: [
-					Button(h, { variant: "outline" }, ["Cancel"]).on("click", Message.CancelDelete()),
-					Button(h, { variant: "destructive" }, ["Delete"]).on("click", Message.ConfirmDelete()),
-				],
 			}),
 		])
 	},

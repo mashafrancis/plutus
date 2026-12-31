@@ -75,6 +75,14 @@ export const handleDeleteTransaction = (userId: UserId, transactionId: string) =
 		})
 	})
 
+export const handleRestoreTransaction = (userId: UserId, transactionId: string) =>
+	Effect.gen(function* () {
+		yield* Repo.restoreTransaction(userId, transactionId as TransactionId)
+		return new Response(JSON.stringify({ success: true }), {
+			headers: { "Content-Type": "application/json" },
+		})
+	})
+
 export const handleGetTransactionsSummary = (userId: UserId, url: URL) =>
 	Effect.gen(function* () {
 		const startDate = url.searchParams.get("startDate") ?? new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()

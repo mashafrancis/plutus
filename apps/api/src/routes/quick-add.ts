@@ -70,5 +70,8 @@ export const handleUpdateTemplate = (userId: UserId, id: string, request: Reques
 export const handleDeleteTemplate = (userId: UserId, id: string) =>
 	Repo.deleteTemplate(userId, id).pipe(Effect.map((result) => json(result)))
 
+export const handleRestoreTemplate = (userId: UserId, id: string) =>
+	Repo.restoreTemplate(userId, id).pipe(Effect.map((result) => json(result)))
+
 export const handleLogTemplate = (userId: UserId, id: string) =>
 	Repo.logTemplate(userId, id).pipe(Effect.map((transaction) => json({ transaction }, 201)))

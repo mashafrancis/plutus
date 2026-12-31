@@ -62,6 +62,14 @@ export const handleDeleteAccount = (userId: UserId, accountId: string) =>
 		})
 	})
 
+export const handleRestoreAccount = (userId: UserId, accountId: string) =>
+	Effect.gen(function* () {
+		yield* Repo.restoreAccount(userId, accountId as AccountId)
+		return new Response(JSON.stringify({ success: true }), {
+			headers: { "Content-Type": "application/json" },
+		})
+	})
+
 export const handleGetAccountsSummary = (userId: UserId) =>
 	Effect.gen(function* () {
 		const summary = yield* Repo.getAccountsSummary(userId)

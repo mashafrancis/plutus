@@ -11,9 +11,26 @@ type CachePatch = {
 const snapshots = new Map<string, unknown>()
 const patches = new Map<string, ReadonlyArray<CachePatch>>()
 
-export const showToast = (message: string): void => {
+export const DATA_CHANGED_EVENT = "plutus:data-changed"
+
+export type ToastUndo = {
+	readonly resource: "transactions" | "accounts" | "categories" | "budgets" | "goals" | "subscriptions" | "investments" | "quick-add"
+	readonly id: string
+}
+
+export type ToastDetail = {
+	readonly message: string
+	readonly undo?: ToastUndo
+}
+
+export const showToast = (message: string, undo?: ToastUndo): void => {
 	if (typeof window === "undefined") return
-	window.dispatchEvent(new CustomEvent(TOAST_EVENT, { detail: message }))
+	window.dispatchEvent(new CustomEvent<ToastDetail>(TOAST_EVENT, { detail: { message, undo } }))
+}
+
+export const announceDataChanged = (): void => {
+	if (typeof window === "undefined") return
+	window.dispatchEvent(new Event(DATA_CHANGED_EVENT))
 }
 
 export const rememberChange = (id: string, snapshot: unknown): void => {

@@ -1,6 +1,7 @@
 import { Cause, Effect, Queue, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { SupportedTable } from "../data/electric"
+import { DATA_CHANGED_EVENT } from "../data/optimistic"
 import { awaitCacheRevalidation, cacheGeneration, invalidateQueries } from "../data/query-cache"
 
 export const PAGE_READY_EVENT = "plutus:page-ready"
@@ -62,6 +63,16 @@ export const loadStream = <T>(
 				yield* Effect.promise(() => awaitCacheRevalidation())
 				Queue.offerUnsafe(queue, yield* Effect.promise(() => settle(load)))
 			}
+
+			const onDataChanged = () => {
+				void refresh()
+			}
+			window.addEventListener(DATA_CHANGED_EVENT, onDataChanged)
+			yield* Effect.addFinalizer(() =>
+				Effect.sync(() => {
+					window.removeEventListener(DATA_CHANGED_EVENT, onDataChanged)
+				}),
+			)
 
 			if (tables.length === 0) return
 			const electric = yield* Effect.promise(() => import("../data/electric").catch(() => null))

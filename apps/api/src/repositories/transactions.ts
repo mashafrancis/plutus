@@ -12,7 +12,7 @@ import type { CreateTransactionInput, UpdateTransactionInput, TransactionFilters
 import { requireOwned, updateRecord } from "../lib/ownership.js"
 import { convertAmount } from "./exchange-rates.js"
 
-const mapRow = (row: object): Transaction => {
+const mapRow = (row: object): Transaction & { categoryName?: string } => {
 	const r = row as Record<string, unknown>
 	return {
 		id: r.id as TransactionId,
@@ -30,6 +30,7 @@ const mapRow = (row: object): Transaction => {
 		notes: r.notes as string | null,
 		createdAt: new Date(r.created_at as string),
 		updatedAt: new Date(r.updated_at as string),
+		...(r.category_name ? { categoryName: String(r.category_name) } : {}),
 	}
 }
 
@@ -45,7 +46,7 @@ interface BalanceEffect {
 const sourceSign = (type: Transaction["type"]): number => (type === "income" ? 1 : -1)
 
 /** Applies a transaction's effect on account balances, or reverses it. */
-const applyBalanceEffects = (userId: UserId, effect: BalanceEffect) =>
+export const applyBalanceEffects = (userId: UserId, effect: BalanceEffect) =>
 	Effect.gen(function* () {
 		const sql = yield* PgClient.PgClient
 		const now = new Date().toISOString()
@@ -120,22 +121,22 @@ export const listTransactions = (
 		const sql = yield* PgClient.PgClient
 
 		const params: unknown[] = [userId]
-		const whereClauses: string[] = ["user_id = $1"]
+		const whereClauses: string[] = ["transactions.user_id = $1", "transactions.deleted_at IS NULL"]
 		const bind = (clause: string, value: unknown) => {
 			params.push(value)
 			whereClauses.push(clause.replace("?", `$${params.length}`))
 		}
 
-		if (filters.accountId) bind("account_id = ?", filters.accountId)
-		if (filters.categoryId) bind("category_id = ?", filters.categoryId)
-		if (filters.type) bind("type = ?", filters.type)
-		if (filters.startDate) bind("date >= ?", filters.startDate)
-		if (filters.endDate) bind("date <= ?", filters.endDate)
-		if (filters.minAmount !== undefined) bind("amount >= ?", filters.minAmount)
-		if (filters.maxAmount !== undefined) bind("amount <= ?", filters.maxAmount)
+		if (filters.accountId) bind("transactions.account_id = ?", filters.accountId)
+		if (filters.categoryId) bind("transactions.category_id = ?", filters.categoryId)
+		if (filters.type) bind("transactions.type = ?", filters.type)
+		if (filters.startDate) bind("transactions.date >= ?", filters.startDate)
+		if (filters.endDate) bind("transactions.date <= ?", filters.endDate)
+		if (filters.minAmount !== undefined) bind("transactions.amount >= ?", filters.minAmount)
+		if (filters.maxAmount !== undefined) bind("transactions.amount <= ?", filters.maxAmount)
 		if (filters.search) {
 			const escaped = filters.search.replace(/[\\%_]/g, (match) => `\\${match}`)
-			bind("description ILIKE ?", `%${escaped}%`)
+			bind("transactions.description ILIKE ?", `%${escaped}%`)
 		}
 
 		const whereClause = whereClauses.join(" AND ")
@@ -145,9 +146,11 @@ export const listTransactions = (
 		const rows = yield* sql
 			.unsafe(
 				`
-			SELECT * FROM transactions
+			SELECT transactions.*, categories.name AS category_name
+			FROM transactions
+			LEFT JOIN categories ON categories.id = transactions.category_id AND categories.user_id = transactions.user_id
 			WHERE ${whereClause}
-			ORDER BY date DESC, created_at DESC
+			ORDER BY transactions.date DESC, transactions.created_at DESC
 			LIMIT $${params.length + 1} OFFSET $${params.length + 2}
 		`,
 				[...params, safeLimit, safeOffset],
@@ -158,7 +161,7 @@ export const listTransactions = (
 			.unsafe(
 				`
 			SELECT COUNT(*) as total FROM transactions
-			WHERE ${whereClause}
+			WHERE ${whereClause.replaceAll("transactions.", "")}
 		`,
 				params,
 			)
@@ -178,7 +181,7 @@ export const getTransaction = (userId: UserId, transactionId: TransactionId) =>
 		const sql = yield* PgClient.PgClient
 		const rows = yield* sql`
 			SELECT * FROM transactions
-			WHERE id = ${transactionId} AND user_id = ${userId}
+			WHERE id = ${transactionId} AND user_id = ${userId} AND deleted_at IS NULL
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "getTransaction", message: String(e) })))
 
 		if (rows.length === 0) {
@@ -308,7 +311,7 @@ export const updateTransaction = (userId: UserId, transactionId: TransactionId, 
 				const updated = yield* sql`
 					UPDATE transactions
 					SET ${sql.update(changes)}
-					WHERE id = ${transactionId} AND user_id = ${userId}
+					WHERE id = ${transactionId} AND user_id = ${userId} AND deleted_at IS NULL
 					RETURNING *
 				`
 				yield* applyBalanceEffects(userId, {
@@ -357,8 +360,9 @@ export const deleteTransaction = (userId: UserId, transactionId: TransactionId) 
 		yield* sql.withTransaction(
 			Effect.gen(function* () {
 				yield* sql`
-					DELETE FROM transactions
-					WHERE id = ${transactionId} AND user_id = ${userId}
+					UPDATE transactions
+					SET deleted_at = NOW(), updated_at = NOW()
+					WHERE id = ${transactionId} AND user_id = ${userId} AND deleted_at IS NULL
 				`
 				yield* applyBalanceEffects(userId, {
 					accountId: existing.accountId,
@@ -388,6 +392,49 @@ export const deleteTransaction = (userId: UserId, transactionId: TransactionId) 
 		return { success: true }
 	})
 
+export const restoreTransaction = (userId: UserId, transactionId: TransactionId) =>
+	Effect.gen(function* () {
+		const sql = yield* PgClient.PgClient
+		const rows = yield* sql`
+			SELECT * FROM transactions
+			WHERE id = ${transactionId} AND user_id = ${userId}
+		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "restoreTransaction", message: String(e) })))
+
+		if (rows.length === 0) {
+			return yield* Effect.fail(new NotFoundError({ resource: "Transaction", id: transactionId }))
+		}
+		const existing = mapRow(rows[0])
+		if (!rows[0] || (rows[0] as { deleted_at?: unknown }).deleted_at == null) {
+			return { success: true }
+		}
+
+		yield* sql.withTransaction(
+			Effect.gen(function* () {
+				yield* sql`
+					UPDATE transactions
+					SET deleted_at = NULL, updated_at = NOW()
+					WHERE id = ${transactionId} AND user_id = ${userId} AND deleted_at IS NOT NULL
+				`
+				yield* applyBalanceEffects(userId, {
+					accountId: existing.accountId,
+					type: existing.type,
+					amount: existing.amount,
+					currency: existing.currency,
+					toAccountId: existing.toAccountId,
+					direction: 1,
+				})
+			}),
+		).pipe(
+			Effect.mapError((e) =>
+				e instanceof NotFoundError
+					? e
+					: new DatabaseError({ operation: "restoreTransaction", message: String(e) }),
+			),
+		)
+
+		return { success: true }
+	})
+
 export const getTransactionsSummary = (userId: UserId, startDate: string, endDate: string) =>
 	Effect.gen(function* () {
 		const sql = yield* PgClient.PgClient
@@ -398,7 +445,7 @@ export const getTransactionsSummary = (userId: UserId, startDate: string, endDat
 				SUM(converted_amount) as total,
 				COUNT(*) as count
 			FROM transactions
-			WHERE user_id = ${userId} AND date >= ${startDate} AND date <= ${endDate}
+			WHERE user_id = ${userId} AND deleted_at IS NULL AND date >= ${startDate} AND date <= ${endDate}
 			GROUP BY type
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "getTransactionsSummary", message: String(e) })))
 
@@ -436,6 +483,7 @@ export const getSpendingByCategory = (userId: UserId, startDate: string, endDate
 			FROM transactions t
 			JOIN categories c ON t.category_id = c.id AND c.user_id = t.user_id
 			WHERE t.user_id = ${userId}
+				AND t.deleted_at IS NULL
 				AND t.type = 'expense'
 				AND t.date >= ${startDate}
 				AND t.date <= ${endDate}
@@ -472,7 +520,7 @@ export const getCashflow = (
 				SUM(CASE WHEN type = 'income' THEN converted_amount ELSE 0 END) as income,
 				SUM(CASE WHEN type = 'expense' THEN converted_amount ELSE 0 END) as expenses
 			FROM transactions
-			WHERE user_id = ${userId} AND date >= ${startDate} AND date <= ${endDate}
+			WHERE user_id = ${userId} AND deleted_at IS NULL AND date >= ${startDate} AND date <= ${endDate}
 			GROUP BY period
 			ORDER BY period ASC
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "getCashflow", message: String(e) })))

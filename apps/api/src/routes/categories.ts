@@ -73,3 +73,11 @@ export const handleDeleteCategory = (userId: UserId, categoryId: string, url?: U
 			headers: { "Content-Type": "application/json" },
 		})
 	})
+
+export const handleRestoreCategory = (userId: UserId, categoryId: string) =>
+	Effect.gen(function* () {
+		yield* Repo.restoreCategory(userId, categoryId as CategoryId)
+		return new Response(JSON.stringify({ success: true }), {
+			headers: { "Content-Type": "application/json" },
+		})
+	})

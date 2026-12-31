@@ -370,6 +370,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         return yield* CategoriesRoutes.handleUpdateCategory(userId, id, request);
       if (method === "DELETE" && id)
         return yield* CategoriesRoutes.handleDeleteCategory(userId, id, url);
+      if (method === "POST" && id && action === "restore")
+        return yield* CategoriesRoutes.handleRestoreCategory(userId, id);
     }
 
     if (resource === "accounts") {
@@ -394,6 +396,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
             attributes: { "user.id": userId, "account.id": id },
           }),
         );
+      if (method === "POST" && id && action === "restore")
+        return yield* AccountsRoutes.handleRestoreAccount(userId, id);
     }
 
     if (resource === "transactions") {
@@ -430,6 +434,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
             attributes: { "user.id": userId, "transaction.id": id },
           }),
         );
+      if (method === "POST" && id && action === "restore")
+        return yield* TransactionsRoutes.handleRestoreTransaction(userId, id);
     }
 
     if (resource === "subscriptions") {
@@ -458,6 +464,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
             attributes: { "user.id": userId, "subscription.id": id },
           }),
         );
+      if (method === "POST" && id && action === "restore")
+        return yield* SubscriptionsRoutes.handleRestoreSubscription(userId, id);
     }
 
     if (resource === "investments") {
@@ -486,6 +494,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
             attributes: { "user.id": userId, "investment.id": id },
           }),
         );
+      if (method === "POST" && id && action === "restore")
+        return yield* InvestmentsRoutes.handleRestoreInvestment(userId, id);
     }
 
     if (resource === "goals") {
@@ -516,6 +526,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
             attributes: { "user.id": userId, "goal.id": id },
           }),
         );
+      if (method === "POST" && id && action === "restore")
+        return yield* GoalsRoutes.handleRestoreGoal(userId, id);
     }
 
     if (resource === "user") {
@@ -589,6 +601,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       if (method === "POST" && !id) return yield* BudgetsRoutes.handleCreateBudget(userId, request);
       if (method === "PUT" && id) return yield* BudgetsRoutes.handleUpdateBudget(userId, id, request);
       if (method === "DELETE" && id) return yield* BudgetsRoutes.handleDeleteBudget(userId, id);
+      if (method === "POST" && id && action === "restore")
+        return yield* BudgetsRoutes.handleRestoreBudget(userId, id);
     }
 
     if (resource === "quick-add") {
@@ -599,6 +613,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         return yield* QuickAddRoutes.handleLogTemplate(userId, id);
       if (method === "PUT" && id) return yield* QuickAddRoutes.handleUpdateTemplate(userId, id, request);
       if (method === "DELETE" && id) return yield* QuickAddRoutes.handleDeleteTemplate(userId, id);
+      if (method === "POST" && id && action === "restore")
+        return yield* QuickAddRoutes.handleRestoreTemplate(userId, id);
     }
 
     if (resource === "ai") {

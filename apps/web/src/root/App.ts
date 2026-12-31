@@ -9,7 +9,27 @@ import {
 	type Notification,
 } from "../data/client"
 import { readCachedUser } from "../data/query-cache"
-import { TOAST_EVENT, rememberChange, rollbackCached, showToast, takeChange, forgetCached, patchCached } from "../data/optimistic"
+import {
+	TOAST_EVENT,
+	announceDataChanged,
+	rememberChange,
+	rollbackCached,
+	showToast,
+	takeChange,
+	forgetCached,
+	patchCached,
+	type ToastDetail,
+} from "../data/optimistic"
+import {
+	accounts,
+	budgets,
+	categories,
+	goals,
+	investments,
+	quickAdd,
+	subscriptions,
+	transactions,
+} from "../data/client"
 import { cn } from "../kit/cn"
 import { formatRelativeDate, initialsOf, setAmountPreferences, getAmountPreferences } from "../kit/format"
 import { Icon, type IconName } from "../kit/Icon"
@@ -66,6 +86,7 @@ const Model = Schema.Struct({
 	pageEpoch: Schema.Number,
 	routeError: Schema.NullOr(Schema.String),
 	toast: Schema.NullOr(Schema.String),
+	toastUndo: Schema.NullOr(Schema.Struct({ resource: Schema.String, id: Schema.String })),
 })
 type Model = typeof Model.Type
 
@@ -93,8 +114,9 @@ const Message = UiSchema.TaggedEnum({
 	RouteModuleLoaded: {},
 	RouteModuleFailed: {},
 	RetryRoute: {},
-	ToastShown: { message: Schema.String },
+	ToastShown: { message: Schema.String, undo: Schema.NullOr(Schema.Struct({ resource: Schema.String, id: Schema.String })) },
 	ToastCleared: {},
+	UndoDelete: {},
 	NotificationFailed: {},
 })
 type Message = typeof Message.Type
@@ -156,6 +178,33 @@ const NotificationAction = Command.make(
 				return Message.NotificationFailed()
 			}
 			return LoadShellMessage()
+		}),
+)
+
+const restoreByResource = async (resource: string, id: string): Promise<void> => {
+	if (resource === "transactions") await transactions.restore(id)
+	else if (resource === "accounts") await accounts.restore(id)
+	else if (resource === "categories") await categories.restore(id)
+	else if (resource === "budgets") await budgets.restore(id)
+	else if (resource === "goals") await goals.restore(id)
+	else if (resource === "subscriptions") await subscriptions.restore(id)
+	else if (resource === "investments") await investments.restore(id)
+	else if (resource === "quick-add") await quickAdd.restore(id)
+}
+
+const RestoreDeleted = Command.make(
+	"RestoreDeleted",
+	{ args: { resource: Schema.String, id: Schema.String } },
+	({ resource, id }) =>
+		Effect.promise(async () => {
+			try {
+				await restoreByResource(resource, id)
+				announceDataChanged()
+				return Message.ToastCleared()
+			} catch (error) {
+				showToast(error instanceof Error ? error.message : "Could not undo that delete.")
+				return Message.ToastCleared()
+			}
 		}),
 )
 
@@ -363,6 +412,7 @@ const AppComponent = Html.component({
 			pageEpoch: 0,
 			routeError: null,
 			toast: null,
+			toastUndo: null,
 		})
 			.run(LoadSession.make())
 			.run(LoadRoute.make({ tag: (($.props.route as AppRoute)._tag) }))
@@ -436,8 +486,13 @@ const AppComponent = Html.component({
 			const previous = takeChange<ShellData>("notifications")
 			return previous ? $.evolve({ shell: loadedShell(previous) }) : $.model
 		},
-		ToastShown: ($, { message }) => $.evolve({ toast: message }),
-		ToastCleared: ($) => $.evolve({ toast: null }),
+		ToastShown: ($, { message, undo }) => $.evolve({ toast: message, toastUndo: undo }),
+		ToastCleared: ($) => $.evolve({ toast: null, toastUndo: null }),
+		UndoDelete: ($) => {
+			const undo = $.model.toastUndo
+			if (!undo) return $.evolve({ toast: null, toastUndo: null })
+			return $.evolve({ toast: null, toastUndo: null }).run(RestoreDeleted.make({ resource: undo.resource, id: undo.id }))
+		},
 		PreferencesLoaded: ($, { key }) => $.evolve({ preferencesKey: key }),
 		ShortcutNewExpense: ($) => $.run(navigate(AppRoute.Transactions())),
 		PageReady: ($) =>
@@ -487,11 +542,13 @@ const AppComponent = Html.component({
 					Effect.gen(function* () {
 						let timer: ReturnType<typeof setTimeout> | undefined
 						const onToast = (event: Event) => {
-							const message = (event as CustomEvent<string>).detail
+							const detail = (event as CustomEvent<ToastDetail | string>).detail
+							const message = typeof detail === "string" ? detail : detail?.message
+							const undo = typeof detail === "string" ? null : (detail?.undo ?? null)
 							if (!message) return
-							Queue.offerUnsafe(queue, Message.ToastShown({ message }))
+							Queue.offerUnsafe(queue, Message.ToastShown({ message, undo }))
 							if (timer) clearTimeout(timer)
-							timer = setTimeout(() => Queue.offerUnsafe(queue, Message.ToastCleared()), 4000)
+							timer = setTimeout(() => Queue.offerUnsafe(queue, Message.ToastCleared()), undo ? 5000 : 4000)
 						}
 						window.addEventListener(TOAST_EVENT, onToast)
 						yield* Effect.addFinalizer(() =>
@@ -725,7 +782,15 @@ const AppComponent = Html.component({
 								class: "fixed right-4 bottom-20 z-50 rounded-lg border bg-background px-3 py-2 text-sm shadow-sm lg:bottom-4",
 								role: "status",
 							})
-							.children(model.toast)
+							.children([
+								h.span.children(model.toast),
+								model.toastUndo
+									? h.button
+											.attrs({ type: "button", class: "ml-3 font-medium underline" })
+											.on("click", Message.UndoDelete())
+											.children("Undo")
+									: null,
+							])
 					: null,
 				signedIn
 					? [

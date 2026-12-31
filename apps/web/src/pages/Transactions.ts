@@ -232,10 +232,14 @@ const Delete = Command.make("DeleteTransaction", { args: { id: Schema.String } }
 	Effect.promise(async () => {
 		try {
 			await transactions.delete(id)
+			showToast("Transaction deleted", { resource: "transactions", id })
 			const data = await loadData()
 			return Message.Loaded({ result: { _tag: "Success", value: data } })
 		} catch (error) {
-			return Message.Loaded({ result: failed(errorMessage(error)) })
+			rollbackCached("transactions")
+			showToast(errorMessage(error))
+			const previous = takeChange<TransactionsData>("transactions")
+			return Message.Loaded({ result: previous ? { _tag: "Success", value: previous } : failed(errorMessage(error)) })
 		}
 	}),
 )
@@ -626,10 +630,28 @@ export const TransactionsPage = Html.component({
 			})
 		},
 		MenuChanged: ($, { id }) => $.evolve({ openMenu: id }),
-		MenuPicked: ($, { id, action }) =>
-			action === "edit"
-				? $.evolve({ openMenu: null })
-				: $.evolve({ openMenu: null, deleteId: id }),
+		MenuPicked: ($, { id, action }) => {
+			if (action === "edit") return $.evolve({ openMenu: null })
+			if ($.model.pending) return $.evolve({ openMenu: null })
+			const data = dataOf($.model)
+			if (!data) return $.evolve({ openMenu: null })
+			rememberChange("transactions", data)
+			const next = {
+				...data,
+				transactions: data.transactions.filter((item) => item.id !== id),
+				total: Math.max(0, (data.total ?? data.transactions.length) - 1),
+			}
+			patchCached("transactions", (key) => key.startsWith("GET /api/transactions"), (value) => {
+				const current = value as { transactions?: Transaction[]; total?: number }
+				if (!Array.isArray(current.transactions)) return value
+				return {
+					...current,
+					transactions: current.transactions.filter((item) => item.id !== id),
+					total: Math.max(0, (current.total ?? current.transactions.length) - 1),
+				}
+			})
+			return $.evolve({ openMenu: null, pending: true, data: loaded(next) }).run(Delete.make({ id }))
+		},
 		CancelDelete: ($) => $.evolve({ deleteId: null }),
 		ConfirmDelete: ($) => {
 			const id = $.model.deleteId
@@ -830,7 +852,7 @@ export const TransactionsPage = Html.component({
 							),
 							h.span.class("w-full min-w-0 truncate text-muted-foreground text-xs").children(
 								[
-									category ? `${category.name}` : null,
+									category?.name ?? transaction.categoryName ?? null,
 									transaction.type === "transfer" && destination
 										? `${account?.name ?? "Account"} → ${destination.name}`
 										: account?.name,
@@ -889,7 +911,6 @@ export const TransactionsPage = Html.component({
 				}),
 			)
 
-		const deleteTarget = data.transactions.find((transaction) => transaction.id === model.deleteId)
 		const expressionValue = model.expression ? evaluateExpression(model.expression.replace(/−/g, "-")) : null
 
 		return Page(h, [
@@ -1224,20 +1245,6 @@ export const TransactionsPage = Html.component({
 						model.formError ? Alert(h, { tone: "error", message: model.formError }) : null,
 						footer,
 					),
-			}),
-			DialogView(h, {
-				key: "delete-transaction",
-				open: model.deleteId !== null,
-				title: "Delete transaction",
-				description: deleteTarget
-					? `Delete "${deleteTarget.description}"? The account balance will be updated.`
-					: "Delete this transaction?",
-				onClose: Message.CancelDelete(),
-				content: null,
-				footer: [
-					Button(h, { variant: "outline" }, ["Cancel"]).on("click", Message.CancelDelete()),
-					Button(h, { variant: "destructive" }, ["Delete"]).on("click", Message.ConfirmDelete()),
-				],
 			}),
 		])
 	},

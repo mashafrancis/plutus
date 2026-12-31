@@ -41,13 +41,13 @@ export const listGoals = (userId: UserId, includeCompleted = false, limit = 100,
 		const rows = includeCompleted
 			? yield* sql`
 					SELECT * FROM goals
-					WHERE user_id = ${userId}
+					WHERE user_id = ${userId} AND deleted_at IS NULL
 					ORDER BY is_completed ASC, target_date ASC NULLS LAST, name ASC
 					LIMIT ${limit} OFFSET ${offset}
 				`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "listGoals", message: String(e) })))
 			: yield* sql`
 					SELECT * FROM goals
-					WHERE user_id = ${userId} AND is_completed = false
+					WHERE user_id = ${userId} AND is_completed = false AND deleted_at IS NULL
 					ORDER BY target_date ASC NULLS LAST, name ASC
 					LIMIT ${limit} OFFSET ${offset}
 				`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "listGoals", message: String(e) })))
@@ -60,7 +60,7 @@ export const getGoal = (userId: UserId, goalId: GoalId) =>
 		const sql = yield* PgClient.PgClient
 		const rows = yield* sql`
 			SELECT * FROM goals
-			WHERE id = ${goalId} AND user_id = ${userId}
+			WHERE id = ${goalId} AND user_id = ${userId} AND deleted_at IS NULL
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "getGoal", message: String(e) })))
 
 		if (rows.length === 0) {
@@ -143,7 +143,7 @@ export const updateGoal = (userId: UserId, goalId: GoalId, input: UpdateGoalInpu
 		const rows = yield* sql`
 			UPDATE goals
 			SET ${sql.update(changes)}
-			WHERE id = ${goalId} AND user_id = ${userId}
+			WHERE id = ${goalId} AND user_id = ${userId} AND deleted_at IS NULL
 			RETURNING *
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "updateGoal", message: String(e) })))
 
@@ -188,7 +188,7 @@ export const contributeToGoal = (userId: UserId, goalId: GoalId, input: Contribu
 			SET current_amount = ${newAmount}, 
 				is_completed = ${isCompleted},
 				updated_at = ${new Date().toISOString()}
-			WHERE id = ${goalId} AND user_id = ${userId}
+			WHERE id = ${goalId} AND user_id = ${userId} AND deleted_at IS NULL
 			RETURNING *
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "contributeToGoal", message: String(e) })))
 
@@ -213,8 +213,9 @@ export const deleteGoal = (userId: UserId, goalId: GoalId) =>
 		const existing = yield* getGoal(userId, goalId)
 
 		yield* sql`
-			DELETE FROM goals
-			WHERE id = ${goalId} AND user_id = ${userId}
+			UPDATE goals
+			SET deleted_at = NOW(), updated_at = NOW()
+			WHERE id = ${goalId} AND user_id = ${userId} AND deleted_at IS NULL
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "deleteGoal", message: String(e) })))
 
 		yield* createActivity({
@@ -225,6 +226,21 @@ export const deleteGoal = (userId: UserId, goalId: GoalId) =>
 			description: `Deleted goal "${existing.name}"`,
 		})
 
+		return { success: true }
+	})
+
+export const restoreGoal = (userId: UserId, goalId: GoalId) =>
+	Effect.gen(function* () {
+		const sql = yield* PgClient.PgClient
+		const rows = yield* sql`
+			UPDATE goals
+			SET deleted_at = NULL, updated_at = NOW()
+			WHERE id = ${goalId} AND user_id = ${userId}
+			RETURNING id
+		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "restoreGoal", message: String(e) })))
+		if (rows.length === 0) {
+			return yield* Effect.fail(new NotFoundError({ resource: "Goal", id: goalId }))
+		}
 		return { success: true }
 	})
 
@@ -239,7 +255,7 @@ export const getGoalsSummary = (userId: UserId) =>
 				SUM(target_amount) FILTER (WHERE is_completed = false) as total_target,
 				SUM(current_amount) FILTER (WHERE is_completed = false) as total_current
 			FROM goals
-			WHERE user_id = ${userId}
+			WHERE user_id = ${userId} AND deleted_at IS NULL
 		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "getGoalsSummary", message: String(e) })))
 
 		const row = rows[0]

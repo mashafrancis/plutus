@@ -29,7 +29,7 @@ export const requireOwned = (userId: UserId, table: OwnedTable, id: string | nul
 		}
 		const sql = yield* PgClient.PgClient
 		const rows = yield* sql
-			.unsafe(`SELECT id FROM ${table} WHERE id = $1 AND user_id = $2`, [id, userId])
+			.unsafe(`SELECT id FROM ${table} WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL`, [id, userId])
 			.pipe(
 				Effect.mapError(
 					(e) => new DatabaseError({ operation: `requireOwned:${table}`, message: String(e) }),

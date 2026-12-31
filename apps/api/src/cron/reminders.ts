@@ -45,7 +45,7 @@ export const processReminders = Effect.gen(function* () {
 		if (row.daily_check_in === true) {
 			const logged = yield* sql`
 				SELECT 1 FROM transactions
-				WHERE user_id = ${userId} AND date >= ${dayStart}
+				WHERE user_id = ${userId} AND deleted_at IS NULL AND date >= ${dayStart}
 				LIMIT 1
 			`
 			if (logged.length === 0 && !(yield* alreadySent(userId, "Daily Check-in", null, dayStart))) {
@@ -66,6 +66,7 @@ export const processReminders = Effect.gen(function* () {
 				SELECT id, name, amount, currency, next_renewal_date
 				FROM subscriptions
 				WHERE user_id = ${userId}
+					AND deleted_at IS NULL
 					AND status = 'active'
 					AND next_renewal_date >= ${dayStart}
 					AND next_renewal_date < ${until}
@@ -90,7 +91,7 @@ export const processReminders = Effect.gen(function* () {
 			const goals = yield* sql`
 				SELECT id, name, kind, monthly_amount, currency
 				FROM goals
-				WHERE user_id = ${userId} AND is_completed = false AND paused = false
+				WHERE user_id = ${userId} AND deleted_at IS NULL AND is_completed = false AND paused = false
 			`
 			for (const goal of goals) {
 				const id = String(goal.id)

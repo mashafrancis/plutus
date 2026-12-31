@@ -69,7 +69,7 @@ export const listCategories = (userId: UserId, limit = 100, offset = 0) =>
     yield* seedDefaultCategories(userId);
     const rows = yield* sql`
 			SELECT * FROM categories
-			WHERE user_id = ${userId}
+			WHERE user_id = ${userId} AND deleted_at IS NULL
 			ORDER BY sort_order ASC, is_default DESC, name ASC
 			LIMIT ${limit} OFFSET ${offset}
 		`.pipe(
@@ -86,7 +86,7 @@ export const getCategory = (userId: UserId, categoryId: CategoryId) =>
     const sql = yield* PgClient.PgClient;
     const rows = yield* sql`
 			SELECT * FROM categories
-			WHERE id = ${categoryId} AND user_id = ${userId}
+			WHERE id = ${categoryId} AND user_id = ${userId} AND deleted_at IS NULL
 		`.pipe(
       Effect.mapError((e) => new DatabaseError({ operation: "getCategory", message: String(e) })),
     );
@@ -108,7 +108,7 @@ export const createCategory = (userId: UserId, input: CreateCategoryInput) =>
 			INSERT INTO categories (id, user_id, name, icon, color, type, is_default, sort_order, created_at, updated_at)
 			VALUES (
 				${id}, ${userId}, ${input.name}, ${input.icon}, ${input.color}, ${input.type}, ${input.isDefault ?? false},
-				COALESCE((SELECT MAX(sort_order) + 1 FROM categories WHERE user_id = ${userId} AND type = ${input.type}), 0),
+				COALESCE((SELECT MAX(sort_order) + 1 FROM categories WHERE user_id = ${userId} AND type = ${input.type} AND deleted_at IS NULL), 0),
 				${now}, ${now}
 			)
 			RETURNING *
@@ -181,7 +181,7 @@ export const updateCategory = (
     const rows = yield* sql`
 			UPDATE categories
 			SET ${sql.update(changes)}
-			WHERE id = ${categoryId} AND user_id = ${userId}
+			WHERE id = ${categoryId} AND user_id = ${userId} AND deleted_at IS NULL
 			RETURNING *
 		`.pipe(
       Effect.mapError(
@@ -201,24 +201,15 @@ export const updateCategory = (
   });
 
 /**
- * Deletes a category. Transactions, subscriptions and Quick Add templates that
- * use it move to `reassignTo`. Without a target, deleting a category that is
- * still in use fails so the caller can ask where to move them.
+ * Soft-deletes a category. An optional `reassignTo` moves live transactions,
+ * subscriptions, and Quick Add templates first. Without a target, existing
+ * rows keep the category id so undo can put the category back.
  */
 export const deleteCategory = (userId: UserId, categoryId: CategoryId, reassignTo?: string | null) =>
   Effect.gen(function* () {
     const sql = yield* PgClient.PgClient;
 
     const existing = yield* getCategory(userId, categoryId);
-
-    const usage = yield* sql`
-			SELECT
-				(SELECT COUNT(*) FROM transactions WHERE user_id = ${userId} AND category_id = ${categoryId}) +
-				(SELECT COUNT(*) FROM subscriptions WHERE user_id = ${userId} AND category_id = ${categoryId}) +
-				(SELECT COUNT(*) FROM quick_add_templates WHERE user_id = ${userId} AND category_id = ${categoryId})
-				AS total
-		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "deleteCategory", message: String(e) })));
-    const inUse = Number(usage[0]?.total ?? 0) > 0;
 
     if (reassignTo) {
       if (reassignTo === categoryId) {
@@ -232,24 +223,21 @@ export const deleteCategory = (userId: UserId, categoryId: CategoryId, reassignT
           new ValidationError({ field: "reassignTo", message: `Choose another ${existing.type} category` }),
         );
       }
-    } else if (inUse) {
-      return yield* Effect.fail(
-        new ValidationError({
-          field: "reassignTo",
-          message: "This category is used by transactions. Choose a category to move them to.",
-        }),
-      );
     }
 
     yield* sql
       .withTransaction(
         Effect.gen(function* () {
           if (reassignTo) {
-            yield* sql`UPDATE transactions SET category_id = ${reassignTo}, updated_at = NOW() WHERE user_id = ${userId} AND category_id = ${categoryId}`;
-            yield* sql`UPDATE subscriptions SET category_id = ${reassignTo}, updated_at = NOW() WHERE user_id = ${userId} AND category_id = ${categoryId}`;
-            yield* sql`UPDATE quick_add_templates SET category_id = ${reassignTo}, updated_at = NOW() WHERE user_id = ${userId} AND category_id = ${categoryId}`;
+            yield* sql`UPDATE transactions SET category_id = ${reassignTo}, updated_at = NOW() WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at IS NULL`;
+            yield* sql`UPDATE subscriptions SET category_id = ${reassignTo}, updated_at = NOW() WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at IS NULL`;
+            yield* sql`UPDATE quick_add_templates SET category_id = ${reassignTo}, updated_at = NOW() WHERE user_id = ${userId} AND category_id = ${categoryId} AND deleted_at IS NULL`;
           }
-          yield* sql`DELETE FROM categories WHERE id = ${categoryId} AND user_id = ${userId}`;
+          yield* sql`
+            UPDATE categories
+            SET deleted_at = NOW(), updated_at = NOW()
+            WHERE id = ${categoryId} AND user_id = ${userId} AND deleted_at IS NULL
+          `;
         }),
       )
       .pipe(
@@ -269,6 +257,21 @@ export const deleteCategory = (userId: UserId, categoryId: CategoryId, reassignT
     return { success: true };
   });
 
+export const restoreCategory = (userId: UserId, categoryId: CategoryId) =>
+  Effect.gen(function* () {
+    const sql = yield* PgClient.PgClient;
+    const rows = yield* sql`
+			UPDATE categories
+			SET deleted_at = NULL, updated_at = NOW()
+			WHERE id = ${categoryId} AND user_id = ${userId}
+			RETURNING id
+		`.pipe(Effect.mapError((e) => new DatabaseError({ operation: "restoreCategory", message: String(e) })));
+    if (rows.length === 0) {
+      return yield* Effect.fail(new NotFoundError({ resource: "Category", id: categoryId }));
+    }
+    return { success: true };
+  });
+
 export const reorderCategories = (userId: UserId, ids: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const sql = yield* PgClient.PgClient;
@@ -276,7 +279,7 @@ export const reorderCategories = (userId: UserId, ids: ReadonlyArray<string>) =>
       .withTransaction(
         Effect.gen(function* () {
           for (const [index, id] of ids.entries()) {
-            yield* sql`UPDATE categories SET sort_order = ${index} WHERE id = ${id} AND user_id = ${userId}`;
+            yield* sql`UPDATE categories SET sort_order = ${index} WHERE id = ${id} AND user_id = ${userId} AND deleted_at IS NULL`;
           }
         }),
       )
@@ -290,7 +293,7 @@ export const getCategoriesByType = (userId: UserId, type: "expense" | "income") 
     yield* seedDefaultCategories(userId);
     const rows = yield* sql`
 			SELECT * FROM categories
-			WHERE user_id = ${userId} AND type = ${type}
+			WHERE user_id = ${userId} AND type = ${type} AND deleted_at IS NULL
 			ORDER BY sort_order ASC, is_default DESC, name ASC
 		`.pipe(
       Effect.mapError(
