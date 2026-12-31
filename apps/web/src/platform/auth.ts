@@ -3,7 +3,7 @@
  * 
  * Client-side auth operations against the API.
  */
-import { clearQueryCache, setCacheUser } from "../data/query-cache"
+import { clearQueryCache, readCachedUser, rememberUser, setCacheUser } from "../data/query-cache"
 
 export interface User {
 	readonly id: string
@@ -24,15 +24,27 @@ export const fetchCurrentUser = async (): Promise<User | null> => {
 			credentials: "include",
 		})
 
-		if (!response.ok) {
+		if (response.status === 401) {
+			clearQueryCache()
+			setCacheUser(null)
 			return null
 		}
 
+		if (!response.ok) {
+			return readCachedUser()
+		}
+
 		const data: FetchUserResult = await response.json()
-		setCacheUser(data.user?.id ?? null)
+		if (!data.user) {
+			clearQueryCache()
+			setCacheUser(null)
+			return null
+		}
+		setCacheUser(data.user.id)
+		rememberUser(data.user)
 		return data.user
 	} catch {
-		return null
+		return readCachedUser()
 	}
 }
 

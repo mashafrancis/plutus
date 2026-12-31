@@ -303,6 +303,16 @@ const measureColdOpen = (browser: Browser) =>
     },
   );
 
+const measureWarmOpen = (browser: Browser) =>
+  withPage(browser, { width: 390, height: 844, phone: true, txCount: TX_COUNT }, async (page) => {
+    await page.goto(`${BASE}/dashboard`, { waitUntil: "domcontentloaded" });
+    await waitForHeading(page, "Dashboard");
+    const t0 = Date.now();
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await waitForHeading(page, "Dashboard");
+    return { warmOpenMs: Date.now() - t0 };
+  });
+
 const measureTabSwitch = (browser: Browser) =>
   withPage(browser, { width: 390, height: 844, phone: true, txCount: TX_COUNT }, async (page) => {
     await page.goto(`${BASE}/dashboard`, { waitUntil: "domcontentloaded" });
@@ -423,6 +433,7 @@ const main = async () => {
   };
   const scenarios: Array<[string, () => Promise<ScenarioResult>]> = [
     ["coldOpen", () => measureColdOpen(browser)],
+    ["warmOpen", () => measureWarmOpen(browser)],
     ["tabSwitch", () => measureTabSwitch(browser)],
     ["save", () => measureSave(browser)],
     ["settings", () => measureSettings(browser)],

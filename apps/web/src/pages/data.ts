@@ -1,7 +1,7 @@
 import { Cause, Effect, Queue, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { isElectricAvailable, startShapeSync, type SupportedTable } from "../data/electric"
-import { invalidateQueries } from "../data/query-cache"
+import { awaitCacheRevalidation, cacheGeneration, invalidateQueries } from "../data/query-cache"
 
 export const PAGE_READY_EVENT = "plutus:page-ready"
 
@@ -55,8 +55,13 @@ export const loadStream = <T>(
 				Queue.offerUnsafe(queue, await settle(load))
 			}
 
+			const generation = cacheGeneration()
 			Queue.offerUnsafe(queue, yield* Effect.promise(() => settle(load)))
 			if (options.page !== false) announcePage()
+			if (cacheGeneration() !== generation) {
+				yield* Effect.promise(() => awaitCacheRevalidation())
+				Queue.offerUnsafe(queue, yield* Effect.promise(() => settle(load)))
+			}
 
 			if (!isElectricAvailable() || tables.length === 0) return
 
